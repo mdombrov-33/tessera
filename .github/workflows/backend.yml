@@ -1,0 +1,38 @@
+name: Backend checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
+      - name: Install Just
+        uses: extractions/setup-just@v4
+
+      - name: Install Python
+        working-directory: backend
+        run: uv python install
+
+      - name: Synchronize dependencies
+        working-directory: backend
+        run: uv sync --locked
+
+      - name: Verify backend
+        run: just check-backend

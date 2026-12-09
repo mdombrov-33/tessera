@@ -201,7 +201,7 @@
       "id": "FND-001",
       "milestone": "M01",
       "title": "Python domain skeleton",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [
         "HNS-002"
       ],
@@ -217,7 +217,18 @@
         "Backend unit and architecture tests",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Backend and harness verification",
+          "command": "just check",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/FND-001.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/FND-001.md"
+      }
     },
     {
       "id": "FND-002",

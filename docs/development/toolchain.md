@@ -15,7 +15,7 @@
 
 Python is managed through uv independently of the system
 interpreter. The repository declares its Python version
-in `.python-version`.
+in `backend/.python-version`.
 
 Exact dependency versions are managed through native
 manifests and committed lockfiles.
@@ -32,6 +32,66 @@ application components are introduced.
 - Expose common engineering commands through Just.
 - Do not install application dependencies globally.
 - Do not introduce dependencies before they are needed.
+
+## Native tooling conventions
+
+Use official project tooling to initialize projects
+and generate tool-managed artifacts. Customize the
+generated baseline rather than recreating it manually.
+
+### Python
+
+- Initialize packages using `uv init`.
+- Manage Python versions using `uv python`.
+- Add dependencies using `uv add`.
+- Remove dependencies using `uv remove`.
+- Resolve dependencies using `uv lock`.
+- Synchronize environments using `uv sync`.
+- Execute project tools using `uv run`.
+- Never manually edit `uv.lock`.
+
+### TypeScript
+
+- Initialize applications using official framework
+  scaffolding commands.
+- Manage dependencies using Bun.
+- Generate shadcn/ui components using its CLI.
+- Never manually edit dependency lockfiles.
+
+### Go
+
+- Initialize modules using `go mod init`.
+- Manage dependencies using native Go module tooling.
+- Synchronize module dependencies using `go mod tidy`.
+- Format Go code using gofmt.
+- Never manually construct go.sum entries.
+
+### Database migrations
+
+- Initialize Alembic using its CLI.
+- Generate revision files using `alembic revision`.
+- Use autogeneration for supported schema changes.
+- Manually review and correct generated migration logic.
+- Never fabricate revision identifiers or manually
+  construct migration history.
+- Verify migrations against a real test database.
+
+### Generated contracts
+
+- Generate OpenAPI specifications from the backend.
+- Generate clients using the selected code generators.
+- Modify authoritative schemas rather than generated
+  client files.
+- Regenerate affected artifacts after contract changes.
+
+### Exceptions
+
+Handwritten application code, configuration adjustments,
+custom migration logic, tests, and documentation are
+expected.
+
+When an official generator is unavailable or unsuitable,
+document the reason before using an alternative approach.
 
 ## Environment verification
 

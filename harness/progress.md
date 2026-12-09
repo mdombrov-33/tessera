@@ -21,3 +21,12 @@ Next: review the scaffold and initialize the repository using HNS-001. Record ac
 - Development toolchain and Docker connectivity verified.
 - Harness checks passed.
 - Next: FND-001 — Python domain skeleton.
+
+## 2026-12-10 — FND-001 verified
+
+- Python backend foundation implemented.
+- Application factory and liveness endpoint available.
+- Backend and architecture tests passing.
+- Native tooling conventions established.
+- Local and CI verification commands configured.
+- Next: FND-002 — persistence foundation.
