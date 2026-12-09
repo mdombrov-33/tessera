@@ -103,7 +103,7 @@
       "id": "HNS-001",
       "milestone": "M00",
       "title": "Review and initialize repository baseline",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [],
       "specifications": [
         "AGENTS.md",
@@ -120,7 +120,30 @@
         "python3 -m unittest discover -s tests/harness -v",
         "Human review and Git checkpoint"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Harness validation",
+          "command": "python3 scripts/check_harness.py",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-001.md"
+        },
+        {
+          "check": "Harness unit tests",
+          "command": "python3 -m unittest discover -s tests/harness -v",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-001.md"
+        },
+        {
+          "check": "Human review and Git checkpoint",
+          "command": "Manual review; commit 460067c",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-001.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/HNS-001.md"
+      }
     },
     {
       "id": "HNS-002",
