@@ -1,0 +1,24 @@
+digraph G {
+graph [rankdir=TB, bgcolor="#eeeae0", pad=0.24, nodesep=0.28, ranksep=0.38, labelloc=t, fontname="DejaVu Sans", fontsize=19, fontcolor="#24251f", label="Durable run and attempt lifecycle"];
+node [shape=box, style="filled,rounded", color="#a9aa9d", fillcolor="#f7f4eb", fontcolor="#24251f", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
+edge [color="#687264", fontcolor="#55574e", fontname="DejaVu Sans", fontsize=9, arrowsize=.65];
+intent [label="Run request + pinned inputs", fillcolor="#cbd477", color="#929e52"];
+db [label="Transactional state / enqueue intent"];
+queue [label="PostgreSQL task queue"];
+lease [label="Worker claims attempt"];
+policy [label="Policy, budget & capability check"];
+execute [label="Native evaluator / external contract"];
+result [label="Persist typed outcome + provenance"];
+recovery [label="Retry / reconcile / cancel"];
+read [label="API state + SSE"];
+intent -> db [label="validate"];
+db -> queue [label="commit / outbox"];
+queue -> lease [label="claim"];
+lease -> policy [label="authorize"];
+policy -> execute [label="eligible"];
+execute -> result [label="complete"];
+execute -> recovery [label="interrupted / transient"];
+recovery -> queue [label="bounded retry"];
+recovery -> result [label="terminal / unknown"];
+result -> read [label="durable state"];
+}

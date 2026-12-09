@@ -1,0 +1,26 @@
+digraph G {
+graph [rankdir=TB, bgcolor="#eeeae0", pad=0.24, nodesep=0.28, ranksep=0.38, labelloc=t, fontname="DejaVu Sans", fontsize=19, fontcolor="#24251f", label="Label and measurement lineage"];
+node [shape=box, style="filled,rounded", color="#a9aa9d", fillcolor="#f7f4eb", fontcolor="#24251f", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
+edge [color="#687264", fontcolor="#55574e", fontname="DejaVu Sans", fontsize=9, arrowsize=.65];
+obs [label="Observation", fillcolor="#cbd477", color="#929e52"];
+ann [label="Independent annotations"];
+label [label="Authority-approved label"];
+data [label="Versioned examples"];
+train [label="Train: examples"];
+dev [label="Dev: iterate"];
+test [label="Test: protected"];
+judge [label="Pinned judge candidate"];
+trust [label="Purpose-specific trust"];
+prod [label="Production estimate"];
+obs -> ann [label="rubric"];
+ann -> label [label="adjudication"];
+label -> data [label="lineage"];
+data -> train [label="grouped split"];
+data -> dev [label="grouped split"];
+data -> test [label="grouped split"];
+train -> judge [label="prompt"];
+dev -> judge [label="selection"];
+judge -> test [label="frozen evaluation"];
+test -> trust [label="validation"];
+trust -> prod [label="transfer check"];
+}

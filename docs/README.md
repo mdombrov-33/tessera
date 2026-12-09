@@ -1,0 +1,44 @@
+# Documentation
+
+The documents describe the target product and engineering requirements. Implementation progress lives in [the feature registry](../harness/features.json); no planned feature is claimed shipped.
+
+## Product, architecture and design
+
+- [Product scope and principles](product/overview.md) — Target product, audience, boundary and human authority.
+- [Installation and onboarding](product/installation.md) — Installation experience, integration, model connections and configuration ownership.
+- [Execution evidence and exploration](product/execution-evidence.md) — Canonical domain, instrumentation, trace explorer and capture lifecycle.
+- [Error analysis and failure taxonomies](product/error-analysis.md) — Evidence-led discovery, coding, failure modes and prevalence.
+- [Human review and label authority](product/human-review.md) — Rubrics, independent reviews, adjudication, calibration and labels.
+- [Datasets and reference expectations](product/datasets.md) — Examples, synthetic scenarios, lineage, isolation and exchange.
+- [Evaluator engine and execution](product/evaluators.md) — Atomic evaluations, suites, implementations, runner boundaries and judge authoring.
+- [Evaluator validation and statistical validity](methodology/measurement-validity.md) — Empirical alignment, corrected estimation, uncertainty and operational trust.
+- [Durable evaluation execution](architecture/execution.md) — Run/task/attempt semantics, scheduling and recovery.
+- [Experiments, regression and CI](product/experiments.md) — Controlled comparisons, baselines, gates and governance.
+- [Conversational evaluation and simulation](product/conversations.md) — Session-level evaluation, state, scenarios, perturbations and recovery.
+- [Retrieval and RAG evaluation](product/retrieval.md) — Retrieval evidence, ranking, generation, context and acquisition.
+- [Agent and tool evaluation](product/agents.md) — Behavioral contracts, tools, trajectories, handoffs, fixtures and adversarial evaluation.
+- [Multimodal evidence and artifacts](product/artifacts.md) — Artifact lineage, local evidence and processing diagnostics.
+- [Production monitoring](product/monitoring.md) — Passive evaluation, sampling, uncertainty, alerts, drift, outcomes and guardrails.
+- [Analytics and improvement](product/improvement.md) — Exploratory analysis, evidence-backed intervention and verification.
+- [Workbench and interaction model](design/workbench.md) — Navigation, docking, editors and actions.
+- [Editorial Instrumentation](design/identity.md) — Visual identity, themes, customization and craftsmanship.
+- [Analytical visualization vocabulary](design/visualizations.md) — Signature visualizations and evidence-linked drilldown.
+- [Identity, access and review authority](security/identity.md) — Authentication, authorization and independent review.
+- [Sensitive data, credentials and audit](security/data-governance.md) — Privacy boundaries, retention, erasure, credential storage and accountability.
+- [Trust boundaries and secure operations](security/trust-boundaries.md) — Execution isolation, threat prevention, diagnostics and deployment safety.
+- [Platform architecture and persistence](architecture/platform.md) — Language ownership, modular monolith, PostgreSQL and artifacts.
+- [Frontend architecture](architecture/frontend.md) — React workbench, dependency selection and state ownership.
+- [Deployment topology](deployment/topology.md) — Compose-first images, profiles, persistence and operations.
+- [Engineering quality and observability](development/quality.md) — Tests, operational instrumentation, CI and correctness checks.
+
+## Cross-cutting references
+
+- [Architecture map](../ARCHITECTURE.md) · [Technology stack](architecture/stack.md)
+- [Glossary](GLOSSARY.md)
+- [Methodology](methodology/README.md) and [statistical contracts](methodology/statistical-contracts.md)
+- [Visual references](design/references.md)
+- [Diagrams](diagrams/README.md)
+- [API](reference/api.md) · [SDK](reference/sdk.md) · [Telemetry](reference/telemetry.md) · [CLI](reference/cli.md)
+- [ADRs](adr/README.md)
+- [Roadmap](development/roadmap.md) · [Development workflow](development/workflow.md) · [Verification](development/verification.md)
+- [Release policy](deployment/releases.md)

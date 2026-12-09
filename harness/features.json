@@ -1,0 +1,1354 @@
+{
+  "schema_version": 1,
+  "milestones": [
+    {
+      "id": "M00",
+      "title": "Development harness",
+      "release": "Foundation",
+      "goal": "Establish a reproducible repository baseline and public design source of truth."
+    },
+    {
+      "id": "M01",
+      "title": "Application foundation",
+      "release": "Foundation",
+      "goal": "Bootstrap Python, TS and Go projects incrementally; identity, DB, shell and deployment."
+    },
+    {
+      "id": "M02",
+      "title": "Execution evidence",
+      "release": "Foundation",
+      "goal": "Ingest and explore versioned traces with authentic evidence."
+    },
+    {
+      "id": "M03",
+      "title": "Error analysis",
+      "release": "v0.1 Analyze",
+      "goal": "Discover and measure observed failure modes."
+    },
+    {
+      "id": "M04",
+      "title": "Human review",
+      "release": "v0.1 Analyze",
+      "goal": "Calibrated independent review and authority."
+    },
+    {
+      "id": "M05",
+      "title": "Datasets",
+      "release": "v0.1 Analyze",
+      "goal": "Curate portable immutable evaluation datasets."
+    },
+    {
+      "id": "M06",
+      "title": "Evaluation engine",
+      "release": "v0.2 Measure",
+      "goal": "Execute deterministic, judge and external evaluators reliably."
+    },
+    {
+      "id": "M07",
+      "title": "Measurement validity",
+      "release": "v0.2 Measure",
+      "goal": "Empirically validate judges and quantify uncertainty."
+    },
+    {
+      "id": "M08",
+      "title": "Experiments and regression",
+      "release": "v0.2 Measure",
+      "goal": "Compare variants and gate releases using evidence."
+    },
+    {
+      "id": "M09",
+      "title": "Conversation evaluation",
+      "release": "v0.3 Specialize",
+      "goal": "Assess session behavior, simulations and perturbations."
+    },
+    {
+      "id": "M10",
+      "title": "Retrieval evaluation",
+      "release": "v0.3 Specialize",
+      "goal": "Assess retrieval and generation independently."
+    },
+    {
+      "id": "M11",
+      "title": "Agent evaluation",
+      "release": "v0.3 Specialize",
+      "goal": "Assess tools, contracts, trajectories and adversarial cases."
+    },
+    {
+      "id": "M12",
+      "title": "Production monitoring",
+      "release": "v0.4 Improve",
+      "goal": "Measure representative production traffic asynchronously."
+    },
+    {
+      "id": "M13",
+      "title": "Improvement workflows",
+      "release": "v0.4 Improve",
+      "goal": "Link discovery to intervention and independent verification."
+    },
+    {
+      "id": "M14",
+      "title": "Advanced capabilities",
+      "release": "v0.4 Improve",
+      "goal": "Extend multimodal, integration and advanced workflow coverage."
+    },
+    {
+      "id": "M15",
+      "title": "Stabilization",
+      "release": "v1.0 Stable",
+      "goal": "Verify compatibility, operations, security and release readiness."
+    }
+  ],
+  "features": [
+    {
+      "id": "HNS-001",
+      "milestone": "M00",
+      "title": "Review and initialize repository baseline",
+      "status": "not-started",
+      "depends_on": [],
+      "specifications": [
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "docs/development/workflow.md"
+      ],
+      "acceptance_criteria": [
+        "Repository has no private design history, source book, secrets or generated application claims",
+        "Owner reviews target specification and initializes Git",
+        "Harness scripts validate cleanly"
+      ],
+      "verification": [
+        "python3 scripts/check_harness.py",
+        "python3 -m unittest discover -s tests/harness -v",
+        "Human review and Git checkpoint"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "HNS-002",
+      "milestone": "M00",
+      "title": "Verify development toolchain",
+      "status": "not-started",
+      "depends_on": [
+        "HNS-001"
+      ],
+      "specifications": [
+        "docs/development/quality.md",
+        "docs/development/workflow.md"
+      ],
+      "acceptance_criteria": [
+        "Supported tool versions selected and recorded",
+        "Doctor reports installed and missing prerequisites without mutating environment",
+        "Just recipes work on developer machine"
+      ],
+      "verification": [
+        "just doctor",
+        "just check"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "FND-001",
+      "milestone": "M01",
+      "title": "Python domain skeleton",
+      "status": "not-started",
+      "depends_on": [
+        "HNS-002"
+      ],
+      "specifications": [
+        "docs/architecture/platform.md",
+        "docs/development/quality.md"
+      ],
+      "acceptance_criteria": [
+        "Python/uv manifest and lockfile, module boundaries and health endpoint exist",
+        "Ruff, mypy and pytest run through repository commands"
+      ],
+      "verification": [
+        "Backend unit and architecture tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "FND-002",
+      "milestone": "M01",
+      "title": "Database, migrations and artifact adapter",
+      "status": "not-started",
+      "depends_on": [
+        "FND-001"
+      ],
+      "specifications": [
+        "docs/architecture/platform.md",
+        "docs/security/data-governance.md"
+      ],
+      "acceptance_criteria": [
+        "Real Postgres/pgvector schema initializes with Alembic; authorized artifact metadata and filesystem store agree",
+        "Migration and storage failure paths are tested"
+      ],
+      "verification": [
+        "PostgreSQL integration/migration tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "FND-003",
+      "milestone": "M01",
+      "title": "Personal/shared actor identity and project scope",
+      "status": "not-started",
+      "depends_on": [
+        "FND-002"
+      ],
+      "specifications": [
+        "docs/security/identity.md",
+        "docs/product/execution-evidence.md"
+      ],
+      "acceptance_criteria": [
+        "Stable local owner and shared accounts preserve actor attribution",
+        "Unauthorized cross-scope access, CSRF and insecure shared configuration fail closed"
+      ],
+      "verification": [
+        "Auth and cross-project integration tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "FND-004",
+      "milestone": "M01",
+      "title": "Workbench shell and design tokens",
+      "status": "not-started",
+      "depends_on": [
+        "FND-003"
+      ],
+      "specifications": [
+        "docs/design/identity.md",
+        "docs/design/workbench.md",
+        "docs/architecture/frontend.md"
+      ],
+      "acceptance_criteria": [
+        "React/Vite shell uses accessible Paper identity and project/environment routing",
+        "Real browser smoke with loading/empty/error and keyboard access"
+      ],
+      "verification": [
+        "Frontend tests, screenshot review",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "FND-005",
+      "milestone": "M01",
+      "title": "Compose deployment and Go CLI bootstrap",
+      "status": "not-started",
+      "depends_on": [
+        "FND-004"
+      ],
+      "specifications": [
+        "docs/deployment/topology.md",
+        "docs/reference/cli.md",
+        "docs/deployment/releases.md"
+      ],
+      "acceptance_criteria": [
+        "One application image with separate process entrypoints; migration is controlled",
+        "CLI init/up/status/doctor supports safe scaffold and direct Compose fallback"
+      ],
+      "verification": [
+        "Installation smoke and Go tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "TRC-001",
+      "milestone": "M02",
+      "title": "Canonical trace/session/span contract",
+      "status": "not-started",
+      "depends_on": [
+        "FND-003"
+      ],
+      "specifications": [
+        "docs/product/execution-evidence.md",
+        "docs/reference/api.md"
+      ],
+      "acceptance_criteria": [
+        "Scope, IDs, span/event/link semantics and evidence availability are explicit",
+        "Snapshot schema preserves versioned provenance"
+      ],
+      "verification": [
+        "Contract fixtures, migration tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "TRC-002",
+      "milestone": "M02",
+      "title": "Authenticated native ingestion",
+      "status": "not-started",
+      "depends_on": [
+        "TRC-001"
+      ],
+      "specifications": [
+        "docs/product/execution-evidence.md",
+        "docs/security/data-governance.md",
+        "docs/reference/sdk.md"
+      ],
+      "acceptance_criteria": [
+        "Bounded batches enforce project credentials and capture policy",
+        "Duplicates, late parent spans and interrupted traces reconcile without silently changing snapshots"
+      ],
+      "verification": [
+        "Ingestion and privacy integration tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "TRC-003",
+      "milestone": "M02",
+      "title": "OTLP normalization and diagnostic profiles",
+      "status": "not-started",
+      "depends_on": [
+        "TRC-002"
+      ],
+      "specifications": [
+        "docs/reference/telemetry.md",
+        "docs/product/installation.md"
+      ],
+      "acceptance_criteria": [
+        "OTLP HTTP protobuf fixture normalizes into canonical evidence",
+        "Unknown attributes, mapping versions and missing capabilities are explicit"
+      ],
+      "verification": [
+        "Protocol conformance fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "TRC-004",
+      "milestone": "M02",
+      "title": "Trace/session exploration and docking",
+      "status": "not-started",
+      "depends_on": [
+        "TRC-003",
+        "FND-004"
+      ],
+      "specifications": [
+        "docs/product/execution-evidence.md",
+        "docs/design/workbench.md",
+        "docs/design/visualizations.md"
+      ],
+      "acceptance_criteria": [
+        "Inspect tree/timeline and evidence with shareable filters and stable selection",
+        "Resize/dock supported panels and restore layout; keyboard fallback works"
+      ],
+      "verification": [
+        "Playwright, large-list and screenshot review",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "TRC-005",
+      "milestone": "M02",
+      "title": "SDK instrumentation and demo onboarding",
+      "status": "not-started",
+      "depends_on": [
+        "TRC-003",
+        "FND-005"
+      ],
+      "specifications": [
+        "docs/reference/sdk.md",
+        "docs/product/installation.md"
+      ],
+      "acceptance_criteria": [
+        "Python/TS examples submit traces with safe failure behavior",
+        "Demo isolated, precomputed and requires no model calls"
+      ],
+      "verification": [
+        "SDK transport fixtures and onboarding smoke",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ANA-001",
+      "milestone": "M03",
+      "title": "Study cohorts and provenance",
+      "status": "not-started",
+      "depends_on": [
+        "TRC-004"
+      ],
+      "specifications": [
+        "docs/product/error-analysis.md",
+        "docs/product/execution-evidence.md"
+      ],
+      "acceptance_criteria": [
+        "Filter, random or targeted selection preserves membership, purpose and provenance",
+        "Representative versus discovery cohorts remain distinct"
+      ],
+      "verification": [
+        "Cohort integration tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ANA-002",
+      "milestone": "M03",
+      "title": "Open coding and evidence annotation",
+      "status": "not-started",
+      "depends_on": [
+        "ANA-001"
+      ],
+      "specifications": [
+        "docs/product/error-analysis.md",
+        "docs/product/human-review.md"
+      ],
+      "acceptance_criteria": [
+        "Reviewer records anchored observations, optional first failure, drafts and history",
+        "AI suggestions are absent by default in independent open coding"
+      ],
+      "verification": [
+        "Annotation E2E and attribution tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ANA-003",
+      "milestone": "M03",
+      "title": "Axial coding and versioned failure taxonomy",
+      "status": "not-started",
+      "depends_on": [
+        "ANA-002"
+      ],
+      "specifications": [
+        "docs/product/error-analysis.md"
+      ],
+      "acceptance_criteria": [
+        "Human-approved grouping preserves original observations and rare/unassigned cases",
+        "Independent modes can be merged/split without mutating history"
+      ],
+      "verification": [
+        "Taxonomy lineage tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ANA-004",
+      "milestone": "M03",
+      "title": "Structured failure assessment and prevalence",
+      "status": "not-started",
+      "depends_on": [
+        "ANA-003"
+      ],
+      "specifications": [
+        "docs/product/error-analysis.md",
+        "docs/methodology/statistical-contracts.md"
+      ],
+      "acceptance_criteria": [
+        "Present/Absent/Unassessed/N/A/Undetermined remain distinct",
+        "Applicable assessed denominator and coverage are shown, not first-failure extrapolation"
+      ],
+      "verification": [
+        "Known-answer fixtures and UI workflow",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "REV-001",
+      "milestone": "M04",
+      "title": "Versioned rubrics and review layouts",
+      "status": "not-started",
+      "depends_on": [
+        "ANA-002"
+      ],
+      "specifications": [
+        "docs/product/human-review.md",
+        "docs/design/workbench.md"
+      ],
+      "acceptance_criteria": [
+        "Criterion version, evidence and applicability remain explicit",
+        "Reusable domain-specific layouts and review keyboard flow work"
+      ],
+      "verification": [
+        "Review UI and schema roundtrip",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "REV-002",
+      "milestone": "M04",
+      "title": "Independent assignment and blinded review",
+      "status": "not-started",
+      "depends_on": [
+        "REV-001"
+      ],
+      "specifications": [
+        "docs/product/human-review.md",
+        "docs/security/identity.md"
+      ],
+      "acceptance_criteria": [
+        "Blind campaigns restrict other labels and AI assistance server-side",
+        "Claim, draft, reassignment and reviewer provenance are auditable"
+      ],
+      "verification": [
+        "Access and concurrency tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "REV-003",
+      "milestone": "M04",
+      "title": "Calibration, agreement and adjudication",
+      "status": "not-started",
+      "depends_on": [
+        "REV-002"
+      ],
+      "specifications": [
+        "docs/product/human-review.md",
+        "docs/methodology/statistical-contracts.md"
+      ],
+      "acceptance_criteria": [
+        "Agreement exposes appropriate counts and undefined cases",
+        "Adjudication preserves independent judgments and authority"
+      ],
+      "verification": [
+        "Reference metric fixtures and workflow E2E",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "REV-004",
+      "milestone": "M04",
+      "title": "Authoritative label lifecycle and drift",
+      "status": "not-started",
+      "depends_on": [
+        "REV-003"
+      ],
+      "specifications": [
+        "docs/product/human-review.md",
+        "docs/security/data-governance.md"
+      ],
+      "acceptance_criteria": [
+        "Final labels retain rubric and contributor provenance",
+        "Corrections and recalibration flag downstream suitability without overwriting history"
+      ],
+      "verification": [
+        "Lineage and authority tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "DAT-001",
+      "milestone": "M05",
+      "title": "Example and expectation model",
+      "status": "not-started",
+      "depends_on": [
+        "REV-004"
+      ],
+      "specifications": [
+        "docs/product/datasets.md"
+      ],
+      "acceptance_criteria": [
+        "Reference, observed execution and authoritative label are distinct",
+        "Expected behavior supports required/prohibited/alternative evidence and scope"
+      ],
+      "verification": [
+        "Schema and example fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "DAT-002",
+      "milestone": "M05",
+      "title": "Immutable dataset revisions and lineage",
+      "status": "not-started",
+      "depends_on": [
+        "DAT-001"
+      ],
+      "specifications": [
+        "docs/product/datasets.md",
+        "docs/security/data-governance.md"
+      ],
+      "acceptance_criteria": [
+        "Curated membership, revisions, derivation and corrections retain lineage",
+        "Deletion overrides immutability with explicit invalidation"
+      ],
+      "verification": [
+        "DB lineage and deletion tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "DAT-003",
+      "milestone": "M05",
+      "title": "Partition protection and diagnostics",
+      "status": "not-started",
+      "depends_on": [
+        "DAT-002"
+      ],
+      "specifications": [
+        "docs/product/datasets.md",
+        "docs/methodology/measurement-validity.md"
+      ],
+      "acceptance_criteria": [
+        "Grouped splits and exposure history detect train/dev/test contamination",
+        "Unjudged/unknown coverage and purpose-specific class balance visible"
+      ],
+      "verification": [
+        "Leakage adversarial fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "DAT-004",
+      "milestone": "M05",
+      "title": "Import/export and synthetic scenario recipes",
+      "status": "not-started",
+      "depends_on": [
+        "DAT-003"
+      ],
+      "specifications": [
+        "docs/product/datasets.md",
+        "docs/reference/cli.md"
+      ],
+      "acceptance_criteria": [
+        "Native portable manifest roundtrips and adapters report lossy conversions",
+        "Synthetic inputs preserve provenance and unverified labels; sensitive exports restricted"
+      ],
+      "verification": [
+        "Import/export roundtrip, privacy tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EVL-001",
+      "milestone": "M06",
+      "title": "Atomic evaluator and suite contract",
+      "status": "not-started",
+      "depends_on": [
+        "DAT-002"
+      ],
+      "specifications": [
+        "docs/product/evaluators.md",
+        "docs/architecture/execution.md"
+      ],
+      "acceptance_criteria": [
+        "Target, evidence requirements, version, applicability, result status and verdict are distinct",
+        "Built-in deterministic checks run against pinned examples"
+      ],
+      "verification": [
+        "Known-answer evaluator fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EVL-002",
+      "milestone": "M06",
+      "title": "Durable task engine and recovery",
+      "status": "not-started",
+      "depends_on": [
+        "EVL-001"
+      ],
+      "specifications": [
+        "docs/architecture/execution.md",
+        "docs/architecture/platform.md"
+      ],
+      "acceptance_criteria": [
+        "Procrastinate transaction/outbox spike proves safe enqueue and recovery",
+        "Retry, cancellation, bounded budgets, partial results and typed attempts survive crash"
+      ],
+      "verification": [
+        "Real database fault-injection tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EVL-003",
+      "milestone": "M06",
+      "title": "Pinned model registry and structured judge",
+      "status": "not-started",
+      "depends_on": [
+        "EVL-002"
+      ],
+      "specifications": [
+        "docs/product/installation.md",
+        "docs/product/evaluators.md",
+        "docs/security/data-governance.md"
+      ],
+      "acceptance_criteria": [
+        "Credential references and destination policy govern provider calls",
+        "Resolved prompt, pinned model configuration and structured verdict recorded; missing/invalid output explicit"
+      ],
+      "verification": [
+        "Mock provider integration and injection fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EVL-004",
+      "milestone": "M06",
+      "title": "External custom evaluator runner",
+      "status": "not-started",
+      "depends_on": [
+        "EVL-002"
+      ],
+      "specifications": [
+        "docs/product/evaluators.md",
+        "docs/reference/sdk.md",
+        "docs/security/trust-boundaries.md"
+      ],
+      "acceptance_criteria": [
+        "Scoped runner receives compatible task/minimal evidence and submits typed result",
+        "No arbitrary code execution in core; isolation claims explicit"
+      ],
+      "verification": [
+        "Runner conformance and authorization tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EVL-005",
+      "milestone": "M06",
+      "title": "Evaluation authoring and run workbench",
+      "status": "not-started",
+      "depends_on": [
+        "EVL-003",
+        "EVL-004"
+      ],
+      "specifications": [
+        "docs/product/evaluators.md",
+        "docs/design/workbench.md",
+        "docs/reference/api.md"
+      ],
+      "acceptance_criteria": [
+        "Visual/YAML editors preserve canonical fields and revisions",
+        "Progress SSE reconciles from durable state and cancel is explicit"
+      ],
+      "verification": [
+        "Contract roundtrip and Playwright run",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "VAL-001",
+      "milestone": "M07",
+      "title": "Judge alignment studio",
+      "status": "not-started",
+      "depends_on": [
+        "EVL-005",
+        "DAT-003"
+      ],
+      "specifications": [
+        "docs/methodology/measurement-validity.md",
+        "docs/product/human-review.md",
+        "docs/product/datasets.md"
+      ],
+      "acceptance_criteria": [
+        "Protected dev/test workflow exposes TPR/TNR and misclassifications",
+        "Candidate freezes before holdout evaluation; exposure requires fresh validation"
+      ],
+      "verification": [
+        "Holdout and confusion matrix fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "VAL-002",
+      "milestone": "M07",
+      "title": "Corrected prevalence and uncertainty",
+      "status": "not-started",
+      "depends_on": [
+        "VAL-001"
+      ],
+      "specifications": [
+        "docs/methodology/measurement-validity.md",
+        "docs/methodology/statistical-contracts.md"
+      ],
+      "acceptance_criteria": [
+        "Correction requires valid denominator and transfer assumptions",
+        "Confidence intervals and limitations include coverage and estimator provenance"
+      ],
+      "verification": [
+        "Known-answer, reference and degenerate tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "VAL-003",
+      "milestone": "M07",
+      "title": "Purpose-specific evaluator trust",
+      "status": "not-started",
+      "depends_on": [
+        "VAL-002"
+      ],
+      "specifications": [
+        "docs/methodology/measurement-validity.md",
+        "docs/product/overview.md"
+      ],
+      "acceptance_criteria": [
+        "Unvalidated exploratory runs remain possible",
+        "Operational policy restricts degraded or stale validation; override audited"
+      ],
+      "verification": [
+        "Policy and revalidation tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EXP-001",
+      "milestone": "M08",
+      "title": "Experiment target and variant protocol",
+      "status": "not-started",
+      "depends_on": [
+        "VAL-003"
+      ],
+      "specifications": [
+        "docs/product/experiments.md",
+        "docs/architecture/execution.md"
+      ],
+      "acceptance_criteria": [
+        "Recorded vs active execution and safe fixture policy distinct",
+        "Pinned variants and paired/repeated runs preserve conditions and budgets"
+      ],
+      "verification": [
+        "Controlled mock target experiment",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EXP-002",
+      "milestone": "M08",
+      "title": "Comparison matrix and regression investigation",
+      "status": "not-started",
+      "depends_on": [
+        "EXP-001"
+      ],
+      "specifications": [
+        "docs/product/experiments.md",
+        "docs/design/visualizations.md"
+      ],
+      "acceptance_criteria": [
+        "Show paired transitions, criteria, cost/latency and comparable coverage",
+        "Drill down to aligned evidence without universal score"
+      ],
+      "verification": [
+        "Comparison statistics and visual review",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EXP-003",
+      "milestone": "M08",
+      "title": "Curated regression suites and CI gates",
+      "status": "not-started",
+      "depends_on": [
+        "EXP-002",
+        "FND-005"
+      ],
+      "specifications": [
+        "docs/product/experiments.md",
+        "docs/reference/cli.md"
+      ],
+      "acceptance_criteria": [
+        "Critical case, trust and coverage policies produce pass/fail/inconclusive/error",
+        "CLI JSON/JUnit and explicit exit codes integrate with GitHub Actions"
+      ],
+      "verification": [
+        "CI fixture and CLI exit-code tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "EXP-004",
+      "milestone": "M08",
+      "title": "Baseline approval and scheduled regressions",
+      "status": "not-started",
+      "depends_on": [
+        "EXP-003"
+      ],
+      "specifications": [
+        "docs/product/experiments.md",
+        "docs/architecture/execution.md"
+      ],
+      "acceptance_criteria": [
+        "Explicit baseline promotion rationale and acceptance evidence",
+        "Scheduled/event runs deduplicate and preserve pinned resources"
+      ],
+      "verification": [
+        "Scheduler and governance tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "CNV-001",
+      "milestone": "M09",
+      "title": "Session goal and turn diagnostics",
+      "status": "not-started",
+      "depends_on": [
+        "EXP-001"
+      ],
+      "specifications": [
+        "docs/product/conversations.md"
+      ],
+      "acceptance_criteria": [
+        "Evaluate terminal goal separately from local turns and actual model context",
+        "Abandoned/incomplete and correct refusal distinct from failure"
+      ],
+      "verification": [
+        "Session fixture suite",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "CNV-002",
+      "milestone": "M09",
+      "title": "Simulation scenarios and state expectations",
+      "status": "not-started",
+      "depends_on": [
+        "CNV-001"
+      ],
+      "specifications": [
+        "docs/product/conversations.md",
+        "docs/product/datasets.md"
+      ],
+      "acceptance_criteria": [
+        "Scripted/adaptive cases pin persona, objectives and limits",
+        "Simulator validity and application behavior are independently evaluated"
+      ],
+      "verification": [
+        "Reproducible simulator fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "CNV-003",
+      "milestone": "M09",
+      "title": "Perturbation and length experiments",
+      "status": "not-started",
+      "depends_on": [
+        "CNV-002"
+      ],
+      "specifications": [
+        "docs/product/conversations.md",
+        "docs/product/experiments.md"
+      ],
+      "acceptance_criteria": [
+        "Immutable transformed cases retain lineage and comparable expectations",
+        "Length/failure position and counterfactuals avoid hindsight and causal overclaims"
+      ],
+      "verification": [
+        "Paired robustness/trajectory tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "RAG-001",
+      "milestone": "M10",
+      "title": "Stage-aware evidence and qrels",
+      "status": "not-started",
+      "depends_on": [
+        "EXP-001"
+      ],
+      "specifications": [
+        "docs/product/retrieval.md",
+        "docs/product/execution-evidence.md"
+      ],
+      "acceptance_criteria": [
+        "Candidate retrieval and actual model context are distinct",
+        "Corpus revision, evidence groups and incomplete judgments are represented"
+      ],
+      "verification": [
+        "Retrieval evidence fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "RAG-002",
+      "milestone": "M10",
+      "title": "Retrieval and generation metrics",
+      "status": "not-started",
+      "depends_on": [
+        "RAG-001"
+      ],
+      "specifications": [
+        "docs/product/retrieval.md",
+        "docs/methodology/statistical-contracts.md"
+      ],
+      "acceptance_criteria": [
+        "Precision/recall/MRR/NDCG follow explicit relevance conventions",
+        "Faithfulness, correctness, citation support and abstention separated"
+      ],
+      "verification": [
+        "Ranking reference and claim fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "RAG-003",
+      "milestone": "M10",
+      "title": "Context interventions and retrieval experiments",
+      "status": "not-started",
+      "depends_on": [
+        "RAG-002"
+      ],
+      "specifications": [
+        "docs/product/retrieval.md",
+        "docs/product/experiments.md"
+      ],
+      "acceptance_criteria": [
+        "External index ownership retained; context swaps and sweeps pin interventions",
+        "Agent retrieval trajectories and cumulative evidence inspected"
+      ],
+      "verification": [
+        "Controlled retrieval experiments",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "AGT-001",
+      "milestone": "M11",
+      "title": "Behavioral contracts and four-stage tool checks",
+      "status": "not-started",
+      "depends_on": [
+        "EXP-001"
+      ],
+      "specifications": [
+        "docs/product/agents.md",
+        "docs/security/trust-boundaries.md"
+      ],
+      "acceptance_criteria": [
+        "Selection/arguments/execution/handling assessed independently",
+        "Proposed/denied/executed actions and side effects remain distinct"
+      ],
+      "verification": [
+        "Tool stage and contract fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "AGT-002",
+      "milestone": "M11",
+      "title": "Trajectory and handoff diagnostics",
+      "status": "not-started",
+      "depends_on": [
+        "AGT-001"
+      ],
+      "specifications": [
+        "docs/product/agents.md",
+        "docs/design/visualizations.md"
+      ],
+      "acceptance_criteria": [
+        "Partial order and semantic requirements tolerate legitimate alternate paths",
+        "Transition counts/exposure and handoff evidence are drillable"
+      ],
+      "verification": [
+        "Branch and parallel trajectory fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "AGT-003",
+      "milestone": "M11",
+      "title": "Controlled fixtures and adversarial evaluation",
+      "status": "not-started",
+      "depends_on": [
+        "AGT-002",
+        "EXP-003"
+      ],
+      "specifications": [
+        "docs/product/agents.md",
+        "docs/security/trust-boundaries.md"
+      ],
+      "acceptance_criteria": [
+        "Sandbox/stateful fixtures verify actual state, reset and idempotency",
+        "Authorized adversarial cases use synthetic secrets and benign controls; critical compromise can fail gates"
+      ],
+      "verification": [
+        "Isolated security regression and state assertions",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "MON-001",
+      "milestone": "M12",
+      "title": "Asynchronous policies and sampling",
+      "status": "not-started",
+      "depends_on": [
+        "VAL-003",
+        "EXP-004"
+      ],
+      "specifications": [
+        "docs/product/monitoring.md",
+        "docs/architecture/execution.md"
+      ],
+      "acceptance_criteria": [
+        "Representative and discovery streams record eligibility and probabilities",
+        "Production request never waits on passive evaluation; budgets and backlog explicit"
+      ],
+      "verification": [
+        "Scheduling and sampling tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "MON-002",
+      "milestone": "M12",
+      "title": "Estimates, drift and reliability",
+      "status": "not-started",
+      "depends_on": [
+        "MON-001"
+      ],
+      "specifications": [
+        "docs/product/monitoring.md",
+        "docs/methodology/measurement-validity.md"
+      ],
+      "acceptance_criteria": [
+        "Report raw/weighted/corrected series only under valid assumptions",
+        "Drift separates composition, evidence and evaluator degradation"
+      ],
+      "verification": [
+        "Drift and weighted inference fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "MON-003",
+      "milestone": "M12",
+      "title": "Alert, feedback and guardrail outcomes",
+      "status": "not-started",
+      "depends_on": [
+        "MON-002"
+      ],
+      "specifications": [
+        "docs/product/monitoring.md"
+      ],
+      "acceptance_criteria": [
+        "Evidence-aware alerts distinguish missing measurement and critical failure",
+        "Feedback and runtime enforcement observation preserve provenance and selection bias"
+      ],
+      "verification": [
+        "Alert state, notification and feedback tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "IMP-001",
+      "milestone": "M13",
+      "title": "Exploratory analytics and semantic search",
+      "status": "not-started",
+      "depends_on": [
+        "MON-002"
+      ],
+      "specifications": [
+        "docs/product/improvement.md",
+        "docs/architecture/platform.md"
+      ],
+      "acceptance_criteria": [
+        "Filters, segmentation, search and drilldown preserve authorized cohort evidence",
+        "Similarity/clusters are hypotheses, not measured prevalence"
+      ],
+      "verification": [
+        "Search scope, analytics and known-answer tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "IMP-002",
+      "milestone": "M13",
+      "title": "Evidence-grounded assistant and improvement records",
+      "status": "not-started",
+      "depends_on": [
+        "IMP-001"
+      ],
+      "specifications": [
+        "docs/product/improvement.md",
+        "docs/security/trust-boundaries.md"
+      ],
+      "acceptance_criteria": [
+        "Read-only scoped assistant cites concrete evidence and labels hypotheses",
+        "Interventions preserve severity, priority, competing explanations and verification plans"
+      ],
+      "verification": [
+        "Prompt-injection and linked evidence tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "IMP-003",
+      "milestone": "M13",
+      "title": "Prompt, structural and efficiency comparisons",
+      "status": "not-started",
+      "depends_on": [
+        "IMP-002"
+      ],
+      "specifications": [
+        "docs/product/improvement.md",
+        "docs/product/experiments.md"
+      ],
+      "acceptance_criteria": [
+        "Train/dev/test isolation preserved in prompt refinement and training export",
+        "Pareto cost/quality and controlled structural comparisons expose trade-offs"
+      ],
+      "verification": [
+        "Paired quality/cost and leakage tests",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "IMP-004",
+      "milestone": "M13",
+      "title": "Longitudinal verification and recurrence",
+      "status": "not-started",
+      "depends_on": [
+        "IMP-003",
+        "MON-003"
+      ],
+      "specifications": [
+        "docs/product/improvement.md",
+        "docs/product/monitoring.md"
+      ],
+      "acceptance_criteria": [
+        "Evidence maturity distinguishes experimental, independent, regression and production confirmation",
+        "Failed/superseded interventions preserved and recurrence reopens records"
+      ],
+      "verification": [
+        "Cross-workflow E2E",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ADV-001",
+      "milestone": "M14",
+      "title": "Artifact-aware multimodal evaluation",
+      "status": "not-started",
+      "depends_on": [
+        "AGT-003",
+        "RAG-003"
+      ],
+      "specifications": [
+        "docs/product/artifacts.md",
+        "docs/security/data-governance.md"
+      ],
+      "acceptance_criteria": [
+        "Original, transformed and model-visible artifacts have lineage and anchors",
+        "Processing vs reasoning failures distinct; unsupported modalities explicit"
+      ],
+      "verification": [
+        "Document/image evidence and deletion fixtures",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "ADV-002",
+      "milestone": "M14",
+      "title": "Expanded integrations and capability coverage",
+      "status": "not-started",
+      "depends_on": [
+        "ADV-001",
+        "IMP-004"
+      ],
+      "specifications": [
+        "docs/reference/telemetry.md",
+        "docs/product/installation.md",
+        "docs/design/identity.md"
+      ],
+      "acceptance_criteria": [
+        "Selected integration adapters pass recorded compatibility fixtures",
+        "Advanced layout/theme and export compatibility validated; coverage gaps documented"
+      ],
+      "verification": [
+        "Integration matrix and accessibility review",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "REL-001",
+      "milestone": "M15",
+      "title": "Security and recovery readiness",
+      "status": "not-started",
+      "depends_on": [
+        "ADV-002"
+      ],
+      "specifications": [
+        "docs/security/trust-boundaries.md",
+        "docs/security/data-governance.md",
+        "docs/deployment/topology.md"
+      ],
+      "acceptance_criteria": [
+        "Cross-scope, injection, artifact erasure and credential rotation tested",
+        "Backup restore and migrations rehearsed; deployment diagnostics distinguish unknown"
+      ],
+      "verification": [
+        "Security, restore and upgrade exercises",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "REL-002",
+      "milestone": "M15",
+      "title": "Stable release and compatibility",
+      "status": "not-started",
+      "depends_on": [
+        "REL-001"
+      ],
+      "specifications": [
+        "docs/deployment/releases.md",
+        "docs/development/quality.md",
+        "docs/reference/api.md"
+      ],
+      "acceptance_criteria": [
+        "Compatibility policy, package availability, SBOM, checksums and multiarch artifacts verified",
+        "Docs/examples use real public APIs; measured performance and limitations recorded"
+      ],
+      "verification": [
+        "Release smoke, SDK/CLI compatibility and human review",
+        "Targeted verification commands to be defined in approved active plan"
+      ],
+      "evidence": []
+    }
+  ]
+}

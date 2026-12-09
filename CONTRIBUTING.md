@@ -1,0 +1,3 @@
+# Contributing
+
+Tessera is at the initial design and harness stage. Consult [the architecture](ARCHITECTURE.md), [roadmap](docs/development/roadmap.md), [development workflow](docs/development/workflow.md) and [verification](docs/development/verification.md). Discuss substantial changes before implementing them. Work in focused slices, preserve domain semantics and public contracts, add meaningful tests, and avoid sensitive fixtures or credentials. Contributions are offered under Apache-2.0 subject to applicable third-party terms. Do not claim unimplemented capabilities or publish private data.

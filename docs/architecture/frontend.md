@@ -1,0 +1,9 @@
+# Frontend architecture
+
+> Target specification. This describes intended behavior, not currently shipped functionality.
+
+React workbench, dependency selection and state ownership.
+
+## React/Vite workbench with adapted shadcn/ui
+
+React 19, TypeScript, Vite, Bun, TanStack Router/Query, Zustand; Tailwind CSS v4 and **shadcn/ui adapted to accepted Editorial Instrumentation reference**, not an entirely bespoke component framework. Use CSS custom properties, theme tokens and appropriate underlying accessible primitives; avoid default generic SaaS styling. No Storybook. Dockview selected for constrained docking, resize, move, tabs, maximization and serialized layouts, wrapped only as necessary for layout schema migration, keyboard access, permissions and responsive constraints; validate integration. TanStack Table/Virtual for large collections, ECharts for ordinary charts, custom SVG/Canvas for matrix and virtualized waterfall, React Flow for graphs, CodeMirror 6 for config editor, React Hook Form/Zod, cmdk with shared action registry, Lucide, Motion if useful, openapi-typescript/openapi-fetch, Biome. Specialized libraries introduced only as features require; don't install everything up front. Source Serif 4, Geist Sans and Geist Mono provisional self-hosted font candidates; final typography and logo not locked. TanStack Query owns server resources; URL owns shareable filters/selections; Dockview owns docking structure; Zustand owns client workspace preferences, local editor/form state owns unsaved edits. SSE updates invalidate/reconcile query cache. Feature-oriented frontend, shared components only when useful. Vitest/Playwright; other tests in [Production-oriented testing and optional observability infrastructure](../development/quality.md#production-oriented-testing-and-optional-observability-infrastructure). Serve compiled static assets with same-origin Python API, no Node production server.

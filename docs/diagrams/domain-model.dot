@@ -1,0 +1,33 @@
+digraph G {
+graph [rankdir=TB, bgcolor="#eeeae0", pad=0.24, nodesep=0.28, ranksep=0.38, labelloc=t, fontname="DejaVu Sans", fontsize=19, fontcolor="#24251f", label="Conceptual resource relationships"];
+node [shape=box, style="filled,rounded", color="#a9aa9d", fillcolor="#f7f4eb", fontcolor="#24251f", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
+edge [color="#687264", fontcolor="#55574e", fontname="DejaVu Sans", fontsize=9, arrowsize=.65];
+w [label="Workspace", fillcolor="#cbd477", color="#929e52"];
+p [label="Project"];
+env [label="Environment"];
+app [label="Application"];
+comp [label="Component"];
+sess [label="Session"];
+trace [label="Trace / snapshot"];
+span [label="Span / event"];
+art [label="Artifact / evidence"];
+label [label="Review / label"];
+ds [label="Dataset revision"];
+eval [label="Evaluator / suite revision"];
+run [label="Run / task / attempt"];
+result [label="Result / measurement"];
+w -> p [label="contains"];
+p -> env [label="scopes"];
+p -> app [label="contains"];
+app -> comp [label="composes"];
+env -> trace [label="observed in"];
+sess -> trace [label="groups"];
+comp -> span [label="attributed"];
+trace -> span [label="contains"];
+span -> art [label="references"];
+trace -> label [label="evidence"];
+label -> ds [label="curated"];
+ds -> run [label="pinned input"];
+eval -> run [label="pinned rules"];
+run -> result [label="produces"];
+}

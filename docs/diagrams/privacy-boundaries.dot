@@ -1,0 +1,19 @@
+digraph G {
+graph [rankdir=TB, bgcolor="#eeeae0", pad=0.24, nodesep=0.28, ranksep=0.38, labelloc=t, fontname="DejaVu Sans", fontsize=19, fontcolor="#24251f", label="Evidence protection boundaries"];
+node [shape=box, style="filled,rounded", color="#a9aa9d", fillcolor="#f7f4eb", fontcolor="#24251f", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
+edge [color="#687264", fontcolor="#55574e", fontname="DejaVu Sans", fontsize=9, arrowsize=.65];
+source [label="Application / SDK capture", fillcolor="#cbd477", color="#929e52"];
+ingest [label="Authenticated ingestion"];
+store [label="Authorized storage + lineage"];
+review [label="Scoped human review"];
+dest [label="Approved model / runner"];
+export [label="Explicit export"];
+erase [label="Erasure / derivative cleanup"];
+source -> ingest [label="source minimization"];
+ingest -> store [label="validate / redact"];
+store -> review [label="permission / blindness"];
+store -> dest [label="outbound policy"];
+store -> export [label="export policy"];
+store -> erase [label="retention / deletion"];
+erase -> store [label="revoke references"];
+}

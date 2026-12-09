@@ -1,0 +1,19 @@
+digraph G {
+graph [rankdir=TB, bgcolor="#eeeae0", pad=0.24, nodesep=0.28, ranksep=0.38, labelloc=t, fontname="DejaVu Sans", fontsize=19, fontcolor="#24251f", label="Evaluation lifecycle"];
+node [shape=box, style="filled,rounded", color="#a9aa9d", fillcolor="#f7f4eb", fontcolor="#24251f", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
+edge [color="#687264", fontcolor="#55574e", fontname="DejaVu Sans", fontsize=9, arrowsize=.65];
+observe [label="Capture executions", fillcolor="#cbd477", color="#929e52"];
+analyze [label="Analyze failures"];
+review [label="Human criteria & labels"];
+data [label="Versioned datasets"];
+measure [label="Validate & measure"];
+improve [label="Compare interventions"];
+monitor [label="Monitor production"];
+observe -> analyze [label="evidence"];
+analyze -> review [label="rubric"];
+review -> data [label="authority"];
+data -> measure [label="protected splits"];
+measure -> improve [label="valid measures"];
+improve -> monitor [label="verify transfer"];
+monitor -> analyze [label="new evidence"];
+}

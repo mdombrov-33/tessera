@@ -1,0 +1,37 @@
+# Installation and onboarding
+
+> Target specification. This describes intended behavior, not currently shipped functionality.
+
+Installation experience, integration, model connections and configuration ownership.
+
+## Interactive CLI with flexible workspace installation
+
+Provide a polished interactive CLI (`tessera init`) that can scaffold a repository-local `./evals/` workspace or a standalone installation for multiple external applications. Setup can configure project name, deployment profile, multiple capability packs, integration language, optional provider connections, optional demo data and initial appearance (light/dark and accent color). Generated files should be declarative configuration, deployment manifests, integration examples and optional evaluation assets, not a copied fork of the platform source. Run versioned container images; keep runtime data and secrets outside Git. Support equivalent non-interactive configuration for automation. Candidate lifecycle commands include `up`, `down`, `status`, `doctor`, `upgrade`, `logs`, `run`, `import`, `export`; exact CLI grammar remains open. Docker Compose is the baseline for local and shared installations; support configurable external infrastructure for production. Kubernetes is not a launch commitment. Appearance is changeable after setup, including personal preferences in collaborative environments. Provide safe scaffolding that does not overwrite existing user files without explicit consent; exact upgrade and migration mechanics remain open.
+
+## Open standards with native SDKs
+
+Support OpenTelemetry-compatible ingestion alongside native SDKs, automatic framework instrumentation where supported, direct HTTP ingestion and historical imports. Normalize all paths to a shared internal data model. Python and TypeScript SDKs are the proposed initial first-class interfaces; Go, Rust, Java, .NET and other languages can integrate through open protocols or HTTP. Specific SDK and adapter release scope, semantic convention versions, payload formats, import formats and delivery guarantees remain to be designed. Capture model calls, latency, usage and application-specific context where instrumentation makes those available. Users retain control of instrumentation and need not adopt a proprietary runtime or replace existing observability systems.
+
+## Multiple execution modes
+
+Support passive evaluation of incoming traces, direct invocation of registered HTTP endpoints, SDK-based execution of application functions in the user's own runtime, and historical evaluation of recorded outputs without re-execution. Tessera coordinates evaluation and experiments without requiring application hosting in its runtime. Support dataset-to-request mapping and controlled concurrency for endpoint runs. Active tests against side-effectful agents require explicit execution permissions, isolation or mocked tools as appropriate. Do not silently replay production actions. Execution contracts, adapter registration, session state, retries, sandbox boundaries and result correlation remain open.
+
+## Centralized model registry with granular overrides
+
+Maintain reusable provider connections, registered model configurations, task-specific defaults and per-evaluator or per-operation overrides. Support commercial providers, local inference and compatible custom endpoints; exact provider list and API compatibility are open. Configure credentials once, using secure storage or environment references. Support connection tests, capability detection, provider-specific parameters, structured-output capabilities, usage and cost tracking, spending limits, controlled retries and rate-limit handling. Preserve resolved model configuration and version identifiers where available. Never silently substitute a different judge model for production measurement; relevant model changes must trigger revalidation under the progressive trust model. A provider alias cannot be treated as an immutable model version without supporting evidence. Secret storage and network policies remain open.
+
+## Canonical schema with configurable mappings
+
+Automatically normalize recognized instrumentation formats, preserve original payloads subject to later redaction and retention policies, and provide a visual interface for custom field mappings. Support reusable, versioned mappings, nested JSON paths, basic transformations, custom metadata and validation against representative payloads. Normalize once and reuse mapped inputs, outputs, retrieval context, session identifiers and reference data across workflows. Distinguish absent optional data from invalid mappings and avoid reporting unavailable metrics as failures or zero scores. Mapping expression language, validation semantics, raw payload retention and schema evolution remain open.
+
+## First-class environments within projects
+
+Represent environments explicitly rather than as unstructured tags or independent duplicated projects. Environments have independent connections, ingestion credentials, execution endpoints and permissions, sampling and retention policies, spending limits and monitoring configurations. Reuse project-level evaluator definitions, datasets, rubrics and failure taxonomies where authorized. Development, staging, production and experimental are illustrative environments, not mandatory fixed categories. Individual installations can provision a default environment automatically. Production defaults to passive evaluation; active execution requires explicit configuration. Prevent accidental mixing of environments in metrics and datasets; intentional cross-environment analysis must remain possible with appropriate provenance. Exact environment hierarchy, access and resource-sharing rules remain open.
+
+## Adaptive onboarding workspace
+
+Open the full application immediately with an optional, resumable contextual setup checklist that recognizes CLI-completed configuration and the user's available data. Guide users toward verified connectivity, first traces, review, evaluator creation and validation, but allow skipping or alternative entry points such as importing an existing dataset. Provide a separate, realistic demo project with precomputed traces, datasets, annotations, evaluators, experiments and monitoring examples; exploration requires neither application instrumentation nor paid model calls. Never mix demo data with real application data. Treat time to first meaningful evaluation as a product success metric, with exact definition and targets to be established.
+
+## Explicit resource ownership and controlled synchronization
+
+Support Tessera-managed and repository-managed configuration resources, with one explicit authoritative source per resource, version history and controlled synchronization. Evaluator definitions, rubrics, failure taxonomies, dataset definitions, experiment configurations and CI quality gates may be owned by either source. Traces, execution results and human annotations are platform-managed operational data; secrets belong in secure storage. Candidate CLI commands include `tessera diff`, `push` and `pull`. Avoid silent bidirectional overwrites; detect conflicts and require explicit resolution. Do not automatically export sensitive datasets, traces or credentials into Git. Evaluation runs reference immutable dataset, evaluator and relevant configuration versions irrespective of ownership. Exact version IDs, import/export schema, ownership transfer, synchronization mechanics and dataset snapshot storage remain open.

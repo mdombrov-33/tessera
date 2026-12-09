@@ -1,0 +1,21 @@
+digraph G {
+graph [rankdir=TB, bgcolor="#eeeae0", pad=0.24, nodesep=0.28, ranksep=0.38, labelloc=t, fontname="DejaVu Sans", fontsize=19, fontcolor="#24251f", label="Human-directed implementation"];
+node [shape=box, style="filled,rounded", color="#a9aa9d", fillcolor="#f7f4eb", fontcolor="#24251f", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
+edge [color="#687264", fontcolor="#55574e", fontname="DejaVu Sans", fontsize=9, arrowsize=.65];
+orient [label="Read rules + active feature", fillcolor="#cbd477", color="#929e52"];
+plan [label="Bound slice & acceptance"];
+code [label="Implement / test"];
+verify [label="Run relevant gates"];
+review [label="Human review"];
+state [label="Record evidence & handoff"];
+commit [label="Checkpoint commit"];
+orient -> plan [label="baseline"];
+plan -> code [label="scope"];
+code -> verify [label="diff"];
+verify -> code [label="failure"];
+verify -> review [label="passing evidence"];
+review -> state [label="accept"];
+review -> code [label="changes"];
+state -> commit [label="safe state"];
+commit -> orient [label="next slice"];
+}

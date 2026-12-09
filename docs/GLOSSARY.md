@@ -1,0 +1,159 @@
+# Domain glossary
+
+Use these terms consistently in code, schemas, docs and issue descriptions. Terms describe the target domain, not completed database schemas.
+
+- **Action registry:** shared frontend description of commands, applicability, prerequisites and interaction surfaces; server authorization remains authoritative.
+- **Actor / authentication / authorization:** stable attributable identity, verification of identity, and permitted actions; distinct from domain review authority.
+- **Adversarial outcome / enforcement outcome:** whether a defined attack objective was achieved and whether application controls blocked unauthorized effects; distinct from agent attempted violations and benign task utility.
+- **Alert policy / alert instance:** versioned trigger and recovery rules and an evidence-linked occurrence of a satisfied condition.
+- **Alignment session / adjudication:** criterion-focused investigation of disagreements, and authorized resolution of a disputed judgment.
+- **Alignment session / held-out validation:** iterative development-set refinement and independent measurement on protected examples after configuration freeze.
+- **Analysis cohort:** selected execution snapshots for a study, with membership and selection provenance; not automatically representative.
+- **Analysis Study:** persistent, focused investigation into application behavior, referencing shared execution data.
+- **Analytical dimension / measurement:** grouping attribute and defined quantity describing an observation population; shared across analytical surfaces.
+- **Analytical state / transition exposure:** versioned abstraction over execution observations and eligible observed opportunities for a transition; exposure is not failure count.
+- **Anchor set:** previously reviewed examples reused for blind reassessment of human judgment.
+- **Anchor validation / fresh production validation:** stable labeled reference for evaluator behavior and new independent labels for current applicability.
+- **Appearance configuration:** portable, validated non-evaluation preferences with installation, workspace and personal precedence.
+- **Application trial / evaluator repetition:** new application execution and repeated measurement of the same execution, respectively; distinct from infrastructure retry.
+- **Approved baseline:** explicit versioned comparison reference, with evidence and approval history.
+- **Artifact backend:** interchangeable filesystem or S3-compatible storage implementation; PostgreSQL owns authorized metadata and references.
+- **Assessment state:** Present, Absent, Unassessed, Not Applicable or Undetermined; distinct from execution status and evaluator verdict.
+- **Audit event:** attributable record of a consequential action or security outcome, separate from resource history and measurement provenance.
+- **Authoritative execution state / queue state:** evaluation-domain run/task/attempt lifecycle versus task-delivery implementation status.
+- **Axial coding:** synthesis of observations into meaningful categories; AI proposals require human approval.
+- **Behavioral contract / autonomy:** optional versioned evaluation specification and context-specific degree of permitted and expected initiative; not runtime enforcement.
+- **Calibration round:** independent review of overlapping examples against pinned criteria to assess consistency.
+- **Capability pack:** an additive collection of specialized evaluation features, templates and UI affordances, usable alongside other packs in the same project. Not a mutually exclusive application category or separate data silo.
+- **Capture policy / destination eligibility:** controls over collected evidence and whether particular data may reach a particular external integration.
+- **Collaborative workspace:** organizational and membership boundary, distinct from the repository-local scaffold.
+- **Collection sample / evaluation sample / review cohort:** distinct selections for ingestion, measurement and human investigation.
+- **Context intervention / evidence acquisition trajectory:** controlled modification of evidence supplied to a generator, and ordered or causally linked retrieval decisions and observed results across an execution.
+- **Contextual AI assistance:** optional assistance within a concrete evaluation task; AI suggestions retain provenance and do not replace human authority over quality definitions.
+- **Contextual inspector / focus mode:** linked evidence view and reduced-chrome workspace presentation for focused work.
+- **Conversation scenario / scenario template:** versioned test conditions and a reusable parameterized definition for generating them.
+- **Corpus / corpus revision:** externally identified evidence collection and its versioned state; optional evaluation snapshots are not production indexes.
+- **Coverage dimension / readiness check:** measurable category or attribute and a purpose-specific requirement or warning about dataset usability.
+- **Criteria drift / judge drift:** changing human quality expectations and changing automated evaluator behavior or alignment, distinct from data and application behavior drift.
+- **Criteria drift:** evolution of human expectations as the team encounters new data.
+- **Criterion / rubric:** individually assessable quality requirement and reusable composition of criteria and review instructions, respectively.
+- **Dataset / example:** versioned collection of evaluation cases, and a stable-identity case with versioned content and optional typed evidence, input, observed behavior and expectations.
+- **Dataset derivation:** a new collection or subset with explicit parent versions and retained example provenance.
+- **Delegation / handoff:** assignment of responsibility and transfer of information/constraints between agents or components; may be evaluated independently.
+- **Deployment diagnostic:** bounded check of a configuration or observable condition; unknown is not pass, and passing checks are not a security certification.
+- **Deployment profile:** secure personal/shared configuration over the same application image and data model.
+- **Derived behavioral feature:** versioned extracted attribute with provenance and applicable accuracy evidence.
+- **Diagnostic intervention:** controlled change used to investigate an existing failure, with explicit limitations and comparative evidence.
+- **Docking region / saved layout:** supported placement area for panels and persisted user arrangement of panel sizes, positions and visibility.
+- **Domain workspace:** task-oriented UI surface exposing shared resources; not a backend subsystem or separate data silo.
+- **Editorial Instrumentation:** accepted visual identity combining scientific/editorial typography, paper/ink composition and professional developer-workbench ergonomics.
+- **Environment:** first-class operational boundary within a project (e.g., staging or production), with its own connection and execution policy.
+- **Evaluation authority:** designated human decision-maker or approval policy for a criterion or campaign; distinct from workspace administration.
+- **Evaluation run / task / attempt:** pinned execution configuration, logical unit of evaluation work, and an individual execution attempt; repeated trials are intentionally distinct from retries.
+- **Evaluation snapshot:** stable versioned data used by an evaluation, subject to authorized deletion.
+- **Evaluation suite / acceptance policy:** versioned composition of evaluators and explicit rules for satisfying a quality requirement.
+- **Evaluation target / context:** entity judged versus information supplied to judge it.
+- **Evaluator / metric:** independently versioned measurement implementation and the quantity it measures; neither is the underlying criterion.
+- **Evaluator:** a mechanism that measures a defined quality criterion.
+- **Event / link / artifact:** timestamped occurrence, explicit relationship, and associated content.
+- **Evidence anchor / chunk:** source-level passage, field or region reference and a retrieval unit derived from source content; not necessarily one-to-one.
+- **Evidence anchor:** reference to relevant captured execution content or a selected portion of it.
+- **Evidence requirement / sufficiency:** reference expectation for necessary or alternative facts and whether its mandatory conditions are met.
+- **Example lineage / example family:** provenance linking source and derived cases, and grouping of related examples for isolation and analysis.
+- **Execution fixture / fault injection:** controlled test state and behavior, including simulated failure conditions; not production service state.
+- **Execution mode:** passive, endpoint invocation, SDK-based external execution, or historical evaluation, distinguished by whether and where application execution occurs.
+- **Execution outcome / instrumentation completeness / evaluation verdict:** independent dimensions of execution status, data availability and quality.
+- **Execution provenance:** captured metadata, versioned references and content describing conditions of execution.
+- **Execution status / measurement verdict:** operational outcome of evaluator execution and quality judgment on the target, respectively; neither replaces application execution outcome or instrumentation completeness.
+- **Execution target:** versioned invocation or recorded-data binding that yields canonical executions; not application hosting.
+- **Execution trust class:** declared and enforced security properties of a native, local, remote or isolated execution environment.
+- **Expected conversational state / available context:** requirements applicable at a point in time and the actual context supplied to the application; neither is necessarily the observed behavior.
+- **Experiment / variant:** organized evaluation runs addressing an engineering question, and a resolved candidate application or evaluator configuration.
+- **Experiment conclusion / baseline promotion:** recorded engineering decision and authorized change to the active reference; neither deploys an application.
+- **Experimental prompt:** versioned evaluation artifact, distinct from the application's deployed prompt source of truth.
+- **Experimental protocol:** trial design, controlled variables, ordering and comparison method.
+- **Expiration / archive / preservation / erasure / invalidation:** ordinary removal, inactive state, authorized retention, required removal and loss of suitability respectively; not interchangeable.
+- **Failure mode / taxonomy:** independently defined and versioned failure criterion, and a collection of such criteria with optional organizational groups.
+- **Failure mode:** recurring, identifiable way an application fails.
+- **Faithfulness / correctness / relevance:** agreement with available evidence, agreement with authoritative references, and responsiveness to the user's information need; independent criteria.
+- **Feedback / outcome signal:** typed observation about user behavior or external task results, distinct from a finalized quality label.
+- **First observed failure / propagation hypothesis:** earliest demonstrable violation under assessed evidence (possibly branch-local), and a proposed relationship to downstream problems; neither proves root cause.
+- **Ground-truth example / dataset:** target and relevant evidence with trusted labels, and a versioned collection of such examples.
+- **Grounding policy / claim attribution:** explicit rules for permitted evidence and mapping of claims/citations to supporting passages.
+- **Guardrail decision / intervention / recovery:** runtime enforcement outcome, resulting action and subsequent task behavior; evaluated independently of final success.
+- **Inclusion probability / statistical weight:** probability an eligible unit enters a defined sample and the design-dependent weight used for inference.
+- **Individual annotation / finalized label:** a reviewer's recorded judgment, and the authoritative judgment established under an explicit policy. Neither overwrites the other.
+- **Installation:** running self-hosted Tessera services and infrastructure, configured by the operator.
+- **Intervention proposal / verification requirement:** candidate application change and predefined evidence or acceptance condition used to assess it.
+- **Intervention:** proposed or implemented change intended to improve application behavior, linked to verification evidence.
+- **Judge configuration / candidate:** resolved model, prompt, mappings, examples and output contract, and a specific version explored during alignment.
+- **Judge drift:** changing agreement between the judge and the intended human judgment.
+- **Judge:** an LLM-based evaluator requiring validation appropriate to its use.
+- **Judgment coverage:** fraction of returned results with established relevance labels; distinct from retrieval recall and evidence coverage.
+- **Labeling campaign:** a bounded structured review of selected criteria and executions under explicit review rules.
+- **Length-conditioned measurement / failure position:** segment-level outcome by session length or observable position, with appropriate denominators and selection caveats.
+- **Mapping:** versioned transformation from incoming application data into canonical evaluation fields.
+- **Measurement coverage:** proportion of applicable targets yielding valid measurements; distinct from pass rate and dataset coverage.
+- **Measurement stream / discovery stream:** probability-based selection for population inference and targeted selection for finding failures; membership is independent of physical execution.
+- **Milestone / termination reason / recovery / persistent violation:** intermediate expectation, why an interaction ended, subsequent correction, and a violation that remains relevant despite later success; all separate from final verdict.
+- **Modular monolith:** one application codebase with explicit domain interfaces and separately runnable process entrypoints, not independent networked services.
+- **Monitoring policy / monitoring window:** versioned asynchronous evaluation selection and execution rules, and an event-time aggregation interval with explicit completeness status.
+- **Observation / association / hypothesis / verified finding:** distinct evidence levels; an association or AI explanation alone does not establish causality.
+- **Observed / corrected estimate:** measured evaluator outcomes and a statistically adjusted estimate under stated calibration and sampling assumptions; neither implies universal correctness.
+- **Observed measurement / corrected estimate:** directly measured result and inferred quantity adjusted under documented assumptions.
+- **Observed side effect:** externally observed state change, distinct from requested operation, attempted invocation or reported outcome; carries provenance and simulation/live status.
+- **Open code / observation:** human-authored free-form evidence or judgment about an execution, distinct from a structured category.
+- **Paired transition:** change in a criterion's observed outcome for a shared example across variants.
+- **Partition / protected holdout:** explicit dataset membership for a purpose and a test collection isolated from development to preserve independent measurement.
+- **Personal / shared installation:** loopback-only individual profile and authenticated collaborative/server profile, sharing resource and identity semantics.
+- **Perturbation / behavioral relationship:** controlled transformation and the invariant or adaptive expectation between original and transformed behavior.
+- **Portable dataset package / adapter:** documented native exchange representation and a conversion mechanism between canonical and external data formats.
+- **Preprocessing lineage / modality-aware evidence anchor:** relationship between original, transformed and model-visible artifacts, and a reference to a particular passage, visual region, cell, structured field or media segment.
+- **Product craftsmanship:** coherent practical interaction, accessibility, error/loading/empty states and brand consistency rather than decorative complexity.
+- **Production confirmation / recurrence:** comparable post-deployment evidence satisfying verification policy and later evidence that a previously addressed failure has returned.
+- **Progressive trust:** evaluator experimentation is permitted; suitability for operational use depends on explicit validation evidence and configurable policy.
+- **Project / application / component:** shared evaluation context, independently identifiable system, and logical recurring subsystem, respectively.
+- **Provider connection:** reusable configured access to a model service; distinct from a particular model configuration or evaluator version.
+- **Purpose profile:** workflow-specific input requirements, readiness checks and isolation policies applied to the shared dataset model.
+- **Quality gate:** versioned acceptance requirements applied to evaluation evidence, with explicit failure and inconclusive semantics.
+- **Quality-constrained efficiency / Pareto comparison:** resource optimization under mandatory quality requirements and comparisons of non-dominated trade-offs across stated objectives.
+- **Reference expectation:** typed description of acceptable behavior or required evidence, separate from evaluation implementation and observed results.
+- **Reference population / distribution drift:** resolved comparison cohort and measured change in its distribution relative to a current population; drift is not necessarily degradation.
+- **Regression case / suite:** versioned example and behavioral expectations with testing policy, and a reusable collection/composition protecting known behavior.
+- **Relevance judgment / qrels:** versioned query-to-evidence relevance assessment and a collection of such judgments; unjudged is distinct from irrelevant.
+- **Replay / adaptive simulation:** reuse of recorded inputs versus interaction that responds to current application outputs.
+- **Repository-local evaluation workspace:** scaffolded declarative files and evaluation assets alongside application code; not necessarily the runtime data store or a distinct access-control tenant. Distinguish this from a collaborative product workspace in the [execution evidence model](product/execution-evidence.md).
+- **Reproducibility limitation:** explicit loss or transformation of evidence affecting whether historical results can be recreated or reused.
+- **Resource editor / draft:** specialized visual/code interface over canonical configuration and mutable unpublished work, separate from immutable published revisions.
+- **Resource ownership:** explicit authority for a configurable resource, either repository-managed or Tessera-managed.
+- **Retrieval candidate / ranking:** returned evidence unit and its ordered position in an observed retrieval stage.
+- **Review layout / renderer:** declarative arrangement and mapping of evidence and annotation controls, and a reusable content presentation component.
+- **Review qualification:** scoped human eligibility/expertise/calibration/adjudication designation tied to a criterion, domain, revision or campaign policy.
+- **Review task / assignment:** bounded annotation work and allocation of that work to a reviewer.
+- **Rubric:** explicit criteria used to judge an output or behavior.
+- **Runner:** registered execution environment with scoped capabilities and credentials; a trust boundary, not inherently a sandbox.
+- **Saturation signal:** heuristic indication that additional reviewed examples are yielding fewer newly discovered modes; not proof of completeness.
+- **Saved analytical view / resolved cohort snapshot:** reusable query definition and the specific resolved observations/version context used in an investigation.
+- **Search representation / candidate match:** selected raw or derived content used for retrieval and a ranked observation requiring verification; not a failure label.
+- **Semantic span type:** operation classification with specialized fields, renderers and evaluation eligibility rules.
+- **Sentinel evaluation:** recurring fixed-input check intended to detect behavioral deterioration independently of releases.
+- **Service account / credential reference:** machine identity and an authorized indirection to credential material; neither implies unrestricted access.
+- **Session / trace / span:** related interaction history, individual execution, and operation within execution.
+- **Session-first evaluation:** measure overall session outcome before targeted turn diagnosis; critical per-turn checks may run independently.
+- **Session:** related traces forming a multi-turn conversation.
+- **Shadow evaluator:** candidate revision producing non-authoritative parallel measurements pending validation and approval.
+- **Simulator:** scripted, adaptive or custom user-behavior generator, independent from the target and evaluator.
+- **Source definition / draft / published version:** reusable dynamic selection recipe, editable candidate collection, and immutable evaluation input subject to deletion policy.
+- **Source document / document revision:** stable source identity and a specific content version.
+- **Span:** an individual operation within a trace, such as a model call, retrieval or tool call.
+- **State checkpoint:** optional time-scoped expectation or recorded snapshot, with source and verification status.
+- **Synthetic recipe / scenario dimension:** reproducible generation instructions and a configurable axis of candidate variation; generated inputs and labels have distinct trust statuses.
+- **Tessera Matrix:** signature interactive tile visualization of assessed observations or explicitly aggregated groups; tiles retain evidence drill-down.
+- **Theme family / semantic token:** curated appearance baseline and a named design value with defined purpose; brand accents remain separate from outcome semantics.
+- **Tool-call stage:** selection, argument generation, execution or output handling; each may have an independent local evaluation result.
+- **Trace:** record of one request's execution.
+- **Training example / correction:** eligible input and approved target or preference evidence, with original observations retained and exposure tracked.
+- **Trajectory assertion:** requirement about observable actions, ordering, dependencies, state or terminal outcomes rather than necessarily an exact execution path.
+- **Transactional outbox / reconciliation:** persist intent with domain changes and subsequently deliver/reconcile work idempotently when enqueue cannot share a transaction.
+- **Validation evidence / trust policy / operational eligibility:** versioned reliability evidence, requirements for a use case and the resulting permission to rely on an evaluator for that purpose.
+- **Workbench state:** URL, server-resource cache, docking configuration and local preferences with distinct ownership.

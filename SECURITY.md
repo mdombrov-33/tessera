@@ -1,0 +1,3 @@
+# Security
+
+Tessera is in development and does not currently provide a supported production release. Security architecture and target requirements are in [trust boundaries](docs/security/trust-boundaries.md), [identity](docs/security/identity.md) and [data governance](docs/security/data-governance.md). Do not include real secrets, customer data or live attack targets in public issues or tests. Before the first public release, configure a private vulnerability reporting channel in the hosting repository, publish supported-version and disclosure policies, and verify security/recovery requirements. Until a private channel is configured, do not submit sensitive exploit details to a public issue.
