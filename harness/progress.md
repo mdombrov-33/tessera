@@ -13,3 +13,11 @@ Next: review the scaffold and initialize the repository using HNS-001. Record ac
 - All 10 harness tests passed.
 - Baseline review accepted.
 - Next: HNS-002 — development toolchain verification.
+
+## 2026-12-09 — M00 completed
+
+- HNS-002 verified.
+- Python 3.14 selected.
+- Development toolchain and Docker connectivity verified.
+- Harness checks passed.
+- Next: FND-001 — Python domain skeleton.

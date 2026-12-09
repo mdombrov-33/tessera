@@ -149,7 +149,7 @@
       "id": "HNS-002",
       "milestone": "M00",
       "title": "Verify development toolchain",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [
         "HNS-001"
       ],
@@ -166,7 +166,36 @@
         "just doctor",
         "just check"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Toolchain",
+          "command": "python3 scripts/doctor.py --strict",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-002.md"
+        },
+        {
+          "check": "Python runtime",
+          "command": "uv run --no-project python --version",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-002.md"
+        },
+        {
+          "check": "Docker daemon",
+          "command": "docker info",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-002.md"
+        },
+        {
+          "check": "Harness verification",
+          "command": "just check",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/HNS-002.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/HNS-002.md"
+      }
     },
     {
       "id": "FND-001",
