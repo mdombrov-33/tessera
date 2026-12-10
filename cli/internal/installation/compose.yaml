@@ -1,0 +1,96 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: tessera
+      POSTGRES_DB: tessera
+      POSTGRES_PASSWORD: ${TESSERA_POSTGRES_PASSWORD:?Set TESSERA_POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera -d tessera"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: tessera:local
+    profiles: [tools]
+    environment:
+      TESSERA_DATABASE_URL: ${TESSERA_DATABASE_URL:?Set TESSERA_DATABASE_URL}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    image: tessera:local
+    environment:
+      TESSERA_DATABASE_URL: ${TESSERA_DATABASE_URL:?Set TESSERA_DATABASE_URL}
+      TESSERA_MODE: personal
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  local-authenticated:
+    image: tessera:local
+    profiles: [local-authenticated]
+    environment:
+      TESSERA_DATABASE_URL: ${TESSERA_DATABASE_URL:?Set TESSERA_DATABASE_URL}
+      TESSERA_MODE: shared
+      TESSERA_PUBLIC_ORIGIN: https://localhost:${TESSERA_HTTPS_PORT:-8443}
+    command:
+      - uvicorn
+      - tessera_backend.api.app:create_configured_app
+      - --factory
+      - --uds
+      - /run/tessera-proxy/app.sock
+      # The app accepts connections exclusively on the socket shared with Caddy.
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - "*"
+    volumes:
+      - app_socket:/run/tessera-proxy
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2.11.9
+    profiles: [local-authenticated]
+    depends_on:
+      - local-authenticated
+    ports:
+      - "127.0.0.1:${TESSERA_HTTPS_PORT:-8443}:8443"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    networks: [edge]
+    configs:
+      - source: caddy
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy_data:/data
+      - app_socket:/run/tessera-proxy:ro
+
+  bootstrap-owner:
+    image: tessera:local
+    profiles: [tools]
+    environment:
+      TESSERA_DATABASE_URL: ${TESSERA_DATABASE_URL:?Set TESSERA_DATABASE_URL}
+    command: ["python", "-m", "tessera_backend.domains.identity.bootstrap"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  database:
+  app_socket:
+  caddy_data:
+
+networks:
+  edge:
+
+configs:
+  caddy:
+    file: ./Caddyfile

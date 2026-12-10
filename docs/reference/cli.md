@@ -2,11 +2,21 @@
 
 Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/http, oapi-codegen, slog, native tests/Testify and GoReleaser. Native macOS ARM64 and AMD64 distributions; Linux and Windows archives. No Python/Node runtime requirement. No parallel evaluation engine and no complete terminal replacement for the browser workbench.
 
+The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. Both describe targets, not an implemented CLI.
+
+`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. The current build requires Docker Compose and a locally built `tessera:local` image. Caddy serves and renews localhost HTTPS certificates.
+
+During interactive setup, Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. If trust fails or is skipped, the service can keep running. Rerun `init` with the same paths to retry. Non-interactive setup leaves user trust unchanged.
+
+The installation directory keeps a copy of the public CA as `local-ca.crt`. Keep the Compose `caddy_data` volume across restarts. It holds the CA private key and belongs exclusively to Caddy. Anyone with that key could issue certificates trusted by your browser. Before permanently removing an installation or resetting that volume, remove the corresponding CA from the user store using the saved certificate to identify it. To deliberately reset local HTTPS, remove the old CA from your browser or OS store, then remove the saved `local-ca.crt` and rerun setup against the replacement volume. On Linux, the entry starts with `Tessera Local HTTPS` and ends in the first 16 hex digits of its SHA-256 fingerprint.
+
+For non-interactive testing, `init --yes` reads `TESSERA_OWNER_PASSWORD` from its environment and uses `owner` as the account name. The password must have 12–1024 characters and no line breaks. Supply it through a protected environment, not a command-line argument or committed file. If startup fails after all setup files are created, rerunning `init` with the same workspace and installation paths resumes the installation; if the owner already exists, its password must match. To replace a forgotten password, rerun interactive setup with the same paths and `--reset-owner-password`. This signs out the owner’s existing sessions and preserves the project and database. Incomplete file creation is reported and requires inspection; existing files are not overwritten.
+
 ## Commands (proposed public grammar)
 
 | Command | Responsibility |
 |---|---|
-| `tessera init` | Interactive or non-interactive scaffold of installation/repo-local workspace |
+| `tessera init` | Interactive or non-interactive scaffold of repository-local project files; installation setup grammar remains open |
 | `tessera up`, `down`, `open`, `status`, `logs` | Compose lifecycle, browser launch, service state and logs |
 | `tessera doctor`, `upgrade` | Actionable diagnostics, secure setup and explicit pinned upgrades |
 | `tessera login`, `context` | Authentication and installation/project context |
@@ -20,10 +30,8 @@ Support TTY-aware interactive setup, plain-text/JSON output, stable exit codes, 
 ## Repository-local scaffold
 
 ```text
-application/evals/
+application/tessera/
   tessera.yaml
-  compose.yaml
-  .env.example
   .gitignore
   README.md
   evaluators/
@@ -34,6 +42,6 @@ application/evals/
   integrations/
 ```
 
-Installation may instead be standalone. Choose personal/shared profile, project name, integration language, capability packs, provider configuration (can defer), appearance and isolated demo data. Do not copy application source or commit secrets, sensitive datasets or runtime state. Safe non-overwriting initialization, explicit versioned upgrades, compatible migrations and documented backup recovery. Docker Compose remains directly usable without CLI.
+This is a target layout, not the current scaffold; add resource folders only when supported. The installation has its own configuration and may serve multiple projects. Its Compose files and secrets do not have to live in an application repository. A personal setup may offer both installation and project initialization together. Exact commands, paths and configuration contracts remain open. Do not copy application source or commit secrets, sensitive datasets or runtime state. Safe non-overwriting initialization, explicit versioned upgrades, compatible migrations and documented backup recovery. Docker Compose remains directly usable without CLI.
 
 See [installation](../product/installation.md), [deployment](../deployment/topology.md), [API](api.md).

@@ -1,0 +1,16 @@
+{
+    admin off
+    skip_install_trust
+    auto_https disable_redirects
+    storage file_system /data/caddy
+    persist_config off
+    servers {
+        strict_sni_host on
+    }
+}
+https://localhost:8443 {
+    tls internal
+    reverse_proxy unix//run/tessera-proxy/app.sock {
+        header_up Host {http.request.hostport}
+    }
+}

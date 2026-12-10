@@ -30,6 +30,12 @@ jobs:
         with:
           bun-version: "1.4.5"
 
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
       - name: Install backend dependencies
         working-directory: backend
         run: uv sync --locked
@@ -39,7 +45,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify harness, frontend and API contract
-        run: just check-harness test-harness check-contracts lint-frontend test-frontend build-frontend
+        run: just check-harness test-harness check-cli check-contracts lint-frontend test-frontend build-frontend
 
   backend:
     runs-on: ubuntu-latest

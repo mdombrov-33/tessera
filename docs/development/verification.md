@@ -39,7 +39,7 @@ Run from the repository root.
 The `just check` command includes both harness and
 backend verification.
 
-GitHub Actions runs the harness checks and tests, frontend lint, tests and build,
+GitHub Actions runs the harness and Go CLI checks and tests, frontend lint, tests and build,
 API contract drift check, backend quality checks, and PostgreSQL integration
 tests on pushes and pull requests. Browser and packaged deployment smoke tests
 remain separate and must be run when applicable; a green CI run does not imply
@@ -77,6 +77,8 @@ From `frontend`, use `bun install --frozen-lockfile`, `bun run lint`, `bun run t
 To serve the compiled workbench from the configured Python application, build the frontend and set `TESSERA_FRONTEND_DIST` to the absolute path of `frontend/dist` before starting the backend. Startup fails if the configured directory lacks `index.html` or `assets`. The server exposes the current workbench routes, favicon and assets on the same origin as the API; unknown routes and missing assets remain 404s. This is a serving mechanism, not a packaged deployment image. Without the variable, the backend remains API-only.
 
 For the shared-mode HTTPS browser smoke, set `TESSERA_TEST_DATABASE_URL` as described above and run `just test-e2e-shared`. It requires Bun, Google Chrome, OpenSSL and a disposable PostgreSQL server whose test user can create databases. The command builds the frontend, creates and migrates a temporary database, starts a local HTTPS server with a temporary self-signed certificate, exercises real sign-in, authorization, project selection, reload and sign-out, then stops the server and drops its temporary database. Chrome is configured to accept that test certificate only for this smoke.
+
+For the Caddy-backed local installation, build the local image with `docker build -t tessera:local .`, then run `python3 scripts/smoke_compose_local_auth.py` from the repository root. It requires Docker Compose, Go, Node, installed frontend dependencies and Google Chrome. It creates and removes a uniquely named disposable Compose project and volume. The Python client verifies HTTPS against the disposable installation CA. The smoke also recreates services with direct Compose and checks CA persistence. Chrome exercises the workbench with test-only certificate bypass. User trust stores are untouched.
 
 The generated types cover a combined personal/shared OpenAPI contract. `just check-contracts` regenerates the types in a temporary directory and fails if they differ from the committed frontend types; it is also part of `just check`. It requires the installed backend and frontend dependencies. To regenerate the checked-in types, run `backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json` from the repository root, then `bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts` from `frontend`.
 

@@ -1,0 +1,290 @@
+import hashlib
+import http.cookiejar
+import json
+import os
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+origin = f"https://localhost:{port}"
+with tempfile.TemporaryDirectory(
+    prefix="tessera-tls-",
+) as tmp:
+    Path(tmp).chmod(0o700)
+    install_dir = Path(tmp) / "installation"
+    ca = install_dir / "local-ca.crt"
+    project = (
+        "tessera-"
+        + hashlib.sha256(str(install_dir.resolve()).encode()).hexdigest()[:16]
+    )
+    base = [
+        "docker",
+        "compose",
+        "-p",
+        project,
+        "-f",
+        str(install_dir / "compose.yaml"),
+        "--profile",
+        "local-authenticated",
+    ]
+    init_command = [
+        "go",
+        "run",
+        ".",
+        "init",
+        "--yes",
+        "--dir",
+        str(Path(tmp) / "workspace"),
+        "--installation-dir",
+        str(install_dir),
+        "--port",
+        str(port),
+    ]
+    try:
+        subprocess.run(
+            init_command,
+            cwd="cli",
+            env=os.environ | {"TESSERA_OWNER_PASSWORD": "temporary test password"},
+            check=True,
+            capture_output=True,
+        )
+    except subprocess.CalledProcessError as error:
+        print(error.stderr.decode())
+        if (install_dir / ".env").exists():
+            subprocess.run(base + ["logs", "proxy", "local-authenticated"], check=False)
+            subprocess.run(
+                base
+                + [
+                    "down",
+                    "--volumes",
+                    "--remove-orphans",
+                ],
+                capture_output=True,
+                check=True,
+            )
+        raise
+    env = os.environ
+    # Verify the issued chain with only this installation's pinned CA.
+    context = ssl.create_default_context(cafile=str(ca))
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=context),
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+    )
+
+    def request(path, *, data=None, headers=None):
+        req = urllib.request.Request(origin + path, data=data, headers=headers or {})
+        try:
+            with opener.open(req, timeout=3) as response:
+                return response.status, response.read(), response.headers
+        except urllib.error.HTTPError as error:
+            return error.code, error.read(), error.headers
+
+    try:
+        original_cert = ca.read_bytes()
+        wrong_password = subprocess.run(
+            init_command,
+            cwd="cli",
+            env=os.environ | {"TESSERA_OWNER_PASSWORD": "incorrect test password"},
+            capture_output=True,
+            check=False,
+        )
+        assert wrong_password.returncode != 0, (
+            "resume accepted incorrect owner password"
+        )
+        subprocess.run(
+            base + ["stop", "proxy", "local-authenticated"],
+            env=env,
+            capture_output=True,
+            check=True,
+        )
+        subprocess.run(
+            init_command,
+            cwd="cli",
+            env=os.environ | {"TESSERA_OWNER_PASSWORD": "temporary test password"},
+            capture_output=True,
+            check=True,
+        )
+        assert ca.read_bytes() == original_cert
+        print(
+            "Repeated init preserved installation files and rejected a wrong owner password."
+        )
+        for attempt in range(30):
+            try:
+                status, _, _ = request("/identity/me")
+                break
+            except (OSError, urllib.error.URLError):
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+        assert status == 401, status
+        assert request("/", headers={"Host": "attacker.example"})[0] >= 400
+        assert (
+            request(
+                "/identity/login",
+                data=b"{}",
+                headers={
+                    "Origin": "https://attacker.example",
+                    "Content-Type": "application/json",
+                },
+            )[0]
+            == 403
+        )
+        code, data, headers = request(
+            "/identity/login",
+            data=json.dumps(
+                {"username": "owner", "password": "temporary test password"}
+            ).encode(),
+            headers={"Origin": origin, "Content-Type": "application/json"},
+        )
+        assert code == 200, (code, data)
+        assert "Secure" in headers["Set-Cookie"] and "HttpOnly" in headers["Set-Cookie"]
+        assert request("/identity/me")[0] == 200
+        assert (
+            request("/identity/logout", data=b"", headers={"Origin": origin})[0] == 403
+        )
+        assert (
+            request(
+                "/identity/logout",
+                data=b"",
+                headers={
+                    "Origin": origin,
+                    "X-CSRF-Token": json.loads(data)["csrf_token"],
+                },
+            )[0]
+            == 200
+        )
+        assert request("/identity/me")[0] == 401
+        subprocess.run(
+            base + ["up", "-d", "--force-recreate", "proxy"],
+            env=env,
+            capture_output=True,
+            check=True,
+        )
+        proxy_root = subprocess.check_output(
+            base
+            + [
+                "exec",
+                "-T",
+                "proxy",
+                "cat",
+                "/data/caddy/pki/authorities/local/root.crt",
+            ],
+            env=env,
+        )
+        assert proxy_root == original_cert
+        for attempt in range(30):
+            try:
+                assert request("/identity/me")[0] == 401
+                break
+            except (OSError, urllib.error.URLError, AssertionError):
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+        for service, forbidden_paths in (
+            ("local-authenticated", ("/data/caddy",)),
+            ("proxy", ("/var/run/docker.sock",)),
+        ):
+            for path in forbidden_paths:
+                subprocess.run(
+                    base + ["exec", "-T", service, "test", "!", "-e", path],
+                    env=env,
+                    check=True,
+                )
+        app_id = subprocess.check_output(
+            base + ["ps", "-q", "local-authenticated"], text=True
+        ).strip()
+        bindings = subprocess.check_output(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                "{{json .HostConfig.PortBindings}}",
+                app_id,
+            ],
+            text=True,
+        )
+        assert not json.loads(bindings)
+        print(
+            "Verified HTTPS, cookie flags, Origin and CSRF defenses, and CA persistence after direct Compose recreation."
+        )
+        browser_test = """const { chromium } = require('@playwright/test');
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ ignoreHTTPSErrors: true });
+    await page.goto(process.env.TEST_ORIGIN);
+    await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor();
+    await page.getByLabel('Username').fill('owner');
+    await page.getByLabel('Password').fill('temporary test password');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('heading', { name: 'A place to begin' }).waitFor({ timeout: 15000 });
+    await page.reload();
+    await page.getByRole('heading', { name: 'A place to begin' }).waitFor();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor();
+    console.log('Browser sign-in, workbench, reload and sign-out passed.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exit(1); });"""
+        subprocess.run(
+            ["node", "-e", browser_test],
+            cwd="frontend",
+            env=env | {"TEST_ORIGIN": origin},
+            check=True,
+        )
+        new_password = "replacement owner password"
+        subprocess.run(
+            base
+            + [
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "bootstrap-owner",
+                "python",
+                "-m",
+                "tessera_backend.domains.identity.bootstrap",
+                "--reset-password",
+            ],
+            input=f"owner\n{new_password}\n{new_password}\n",
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        for attempted, expected in (
+            ("temporary test password", 401),
+            (new_password, 200),
+        ):
+            assert (
+                request(
+                    "/identity/login",
+                    data=json.dumps(
+                        {"username": "owner", "password": attempted}
+                    ).encode(),
+                    headers={"Origin": origin, "Content-Type": "application/json"},
+                )[0]
+                == expected
+            )
+        print("Local password recovery replaced the existing owner's login.")
+        print(
+            "Chrome bypassed trust in this disposable browser test. No user trust store was changed."
+        )
+    finally:
+        subprocess.run(
+            base
+            + [
+                "down",
+                "--volumes",
+                "--remove-orphans",
+            ],
+            env=env,
+            capture_output=True,
+            check=True,
+        )

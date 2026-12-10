@@ -21,6 +21,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Production monitoring](product/monitoring.md) — Passive evaluation, sampling, uncertainty, alerts, drift, outcomes and guardrails.
 - [Analytics and improvement](product/improvement.md) — Exploratory analysis, evidence-backed intervention and verification.
 - [Workbench and interaction model](design/workbench.md) — Navigation, docking, editors and actions.
+- [Personal installation CLI design](design/cli.md) — Proposed setup, startup, status and diagnostic flows.
 - [Editorial Instrumentation](design/identity.md) — Visual identity, themes, customization and craftsmanship.
 - [Analytical visualization vocabulary](design/visualizations.md) — Signature visualizations and evidence-linked drilldown.
 - [Identity, access and review authority](security/identity.md) — Authentication, authorization and independent review.
@@ -42,3 +43,4 @@ The documents describe the target product and engineering requirements. Implemen
 - [ADRs](adr/README.md)
 - [Roadmap](development/roadmap.md) · [Development workflow](development/workflow.md) · [Verification](development/verification.md)
 - [Release policy](deployment/releases.md)
+- [Local HTTPS and browser trust research](development/local-https-trust-research.md) — Options and trade-offs for personal installations.
