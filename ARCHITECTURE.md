@@ -1,6 +1,6 @@
 # Architecture
 
-Tessera is a self-hosted evaluation platform. The target architecture is a Python domain-oriented modular monolith with independent API, worker and scheduler entrypoints, PostgreSQL persistence, a compiled React web workbench, external application integrations, and a Go CLI. This repository is currently a design and development scaffold, not a running service.
+Tessera is a self-hosted evaluation platform. The target architecture is a Python domain-oriented modular monolith with independent API, worker and scheduler entrypoints, PostgreSQL persistence, a compiled React web workbench, external application integrations, and a Go CLI. The repository is an early scaffold; see `just status` for implementation state. Use this map to find the sections and detailed specifications relevant to a change.
 
 ![Platform architecture](docs/diagrams/platform.svg)
 

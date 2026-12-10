@@ -17,7 +17,9 @@ Prerequisites: Python 3.10+ for harness scripts; Just optional for convenience. 
 | Validate registry, dependencies and doc links | `python3 scripts/check_harness.py`                                                     | `just check-harness` |
 | Run harness unit tests                        | `python3 -m unittest discover -s tests/harness -v`                                     | `just test-harness`  |
 | List feature state and ready slices           | `python3 scripts/feature_status.py`                                                    | `just status`        |
-| Run all implemented baseline checks           | `python3 scripts/check_harness.py && python3 -m unittest discover -s tests/harness -v` | `just check`         |
+| Show current and dependency-ready features    | `python3 scripts/feature_status.py next`                                               | `just next`          |
+| Show one feature's requirements               | `python3 scripts/feature_status.py feature FND-002`                                    | `just feature FND-002` |
+| Run all implemented baseline checks           | See backend commands below in addition to the harness commands above                   | `just check`         |
 
 `./scripts/bootstrap.sh` is a non-installing baseline check; it does not install dependencies, modify Git, start Docker or fetch network content. Doctor distinguishes required scaffold tooling from future prerequisites. `--strict` requires all listed developer tools and a working Docker Compose command; full project runtime versions are to be pinned during M01. GitHub Actions runs current harness checks with no provider credentials.
 

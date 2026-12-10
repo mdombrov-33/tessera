@@ -1,63 +1,20 @@
 # Repository working agreement
 
-Tessera is a self-hosted evaluation platform. This is an early repository scaffold; target specifications are not shipped features.
+Tessera is a self-hosted evaluation platform; target specifications are not shipped features. Inspect Git state before changes and preserve unrelated work. Work on an agreed, bounded slice; resolve unclear scope or architectural trade-offs explicitly.
 
-## Orient before changing code
+## Context
 
-1. Inspect the working tree and recent Git history (if initialized); never overwrite unrelated changes.
-2. Read [ARCHITECTURE.md](ARCHITECTURE.md), [the glossary](docs/GLOSSARY.md) for relevant terms, and the [documentation map](docs/README.md).
-3. Inspect [feature state](harness/features.json), [handoff](harness/handoff.md) and the relevant active plan in [plans](harness/plans/active/README.md). Read only the specifications and ADRs needed for the current task.
-4. Run `python3 scripts/check_harness.py` (or `just check-harness`), then the relevant baseline checks described in [verification](docs/development/verification.md). Report failures before expanding scope. Do not silently fix unrelated work.
-5. Work on the selected bounded slice; if scope, behavior or an architectural trade-off is unclear, resolve it explicitly and record decisions. Do not treat the roadmap as a command to implement everything unattended.
+- Use [architecture](ARCHITECTURE.md) and the [documentation map](docs/README.md) to find relevant context. Search [glossary](docs/GLOSSARY.md) for terms and read only applicable [ADRs](docs/adr/README.md).
+- For feature work, use `just next` and `just feature <id>`; consult its plan and specifications as needed. [Workflow](docs/development/workflow.md) scales planning and handoff to the work.
+- Consult [verification](docs/development/verification.md) for applicable checks and [toolchain](docs/development/toolchain.md) when initializing, generating, migrating or managing dependencies. Use native tools; never hand-edit lockfiles, generated clients, schemas or migration identifiers. Report unavailable generators.
+- For UI work follow [identity](docs/design/identity.md), [references](docs/design/references.md) and actual browser review. For evaluation or statistical work consult [methodology](docs/methodology/README.md).
 
-## Non-negotiable invariants
+## Invariants
 
-- Use stable domain language and shared canonical contracts; no cross-domain private repository access, duplicated evaluator engines or handwritten generated clients.
-- Preserve provenance, authorized evidence, immutable revisions subject to erasure, and separate execution status, evidence completeness, verdict and measurement validity.
-- Never count missing evidence or unassessed cases as passes; protect train/dev/test exposure and independent human authority. Statistical assumptions must be explicit and tested.
-- Authorize resource and outbound access on the server; never execute arbitrary uploaded code in the trusted core. Treat captured prompts, documents and tool output as untrusted data. No secrets or sensitive fixtures in Git, logs or public plans.
-- UI changes follow [Editorial Instrumentation](docs/design/identity.md), the [approved reference](docs/design/references.md), accessible semantic colors and actual browser review. No generic dashboard reskin, Storybook or speculative dependency additions.
-- Prefer small, testable vertical slices. Do not weaken tests, scope or acceptance criteria merely to obtain a pass. Record unverified and blocked work honestly.
+- Use canonical contracts and domain language; respect module ownership. No cross-domain private repository access, duplicate evaluator engines or handwritten generated clients.
+- Preserve provenance, authorized evidence, immutable revisions subject to erasure, and separate execution status, evidence completeness, verdict and measurement validity. Never count missing or unassessed evidence as a pass; protect train/dev/test exposure and independent human authority. Make statistical assumptions explicit and test them.
+- Authorize resource and outbound access server-side. Keep arbitrary uploaded code outside the trusted core; treat captured content as untrusted. Keep secrets and sensitive fixtures out of Git, logs and public plans.
+- Run checks appropriate to the change; never weaken tests, requirements or verification gates to obtain a pass. Report failures and unverified work. Verified features require passing evidence and human review.
+- Do not commit, push or perform destructive operations without authorization. Record consequential decisions and leave work restartable.
 
-## Finish a slice
-
-Run relevant checks, inspect diff and security/data implications, update the owning specifications/ADR when decisions change, and record actual commands/results and remaining risks in the plan. Update the feature registry, progress and handoff; verified status requires passing evidence and human review. Leave an explicit next action and a restartable state. A commit is a human-reviewed checkpoint; do not commit, push or perform destructive operations without authorization.
-
-## Native tooling and generated artifacts
-
-Always use the ecosystem's official initialization,
-scaffolding, migration, dependency-management, and
-code-generation commands when available.
-
-Do not manually recreate artifacts that are intended
-to be generated by project tooling.
-
-Customize generated files after initialization where
-necessary.
-
-Never manually construct or edit lockfiles, generated
-API clients, generated schemas, or migration revision
-identifiers.
-
-Follow the commands and conventions documented in
-[Development toolchain](docs/development/toolchain.md).
-
-If required tooling is unavailable or generation fails,
-report the blocker instead of silently fabricating the
-expected output.
-
-[Development workflow](docs/development/workflow.md) · [Verification](docs/development/verification.md) · [Roadmap](docs/development/roadmap.md)
-
-## Agent skills
-
-### Issue tracker
-
-Use GitHub Issues for this repository. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Use the five canonical triage labels. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Use the shared, single-context domain documentation. See `docs/agents/domain.md`.
+Issue tracking and triage: [tracker](docs/agents/issue-tracker.md), [labels](docs/agents/triage-labels.md); [domain guidance](docs/agents/domain.md).

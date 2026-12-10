@@ -16,6 +16,12 @@ check: check-harness test-harness check-backend
 status:
     python3 scripts/feature_status.py
 
+next:
+    python3 scripts/feature_status.py next
+
+feature id:
+    python3 scripts/feature_status.py feature {{quote(id)}}
+
 bootstrap:
     bash scripts/bootstrap.sh
 
@@ -47,5 +53,4 @@ migrate:
 test-integration:
     test -n "${TESSERA_TEST_DATABASE_URL:-}"
     cd backend && TESSERA_DATABASE_URL="$TESSERA_TEST_DATABASE_URL" uv run --locked alembic upgrade head
-    cd backend && uv run --locked pytest -v tests/integration/test_migrations.py
     cd backend && uv run --locked pytest -v tests/integration
