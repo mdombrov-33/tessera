@@ -47,3 +47,17 @@ report the blocker instead of silently fabricating the
 expected output.
 
 [Development workflow](docs/development/workflow.md) · [Verification](docs/development/verification.md) · [Roadmap](docs/development/roadmap.md)
+
+## Agent skills
+
+### Issue tracker
+
+Use GitHub Issues for this repository. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five canonical triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Use the shared, single-context domain documentation. See `docs/agents/domain.md`.
