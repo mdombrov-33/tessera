@@ -87,8 +87,34 @@ with tempfile.TemporaryDirectory(
         except urllib.error.HTTPError as error:
             return error.code, error.read(), error.headers
 
+    def inspect_cli(command, expected_exit=0):
+        result = subprocess.run(
+            ["go", "run", ".", command, "--installation-dir", str(install_dir), "--json"],
+            cwd="cli",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == expected_exit, result.stderr
+        return json.loads(result.stdout)
+
     try:
         original_cert = ca.read_bytes()
+        assert inspect_cli("status")["state"] == "ready"
+        assert inspect_cli("doctor")["passed"]
+        compose_file = install_dir / "compose.yaml"
+        original_compose = compose_file.read_bytes()
+        try:
+            compose_file.write_bytes(b"services: [test-secret-not-for-output\n")
+            invalid_status = inspect_cli("status", expected_exit=1)
+            invalid_doctor = inspect_cli("doctor", expected_exit=1)
+            assert invalid_status["state"] == "invalid"
+            assert not invalid_doctor["passed"]
+            assert "test-secret-not-for-output" not in json.dumps(invalid_status)
+            assert "test-secret-not-for-output" not in json.dumps(invalid_doctor)
+        finally:
+            compose_file.write_bytes(original_compose)
         wrong_password = subprocess.run(
             init_command,
             cwd="cli",
@@ -105,6 +131,15 @@ with tempfile.TemporaryDirectory(
             capture_output=True,
             check=True,
         )
+        assert inspect_cli("status", expected_exit=1)["state"] == "stopped"
+        with socket.socket() as occupied_port:
+            occupied_port.bind(("127.0.0.1", port))
+            occupied_port.listen()
+            checks = inspect_cli("doctor", expected_exit=1)["checks"]
+            assert any(
+                check["name"] == "https_port" and check["result"] == "fail"
+                for check in checks
+            )
         subprocess.run(
             init_command,
             cwd="cli",
@@ -113,6 +148,8 @@ with tempfile.TemporaryDirectory(
             check=True,
         )
         assert ca.read_bytes() == original_cert
+        assert inspect_cli("status")["state"] == "ready"
+        print("Verified CLI readiness, stopped services, invalid configuration, and a conflicting port.")
         print(
             "Repeated init preserved installation files and rejected a wrong owner password."
         )

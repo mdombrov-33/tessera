@@ -38,8 +38,9 @@ func CheckPrerequisites(ctx context.Context) error {
 		name string
 		args []string
 	}{
-		{"Docker Compose is unavailable", []string{"compose", "version"}},
-		{"the local application image tessera:local is unavailable", []string{"image", "inspect", "tessera:local"}},
+		{"Docker Compose is unavailable; install Docker with the Compose plugin", []string{"compose", "version"}},
+		{"Docker is not responding; start Docker and retry", []string{"info", "--format", "{{.ServerVersion}}"}},
+		{"the local application image tessera:local is unavailable; build it from the Tessera repository", []string{"image", "inspect", "tessera:local"}},
 	} {
 		if err := exec.CommandContext(ctx, "docker", check.args...).Run(); err != nil {
 			return fmt.Errorf("%s: %w", check.name, err)
@@ -63,30 +64,10 @@ func StartWithRecovery(ctx context.Context, directory, username, password string
 	if err != nil {
 		return fmt.Errorf("resolve installation directory: %w", err)
 	}
-	// Compose loads credentials from this installation's .env. Never allow
-	// unrelated inherited Tessera variables to override the generated settings.
-	env := make([]string, 0, len(os.Environ())+1)
-	for _, item := range os.Environ() {
-		if !strings.HasPrefix(item, "TESSERA_") && !strings.HasPrefix(item, "COMPOSE_") {
-			env = append(env, item)
-		}
-	}
-	env = append(env, "TESSERA_HTTPS_PORT="+strconv.Itoa(port))
 	if err := upgradePreviewCompose(path); err != nil {
 		return err
 	}
-	dockerCompose := func(commandCtx context.Context, input io.Reader, output io.Writer, args ...string) error {
-		prefix := []string{"compose", "-p", ProjectName(path), "-f", filepath.Join(path, "compose.yaml")}
-		command := exec.CommandContext(commandCtx, "docker", append(prefix, args...)...)
-		command.Env = env
-		command.Stdin = input
-		command.Stdout = output
-		// Docker output may contain configuration or credentials: do not return it.
-		if err := command.Run(); err != nil {
-			return fmt.Errorf("docker compose failed: %w", err)
-		}
-		return nil
-	}
+	dockerCompose := composeRunner(path, port)
 	compose := func(input io.Reader, args ...string) error { return dockerCompose(ctx, input, nil, args...) }
 	for _, stage := range []struct {
 		name string
@@ -155,20 +136,66 @@ sys.exit(0 if actor and actor == service.personal_owner().actor_id else 1)`
 	return pinLocalCA(path, cert.Bytes())
 }
 
-func waitForHTTPS(ctx context.Context, port int, roots *x509.CertPool) error {
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}, Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	defer client.CloseIdleConnections()
-	for {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://localhost:"+strconv.Itoa(port)+"/health/live", nil)
+// composeRunner keeps startup and inspection on the same Compose project and
+// configuration, regardless of the caller's working directory or shell settings.
+func composeRunner(path string, port int) func(context.Context, io.Reader, io.Writer, ...string) error {
+	// Compose loads credentials from this installation's .env. Never allow
+	// unrelated inherited Tessera variables to override the generated settings.
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(item, "TESSERA_") && !strings.HasPrefix(item, "COMPOSE_") {
+			env = append(env, item)
+		}
+	}
+	env = append(env, "TESSERA_HTTPS_PORT="+strconv.Itoa(port))
+	return func(ctx context.Context, input io.Reader, output io.Writer, args ...string) error {
+		prefix := []string{
+			"compose", "-p", ProjectName(path),
+			"--env-file", filepath.Join(path, ".env"),
+			"-f", filepath.Join(path, "compose.yaml"),
+		}
+		command := exec.CommandContext(ctx, "docker", append(prefix, args...)...)
+		command.Env = env
+		command.Stdin = input
+		command.Stdout = output
+		// Docker output may contain configuration or credentials: do not return it.
+		if err := command.Run(); err != nil {
+			return fmt.Errorf("docker compose failed: %w", err)
+		}
+		return nil
+	}
+}
+
+func WorkbenchURL(port int) string {
+	return "https://localhost:" + strconv.Itoa(port)
+}
+
+func httpsProbe(port int, roots *x509.CertPool) (func(context.Context) bool, func()) {
+	client := &http.Client{
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
+		Timeout:       2 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return func(ctx context.Context) bool {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, WorkbenchURL(port)+"/health/live", nil)
 		if err != nil {
-			return err
+			return false
 		}
 		response, err := client.Do(request)
-		if err == nil {
-			response.Body.Close()
-			if response.StatusCode == http.StatusOK {
-				return nil
-			}
+		if err != nil {
+			return false
+		}
+		response.Body.Close()
+		return response.StatusCode == http.StatusOK
+	}, client.CloseIdleConnections
+}
+
+func waitForHTTPS(ctx context.Context, port int, roots *x509.CertPool) error {
+	probe, closeProbe := httpsProbe(port, roots)
+	defer closeProbe()
+	for {
+		if probe(ctx) {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
