@@ -11,6 +11,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+cli_binary = os.environ.get("TESSERA_SMOKE_CLI")
+cli = [cli_binary] if cli_binary else ["go", "run", "."]
+
 with socket.socket() as listener:
     listener.bind(("127.0.0.1", 0))
     port = listener.getsockname()[1]
@@ -35,10 +38,7 @@ with tempfile.TemporaryDirectory(
         "--profile",
         "local-authenticated",
     ]
-    init_command = [
-        "go",
-        "run",
-        ".",
+    init_command = cli + [
         "init",
         "--yes",
         "--dir",
@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory(
 
     def inspect_cli(command, expected_exit=0):
         result = subprocess.run(
-            ["go", "run", ".", command, "--installation-dir", str(install_dir), "--json"],
+            cli + [command, "--installation-dir", str(install_dir), "--json"],
             cwd="cli",
             env=env,
             capture_output=True,
@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory(
                 check["name"] == "https_port" and check["result"] == "fail"
                 for check in checks
             )
-        up_command = ["go", "run", ".", "up", "--installation-dir", str(install_dir)]
+        up_command = cli + ["up", "--installation-dir", str(install_dir)]
         try:
             migration_command = b'command: ["alembic", "upgrade", "head"]'
             assert migration_command in original_compose
@@ -194,11 +194,15 @@ with tempfile.TemporaryDirectory(
         for attempt in range(30):
             try:
                 status, _, _ = request("/identity/me")
-                break
             except (OSError, urllib.error.URLError):
                 if attempt == 29:
                     raise
-                time.sleep(1)
+            else:
+                if status == 401:
+                    break
+                if status not in (502, 503, 504) or attempt == 29:
+                    raise AssertionError(f"Unexpected identity status: {status}")
+            time.sleep(1)
         assert status == 401, status
         assert inspect_cli("status")["state"] == "ready"
         print("Direct Compose stop and start reused the same installation.")
