@@ -300,7 +300,7 @@
       "id": "FND-004",
       "milestone": "M01",
       "title": "Workbench shell and design tokens",
-      "status": "in-progress",
+      "status": "verified",
       "depends_on": [
         "FND-003"
       ],
@@ -322,9 +322,13 @@
           "check": "Frontend, harness and personal-mode browser checks",
           "command": "just check; cd frontend && bun run playwright test",
           "outcome": "passed",
-          "reference": "harness/plans/active/FND-004.md"
+          "reference": "harness/plans/completed/FND-004.md"
         }
-      ]
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/FND-004.md"
+      }
     },
     {
       "id": "FND-005",

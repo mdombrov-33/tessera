@@ -11,7 +11,7 @@ check-harness:
 test-harness:
     python3 -m unittest discover -s tests/harness -v
 
-check: check-harness test-harness check-backend lint-frontend test-frontend build-frontend
+check: check-harness test-harness check-backend check-contracts lint-frontend test-frontend build-frontend
 
 status:
     python3 scripts/feature_status.py
@@ -40,6 +40,9 @@ test-backend:
     cd backend && uv run --locked pytest -v
 
 check-backend: lint-backend typecheck-backend test-backend
+
+check-contracts:
+    backend/.venv/bin/python scripts/check_frontend_contract.py
 
 lint-frontend:
     cd frontend && bun run lint

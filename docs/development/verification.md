@@ -75,7 +75,7 @@ To serve the compiled workbench from the configured Python application, build th
 
 For the shared-mode HTTPS browser smoke, set `TESSERA_TEST_DATABASE_URL` as described above and run `just test-e2e-shared`. It requires Bun, Google Chrome, OpenSSL and a disposable PostgreSQL server whose test user can create databases. The command builds the frontend, creates and migrates a temporary database, starts a local HTTPS server with a temporary self-signed certificate, exercises real sign-in, authorization, project selection, reload and sign-out, then stops the server and drops its temporary database. Chrome is configured to accept that test certificate only for this smoke.
 
-The generated types cover a combined personal/shared OpenAPI contract. To regenerate, run `backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json` from the repository root, then `bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts` from `frontend`. Automated drift checking remains to be implemented.
+The generated types cover a combined personal/shared OpenAPI contract. `just check-contracts` regenerates the types in a temporary directory and fails if they differ from the committed frontend types; it is also part of `just check`. It requires the installed backend and frontend dependencies. To regenerate the checked-in types, run `backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json` from the repository root, then `bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts` from `frontend`.
 
 ## Planned checks, activate only with real implementation
 
@@ -84,7 +84,6 @@ The generated types cover a combined personal/shared OpenAPI contract. To regene
 | `just setup`, `just dev`                              | Repeatable dependency setup and native hot reload                        |
 | `just test`, `just test-e2e`                          | Real domain and browser checks; no empty passing placeholder             |
 | `just check-architecture`                             | Enforce actual dependency boundaries; verify violations are detected     |
-| `just check-contracts`                                | Regenerate OpenAPI and clients and reject drift                          |
 | `just build`, `just smoke`                            | Package build and installation smoke                                    |
 
 Tests should cover statistical validity, trace ingestion duplicates/late data, durable task recovery, authorization and erasure, UI review workflows and contract conformance; use deterministic providers in routine CI. Relevant release smoke/security/recovery checks must precede each public release. Do not rely on broad coverage percentage as a proxy for meaningful tests.
