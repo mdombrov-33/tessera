@@ -1,0 +1,38 @@
+version: 2
+
+project_name: tessera
+
+builds:
+  - id: tessera
+    dir: ./cli
+    main: .
+    binary: tessera
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: cli
+    ids: [tessera]
+    formats: [tar.gz]
+    name_template: "tessera_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - src: cli/RELEASE.md
+        dst: README.md
+
+checksum:
+  name_template: "tessera_{{ .Version }}_checksums.txt"
