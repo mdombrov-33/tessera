@@ -84,6 +84,8 @@ To exercise an extracted CLI archive instead of `go run`, set `TESSERA_SMOKE_CLI
 
 Run `python3 scripts/smoke_compose_direct.py --image tessera:local` to test a fresh installation without the Tessera CLI. The script uses the specified local image ID, bootstraps a disposable owner, verifies HTTPS and sign-in, removes and recreates containers with the existing volumes, and checks that the session persists. It removes its own test services and volumes on exit.
 
+To exercise a particular variant of a local multi-platform candidate, pass `--platform linux/arm64` or `--platform linux/amd64`. The smoke checks the architecture inside the running application container. Record whether the platform ran natively or under emulation.
+
 The generated types cover a combined personal/shared OpenAPI contract. `just check-contracts` regenerates the types in a temporary directory and fails if they differ from the committed frontend types; it is also part of `just check`. It requires the installed backend and frontend dependencies. To regenerate the checked-in types, run `backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json` from the repository root, then `bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts` from `frontend`.
 
 ## Planned checks, activate only with real implementation

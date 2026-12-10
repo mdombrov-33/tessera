@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 
 
-def smoke(image: str) -> None:
+def smoke(image: str, platform: str | None) -> None:
     image_id = subprocess.check_output(
         ["docker", "image", "inspect", image, "--format", "{{.Id}}"], text=True
     ).strip()
@@ -41,8 +41,11 @@ def smoke(image: str) -> None:
         project = "tessera-direct-" + secrets.token_hex(8)
         shutil.copyfile(templates / "Caddyfile", directory / "Caddyfile")
         manifest = (templates / "compose.yaml").read_text()
+        image_line = f'image: "{image_id}"'
+        if platform:
+            image_line += f'\n    platform: "{platform}"'
         (directory / "compose.yaml").write_text(
-            manifest.replace("image: tessera:local", f'image: "{image_id}"')
+            manifest.replace("image: tessera:local", image_line)
         )
         password = secrets.token_hex(32)
         settings = directory / ".env"
@@ -95,6 +98,22 @@ def smoke(image: str) -> None:
                 input_text=f"owner\n{owner_password}\n{owner_password}\n",
             )
             compose("up", "-d", "proxy")
+            if platform:
+                machine = compose(
+                    "exec",
+                    "-T",
+                    "local-authenticated",
+                    "python",
+                    "-c",
+                    "import platform; print(platform.machine())",
+                ).strip()
+                expected_machine = {"linux/amd64": "x86_64", "linux/arm64": "aarch64"}[
+                    platform
+                ]
+                if machine != expected_machine:
+                    raise RuntimeError(
+                        f"Expected application platform {platform}, got {machine}"
+                    )
             for attempt in range(30):
                 try:
                     ca = compose(
@@ -150,4 +169,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--image", default="tessera:local", help="locally available image"
     )
-    smoke(parser.parse_args().image)
+    parser.add_argument(
+        "--platform",
+        choices=("linux/amd64", "linux/arm64"),
+        help="application image platform to exercise",
+    )
+    args = parser.parse_args()
+    smoke(args.image, args.platform)
