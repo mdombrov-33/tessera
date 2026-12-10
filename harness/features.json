@@ -334,7 +334,7 @@
       "id": "FND-005",
       "milestone": "M01",
       "title": "Compose deployment and Go CLI bootstrap",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "FND-004"
       ],

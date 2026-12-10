@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from pwdlib import PasswordHash
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -126,6 +126,23 @@ class IdentityService:
             session.add(
                 Account(username=username, actor_id=owner.actor_id, password_hash=password_hash)
             )
+
+    def reset_local_owner_password(self, username: str, password: str) -> None:
+        """Recover an existing local owner from the trusted installation console."""
+        if not 12 <= len(password) <= 1024 or "\r" in password or "\n" in password:
+            raise ValueError("invalid owner password")
+        password_hash = _passwords.hash(password)
+        with Session(self.engine) as session, session.begin():
+            installation = session.get(PersonalInstallation, "default")
+            account = session.scalar(
+                select(Account)
+                .where(Account.username == username.strip().lower())
+                .with_for_update()
+            )
+            if installation is None or account is None or account.actor_id != installation.actor_id:
+                raise ValueError("local owner account does not exist")
+            account.password_hash = password_hash
+            session.execute(delete(LoginSession).where(LoginSession.actor_id == account.actor_id))
 
     def authenticate(self, username: str, password: str) -> str | None:
         with Session(self.engine) as session:
