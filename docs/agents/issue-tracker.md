@@ -11,6 +11,9 @@ Use the `gh` CLI from this repository.
 - Comment: `gh issue comment <number> --body "..."`.
 - Label: `gh issue edit <number> --add-label "..."` or `--remove-label "..."`.
 - Close: explain the resolution in a comment, then run `gh issue close <number>`.
+- Link implementation and promotion pull requests to the issue; follow the
+  [branch and promotion workflow](../development/workflow.md#branches-pull-requests-and-promotion)
+  for when to close it.
 - Use GitHub sub-issues and issue dependencies where available. Otherwise,
   record `Part of #<parent>` and `Blocked by: #<number>` in the issue body.
 - Check the target with `gh repo view --json nameWithOwner` before creating
