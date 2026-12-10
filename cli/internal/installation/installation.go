@@ -22,12 +22,15 @@ var caddyfile []byte
 
 // Create prepares a new installation directory. It does not start services,
 // create the owner account, or install certificate trust.
-func Create(directory, workspace string, port int) (string, error) {
+func Create(directory, workspace string, port int, image string) (string, error) {
 	if strings.TrimSpace(directory) == "" {
 		return "", errors.New("installation directory must not be empty")
 	}
 	if port < 1 || port > 65535 {
 		return "", errors.New("invalid local HTTPS port")
+	}
+	if !validImage(image) {
+		return "", errors.New("invalid application image identifier")
 	}
 	path, err := filepath.Abs(directory)
 	if err != nil {
@@ -54,7 +57,7 @@ func Create(directory, workspace string, port int) (string, error) {
 		return "", fmt.Errorf("installation creation incomplete at %s: resolve workspace: %w", path, err)
 	}
 	settings := fmt.Sprintf("TESSERA_POSTGRES_PASSWORD=%s\nTESSERA_DATABASE_URL=postgresql://tessera:%s@postgres:5432/tessera\nTESSERA_HTTPS_PORT=%d\n", password, password, port)
-	manifest, err := json.Marshal(manifest{Version: 1, Workspace: workspacePath, Port: port})
+	manifest, err := json.Marshal(manifest{Version: 1, Workspace: workspacePath, Port: port, Image: image})
 	if err != nil {
 		return "", fmt.Errorf("encode installation metadata: %w", err)
 	}
@@ -63,7 +66,7 @@ func Create(directory, workspace string, port int) (string, error) {
 		data []byte
 		mode os.FileMode
 	}{
-		{"compose.yaml", compose, 0o600},
+		{"compose.yaml", []byte(strings.ReplaceAll(string(compose), "image: tessera:local", "image: "+image)), 0o600},
 		{"Caddyfile", caddyfile, 0o644},
 		{".env", []byte(settings), 0o600},
 		{".gitignore", []byte("*\n"), 0o600},
@@ -89,6 +92,7 @@ type manifest struct {
 	Version   int    `json:"version"`
 	Workspace string `json:"workspace"`
 	Port      int    `json:"port"`
+	Image     string `json:"image,omitempty"`
 }
 
 // Resume recognizes only complete installation scaffolds tied to this workspace.
@@ -129,7 +133,7 @@ func readManifest(directory string) (manifest, error) {
 		return saved, errors.New("installation path already exists and has no valid setup metadata")
 	}
 	if json.Unmarshal(data, &saved) != nil || saved.Version != 1 ||
-		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) {
+		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) || (saved.Image != "" && !validImage(saved.Image)) {
 		return saved, errors.New("installation setup metadata is invalid")
 	}
 	for _, name := range []string{"compose.yaml", ".env"} {

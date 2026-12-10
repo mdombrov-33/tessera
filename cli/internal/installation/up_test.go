@@ -15,7 +15,7 @@ func TestUpRequiresCompletedInit(t *testing.T) {
 	if _, err := Up(context.Background(), path); err == nil || !strings.Contains(err.Error(), "no installation here") {
 		t.Fatalf("missing installation did not point to init: %v", err)
 	}
-	if _, err := Create(path, parent, 8443); err != nil {
+	if _, err := Create(path, parent, 8443, "sha256:"+strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}
 

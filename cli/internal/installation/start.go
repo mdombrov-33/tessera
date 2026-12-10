@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,20 +34,66 @@ func ValidateCredentials(username, password string) error {
 	return nil
 }
 
-func CheckPrerequisites(ctx context.Context) error {
+var imageIDPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var registryImagePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$`)
+
+// Release builds embed a registry reference and digest through the linker.
+var releaseImage string
+var releaseBuild string
+
+func validImage(image string) bool {
+	return imageIDPattern.MatchString(image) || registryImagePattern.MatchString(image)
+}
+
+// CheckPrerequisites resolves the exact local image for new installations.
+// Existing installations retain their recorded image across retries and restarts.
+func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 	for _, check := range []struct {
 		name string
 		args []string
 	}{
 		{"Docker Compose is unavailable; install Docker with the Compose plugin", []string{"compose", "version"}},
 		{"Docker is not responding; start Docker and retry", []string{"info", "--format", "{{.ServerVersion}}"}},
-		{"the local application image tessera:local is unavailable; build it from the Tessera repository", []string{"image", "inspect", "tessera:local"}},
 	} {
 		if err := exec.CommandContext(ctx, "docker", check.args...).Run(); err != nil {
-			return fmt.Errorf("%s: %w", check.name, err)
+			return "", fmt.Errorf("%s: %w", check.name, err)
 		}
 	}
-	return nil
+	image := "tessera:local"
+	if directory != "" {
+		saved, err := readManifest(directory)
+		if err != nil {
+			return "", err
+		}
+		if saved.Image != "" {
+			image = saved.Image
+		}
+	} else if releaseImage != "" {
+		if !registryImagePattern.MatchString(releaseImage) {
+			return "", errors.New("this CLI was built with an invalid release image reference")
+		}
+		image = releaseImage
+	} else if releaseBuild == "true" {
+		return "", errors.New("this CLI was built without a release image reference")
+	}
+	output, err := exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+	if err != nil && registryImagePattern.MatchString(image) {
+		if err := exec.CommandContext(ctx, "docker", "pull", image).Run(); err != nil {
+			return "", errors.New("could not download the installation's application image; check Docker and network access, then retry")
+		}
+		output, err = exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+	}
+	if err != nil {
+		return "", errors.New("the installation's application image is unavailable; restore the original image or build tessera:local for a new installation")
+	}
+	id := strings.TrimSpace(string(output))
+	if !imageIDPattern.MatchString(id) || (strings.HasPrefix(image, "sha256:") && id != image) {
+		return "", errors.New("Docker returned an invalid application image identifier")
+	}
+	if registryImagePattern.MatchString(image) {
+		return image, nil
+	}
+	return id, nil
 }
 
 func Start(ctx context.Context, directory, username, password string, port int) error {

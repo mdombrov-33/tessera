@@ -1,0 +1,42 @@
+version: 2
+
+project_name: tessera
+
+before:
+  hooks:
+    - python3 scripts/validate_cli_release.py {{ .IsSnapshot }}
+
+builds:
+  - id: tessera
+    dir: ./cli
+    main: .
+    binary: tessera
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseImage={{ index .Env "TESSERA_RELEASE_IMAGE" }} -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseBuild={{ if .IsSnapshot }}false{{ else }}true{{ end }}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: cli
+    ids: [tessera]
+    formats: [tar.gz]
+    name_template: "tessera_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - src: cli/RELEASE.md
+        dst: README.md
+
+checksum:
+  name_template: "tessera_{{ .Version }}_checksums.txt"

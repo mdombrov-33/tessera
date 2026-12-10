@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func initCommand(check func(context.Context) error, start func(context.Context, string, string, string, int, bool) error) *cobra.Command {
+func initCommand(check func(context.Context, string) (string, error), start func(context.Context, string, string, string, int, bool) error) *cobra.Command {
 	var directory string
 	var yes, resetOwner bool
 	var installationDir string
@@ -134,10 +134,14 @@ func initCommand(check func(context.Context) error, start func(context.Context, 
 				port = savedPort
 			}
 			if !yes {
-				fmt.Fprintln(cmd.OutOrStdout(), "\nChecking Docker and the local application image…")
+				fmt.Fprintln(cmd.OutOrStdout(), "\nChecking Docker and preparing the application image…")
 			}
-			checkCtx, checkCancel := context.WithTimeout(cmd.Context(), 15*time.Second)
-			err = check(checkCtx)
+			checkCtx, checkCancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
+			checkDirectory := ""
+			if resume {
+				checkDirectory = installationDir
+			}
+			image, err := check(checkCtx, checkDirectory)
 			checkCancel()
 			if err != nil {
 				return fmt.Errorf("setup prerequisites: %w", err)
@@ -152,7 +156,7 @@ func initCommand(check func(context.Context) error, start func(context.Context, 
 				if err != nil {
 					return err
 				}
-				installationPath, err = installation.Create(installationDir, path, port)
+				installationPath, err = installation.Create(installationDir, path, port, image)
 				if err != nil {
 					return fmt.Errorf("workspace created at %s, but installation setup failed: %w", path, err)
 				}

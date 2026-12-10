@@ -22,7 +22,7 @@ func upCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
+			ctx, cancel := context.WithTimeout(cmd.Context(), 12*time.Minute)
 			defer cancel()
 			fmt.Fprintln(cmd.OutOrStdout(), "Tessera / Starting the local installation")
 			url, err := installation.Up(ctx, path)

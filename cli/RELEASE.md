@@ -1,0 +1,5 @@
+# Tessera CLI
+
+This archive contains the Tessera command-line executable. Run `tessera --help` to see the available commands.
+
+Installation requires Docker with Compose. Release builds download their matching application image automatically. Development snapshots without a configured release image require the image to be built locally from the matching Tessera source revision. See the [CLI reference](https://github.com/mdombrov-33/tessera/blob/dev/docs/reference/cli.md) for setup instructions.

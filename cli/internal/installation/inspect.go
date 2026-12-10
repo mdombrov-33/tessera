@@ -95,10 +95,16 @@ func Inspect(ctx context.Context, directory string, diagnostics bool) Inspection
 		status.recordUnknown("Docker daemon did not respond. Start Docker and retry.")
 	}
 	if diagnostics && daemonAvailable {
-		if dockerProbe(ctx, "image", "inspect", "tessera:local") {
-			add("application_image", "pass", "The tessera:local image is available.")
+		image := "tessera:local"
+		if saved.Image != "" {
+			image = saved.Image
+		}
+		if dockerProbe(ctx, "image", "inspect", image) {
+			add("application_image", "pass", "The installation's application image is available.")
+		} else if registryImagePattern.MatchString(image) {
+			add("application_image", "fail", "The installation's application image is not cached. Run tessera up to download it again.")
 		} else {
-			add("application_image", "fail", "The tessera:local image is unavailable. Build it from the Tessera repository.")
+			add("application_image", "fail", "The installation's application image is unavailable. Restore the original image, or build tessera:local for a new installation.")
 		}
 	}
 	if err != nil || !composeAvailable || !daemonAvailable {

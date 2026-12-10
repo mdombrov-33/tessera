@@ -27,7 +27,7 @@ func Up(ctx context.Context, path string) (string, error) {
 	if _, err := parseLocalCA(certificate); err != nil {
 		return "", errors.New("saved local CA is invalid; restore the original certificate before starting")
 	}
-	if err := CheckPrerequisites(ctx); err != nil {
+	if _, err := CheckPrerequisites(ctx, path); err != nil {
 		return "", err
 	}
 	compose := composeRunner(path, saved.Port)

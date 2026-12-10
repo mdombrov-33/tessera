@@ -4,7 +4,7 @@ Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/h
 
 The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. Both describe targets, not an implemented CLI.
 
-`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. The current build requires Docker Compose and a locally built `tessera:local` image. Caddy serves and renews localhost HTTPS certificates.
+`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds select their matching registry image by digest and download it when needed. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
 
 During interactive setup, Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. If trust fails or is skipped, the service can keep running. Rerun `init` with the same paths to retry. Non-interactive setup leaves user trust unchanged.
 
@@ -16,7 +16,7 @@ For non-interactive testing, `init --yes` reads `TESSERA_OWNER_PASSWORD` from it
 
 Use `tessera status` to check service state and find the configured workbench URL. A ready result requires healthy PostgreSQL and a workbench response over HTTPS verified against the installation's pinned CA. This check does not establish browser trust. If Compose removed the one-shot migration container, migration is reported as unknown because there is no retained exit result.
 
-Use `tessera doctor` to check setup files, Docker and Compose, the current development image, Compose configuration and observable service and port state. A stopped installation can pass its checks if the configuration is valid and its port is free. A failure or an unknown check includes guidance. Neither command starts services or changes installation files.
+Use `tessera doctor` to check setup files, Docker and Compose, the installation's application image, Compose configuration and observable service and port state. A stopped installation can pass its checks if the configuration is valid and its port is free. A failure or an unknown check includes guidance. Neither command starts services or changes installation files.
 
 Both commands accept `--installation-dir` for custom installations and `--json` for scripts. The default directory is `~/.tessera`.
 
