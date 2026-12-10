@@ -13,4 +13,10 @@ Apache-2.0 for first-party platform, CLI and SDKs; third-party dependencies, fon
 
 Semantic Versioning, initial public `v0.1.0`; synchronize component versions initially, revisit once compatibility demands it. GitHub Actions, pinned dependencies/images, release checksums, provenance/attestations, SBOM, vulnerability scans, install/upgrade smoke tests and explicit compatibility policy. No package publication until applicable tests and review pass. No automatic migration rollback assumption. Keep changelog and security disclosure instructions current. Publish real screenshots and reproducible examples only, no fabricated benchmarks or unshipped functionality claims.
 
+## Verify a personal installation candidate
+
+Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
+
+For a published candidate, use the matching versioned GHCR image in the installation manifest and pin it by its multi-platform digest. Verify native ARM64 and AMD64 image startup. Package the matching Go CLI binaries as GitHub Release archives with checksums and validate installation and HTTPS trust on each supported OS/browser combination. Local Go cross-builds establish that binaries compile. Record runtime results independently.
+
 See [roadmap](../development/roadmap.md), [quality](../development/quality.md) and [topology](topology.md).
