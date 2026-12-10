@@ -1,3 +1,3 @@
 # Active and ready plans
 
-Next feature: FND-002 — Database, migrations and artifact adapter.
+Active: [FND-002 — Database, migrations and artifact adapter](FND-002.md).

@@ -40,15 +40,40 @@ backend verification.
 GitHub Actions uses the same backend verification
 commands as local development.
 
+## Development PostgreSQL
+
+Start the local PostgreSQL 17/pgvector service with `just infra`
+(`docker compose -f compose.dev.yaml up -d --wait`). This is development
+infrastructure, not the application deployment configuration. It binds only
+to loopback on port 55432 and uses disposable development credentials.
+
+Create a separate test database once:
+`docker compose -f compose.dev.yaml exec postgres createdb -U tessera tessera_test`.
+Run migrations and integration tests against that database with:
+
+```sh
+export TESSERA_TEST_DATABASE_URL=postgresql://tessera:tessera_dev@127.0.0.1:55432/tessera_test
+just test-integration
+```
+
+The integration command upgrades the configured database. The migration test
+also creates and drops uniquely named temporary databases, so the test user
+needs `CREATEDB`. Use a disposable test database and server, never production.
+Tests requiring PostgreSQL are skipped
+when the test URL is absent; `just check` alone does not verify them.
+For an application database, set `TESSERA_DATABASE_URL` and run `just migrate`.
+The volume persists across container restarts. Stop the service with
+`docker compose -f compose.dev.yaml stop`.
+
 ## Planned checks, activate only with real implementation
 
 | Gate                                                  | Required behavior when introduced                                        |
 | ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| `just setup`, `just infra`, `just dev`                | Repeatable dependency setup, development DB and native hot reload        |
-| `just test`, `just test-integration`, `just test-e2e` | Real domain, PostgreSQL and browser checks; no empty passing placeholder |
+| `just setup`, `just dev`                              | Repeatable dependency setup and native hot reload                        |
+| `just test`, `just test-e2e`                          | Real domain and browser checks; no empty passing placeholder             |
 | `just check-architecture`                             | Enforce actual dependency boundaries; verify violations are detected     |
 | `just check-contracts`                                | Regenerate OpenAPI and clients and reject drift                          |
-| `just migrate`, `just build`, `just smoke`            | Controlled migrations, package build and installation smoke              |
+| `just build`, `just smoke`                            | Package build and installation smoke                                    |
 
 Tests should cover statistical validity, trace ingestion duplicates/late data, durable task recovery, authorization and erasure, UI review workflows and contract conformance; use deterministic providers in routine CI. Relevant release smoke/security/recovery checks must precede each public release. Do not rely on broad coverage percentage as a proxy for meaningful tests.
 

@@ -30,3 +30,8 @@ Next: review the scaffold and initialize the repository using HNS-001. Record ac
 - Native tooling conventions established.
 - Local and CI verification commands configured.
 - Next: FND-002 — persistence foundation.
+
+## 2026-12-10 — FND-002 in progress
+
+- Development PostgreSQL with pgvector and initial persistence work started.
+- Migration and artifact behavior require further failure-path verification and human review; see the active plan.

@@ -234,7 +234,7 @@
       "id": "FND-002",
       "milestone": "M01",
       "title": "Database, migrations and artifact adapter",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "FND-001"
       ],
