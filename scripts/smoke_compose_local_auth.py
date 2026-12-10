@@ -105,13 +105,14 @@ with tempfile.TemporaryDirectory(
             ["docker", "image", "inspect", "tessera:local", "--format", "{{.Id}}"],
             text=True,
         ).strip()
+        expected_image = os.environ.get("TESSERA_SMOKE_IMAGE", image_id)
         manifest = json.loads((install_dir / "installation.json").read_text())
-        assert manifest["image"] == image_id
+        assert manifest["image"] == expected_image
         assert inspect_cli("status")["state"] == "ready"
         assert inspect_cli("doctor")["passed"]
         compose_file = install_dir / "compose.yaml"
         original_compose = compose_file.read_bytes()
-        assert original_compose.count(f"image: {image_id}".encode()) == 4
+        assert original_compose.count(f"image: {expected_image}".encode()) == 4
         try:
             compose_file.write_bytes(b"services: [test-secret-not-for-output\n")
             invalid_status = inspect_cli("status", expected_exit=1)

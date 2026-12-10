@@ -127,6 +127,56 @@ func TestLegacyInstallationStillUsesLocalTag(t *testing.T) {
 	}
 }
 
+func TestReleaseImageIsPulledAndRecordedForRestart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses a shell executable")
+	}
+	parent := t.TempDir()
+	image := "registry.example/tessera@sha256:" + strings.Repeat("b", 64)
+	id := "sha256:" + strings.Repeat("a", 64)
+	log := filepath.Join(parent, "docker.log")
+	marker := filepath.Join(parent, "pulled")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$TEST_DOCKER_LOG\"\ncase \"$1 $2\" in 'image inspect') test -f \"$TEST_MARKER\" || exit 1; printf '%s\\n' \"$TEST_IMAGE\";; 'pull '*) touch \"$TEST_MARKER\";; esac\n"
+	if err := os.WriteFile(filepath.Join(parent, "docker"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", parent+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_DOCKER_LOG", log)
+	t.Setenv("TEST_MARKER", marker)
+	t.Setenv("TEST_IMAGE", id)
+	originalImage, originalBuild := releaseImage, releaseBuild
+	t.Cleanup(func() { releaseImage, releaseBuild = originalImage, originalBuild })
+	releaseImage, releaseBuild = image, "true"
+	got, err := CheckPrerequisites(context.Background(), "")
+	if err != nil || got != image {
+		t.Fatalf("release image was not pulled: %s %v", got, err)
+	}
+	directory := filepath.Join(parent, "installation")
+	if _, err := Create(directory, parent, 8443, got); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	releaseImage = "registry.example/new@sha256:" + strings.Repeat("c", 64)
+	got, err = CheckPrerequisites(context.Background(), directory)
+	if err != nil || got != image {
+		t.Fatalf("restart did not restore its original image: %s %v", got, err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil || strings.Count(string(data), "pull "+image) != 2 {
+		t.Fatalf("expected the exact digest to be pulled twice: %s %v", data, err)
+	}
+	releaseImage = "registry.example/tessera:latest"
+	if _, err := CheckPrerequisites(context.Background(), ""); err == nil {
+		t.Fatal("release accepted a mutable image tag")
+	}
+	releaseImage = ""
+	if _, err := CheckPrerequisites(context.Background(), ""); err == nil {
+		t.Fatal("release accepted a missing image reference")
+	}
+}
+
 func TestResumeRequiresMatchingWorkspaceAndCompleteFiles(t *testing.T) {
 	parent := t.TempDir()
 	workspace := filepath.Join(parent, "workspace")

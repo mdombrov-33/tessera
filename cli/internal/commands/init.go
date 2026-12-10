@@ -134,9 +134,9 @@ func initCommand(check func(context.Context, string) (string, error), start func
 				port = savedPort
 			}
 			if !yes {
-				fmt.Fprintln(cmd.OutOrStdout(), "\nChecking Docker and the local application image…")
+				fmt.Fprintln(cmd.OutOrStdout(), "\nChecking Docker and preparing the application image…")
 			}
-			checkCtx, checkCancel := context.WithTimeout(cmd.Context(), 15*time.Second)
+			checkCtx, checkCancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
 			checkDirectory := ""
 			if resume {
 				checkDirectory = installationDir

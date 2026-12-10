@@ -29,7 +29,7 @@ func Create(directory, workspace string, port int, image string) (string, error)
 	if port < 1 || port > 65535 {
 		return "", errors.New("invalid local HTTPS port")
 	}
-	if !imageIDPattern.MatchString(image) {
+	if !validImage(image) {
 		return "", errors.New("invalid application image identifier")
 	}
 	path, err := filepath.Abs(directory)
@@ -133,7 +133,7 @@ func readManifest(directory string) (manifest, error) {
 		return saved, errors.New("installation path already exists and has no valid setup metadata")
 	}
 	if json.Unmarshal(data, &saved) != nil || saved.Version != 1 ||
-		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) || (saved.Image != "" && !imageIDPattern.MatchString(saved.Image)) {
+		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) || (saved.Image != "" && !validImage(saved.Image)) {
 		return saved, errors.New("installation setup metadata is invalid")
 	}
 	for _, name := range []string{"compose.yaml", ".env"} {

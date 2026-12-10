@@ -101,6 +101,8 @@ func Inspect(ctx context.Context, directory string, diagnostics bool) Inspection
 		}
 		if dockerProbe(ctx, "image", "inspect", image) {
 			add("application_image", "pass", "The installation's application image is available.")
+		} else if registryImagePattern.MatchString(image) {
+			add("application_image", "fail", "The installation's application image is not cached. Run tessera up to download it again.")
 		} else {
 			add("application_image", "fail", "The installation's application image is unavailable. Restore the original image, or build tessera:local for a new installation.")
 		}
