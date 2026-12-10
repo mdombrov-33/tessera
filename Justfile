@@ -42,7 +42,7 @@ test-backend:
 check-backend: lint-backend typecheck-backend test-backend
 
 dev-backend:
-    cd backend && uv run --locked uvicorn tessera_backend.api.app:create_app --factory --reload --host 127.0.0.1 --port 8080
+    cd backend && uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --reload --host 127.0.0.1 --port 8080 --no-proxy-headers
 
 infra:
     docker compose -f compose.dev.yaml up -d --wait

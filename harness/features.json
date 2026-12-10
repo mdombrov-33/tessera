@@ -267,7 +267,7 @@
       "id": "FND-003",
       "milestone": "M01",
       "title": "Personal/shared actor identity and project scope",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [
         "FND-002"
       ],
@@ -283,7 +283,18 @@
         "Auth and cross-project integration tests",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Harness, backend and PostgreSQL identity integration checks",
+          "command": "just check",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/FND-003.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/FND-003.md"
+      }
     },
     {
       "id": "FND-004",

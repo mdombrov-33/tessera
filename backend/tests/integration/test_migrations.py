@@ -73,7 +73,9 @@ def test_failed_migration_rolls_back_and_can_be_retried(tmp_path: Path) -> None:
     backend = Path(__file__).resolve().parents[2]
     shutil.copy(backend / "alembic.ini", tmp_path / "alembic.ini")
     shutil.copytree(backend / "migrations", tmp_path / "migrations")
-    migration = next((tmp_path / "migrations" / "versions").glob("*.py"))
+    migration = (
+        tmp_path / "migrations" / "versions" / "90bdba8edef3_initialize_artifact_metadata_and_.py"
+    )
     original = migration.read_text()
     marker = '    op.create_index("ix_artifacts_scope_id", "artifacts", ["scope_id"])'
     assert marker in original

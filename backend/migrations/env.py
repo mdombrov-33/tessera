@@ -5,7 +5,9 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import make_url
 
-from tessera_backend.artifacts.models import Base
+from tessera_backend.artifacts import models as artifact_models
+from tessera_backend.database import Base
+from tessera_backend.domains.identity import models as identity_models
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -21,6 +23,7 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
+assert artifact_models.Artifact and identity_models.Actor  # Register models for autogeneration.
 
 
 def database_url() -> str:

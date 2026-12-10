@@ -6,4 +6,5 @@
 - FastAPI application factory and liveness endpoint available.
 - Ruff, mypy, pytest and architecture checks configured.
 - FND-002 is verified; review and verification evidence, including remaining risks, are in `harness/plans/completed/FND-002.md`.
-- Next: begin FND-003 identity and project scope; see `harness/plans/active/FND-003.md`.
+- FND-003 is verified: identity persistence, shared authentication, project scope and review evidence are recorded in `harness/plans/completed/FND-003.md`. Shared deployment currently supports direct TLS only.
+- Next: FND-004 — workbench shell and design tokens.
