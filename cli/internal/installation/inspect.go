@@ -24,15 +24,16 @@ type Check struct {
 }
 
 type Status struct {
-	Installation string `json:"installation"`
-	Workspace    string `json:"workspace,omitempty"`
-	WorkbenchURL string `json:"workbench_url,omitempty"`
-	State        string `json:"state"`
-	Application  string `json:"application"`
-	Database     string `json:"database"`
-	Proxy        string `json:"proxy"`
-	Migration    string `json:"migration"`
-	Detail       string `json:"detail"`
+	Installation   string `json:"installation"`
+	ComposeProject string `json:"compose_project,omitempty"`
+	Workspace      string `json:"workspace,omitempty"`
+	WorkbenchURL   string `json:"workbench_url,omitempty"`
+	State          string `json:"state"`
+	Application    string `json:"application"`
+	Database       string `json:"database"`
+	Proxy          string `json:"proxy"`
+	Migration      string `json:"migration"`
+	Detail         string `json:"detail"`
 }
 
 type Inspection struct {
@@ -63,6 +64,7 @@ func Inspect(ctx context.Context, directory string, diagnostics bool) Inspection
 		add("installation", "fail", err.Error())
 	default:
 		status.Workspace = saved.Workspace
+		status.ComposeProject = ProjectName(directory)
 		status.WorkbenchURL = WorkbenchURL(saved.Port)
 		add("installation", "pass", "Setup files found.")
 	}
@@ -173,7 +175,7 @@ func dockerProbe(ctx context.Context, args ...string) bool {
 	return exec.CommandContext(ctx, "docker", args...).Run() == nil
 }
 
-func runInspection(ctx context.Context, run func(context.Context, io.Reader, io.Writer, ...string) error, output io.Writer, args ...string) error {
+func runInspection(ctx context.Context, run runCompose, output io.Writer, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return run(ctx, nil, output, args...)
@@ -278,7 +280,7 @@ func observeServices(status *Status, services []containerState) {
 		status.Detail = "Services are still starting. Run tessera status again."
 	case status.Application == "stopped" || status.Database == "stopped" || status.Proxy == "stopped":
 		status.State = "stopped"
-		status.Detail = "Some services are stopped. Resume setup with tessera init using the original paths."
+		status.Detail = "Some services are stopped. Run tessera up, or rerun init if setup was interrupted."
 	}
 }
 

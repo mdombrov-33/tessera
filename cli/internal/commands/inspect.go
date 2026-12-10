@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
@@ -15,14 +13,6 @@ import (
 
 // ErrNotReady is a nonzero outcome with a result already written to stdout.
 var ErrNotReady = errors.New("installation checks did not establish readiness")
-
-func installationDirectory() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("locate home directory: %w", err)
-	}
-	return filepath.Join(home, ".tessera"), nil
-}
 
 func inspectionCommand(diagnostics bool) *cobra.Command {
 	name, description := "status", "Check whether the local workbench is ready"
@@ -34,19 +24,9 @@ func inspectionCommand(diagnostics bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: name, Short: description, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if directory == "" {
-				var err error
-				directory, err = installationDirectory()
-				if err != nil {
-					return err
-				}
-			}
-			path, err := filepath.Abs(directory)
+			path, err := resolveInstallationDirectory(directory)
 			if err != nil {
-				return fmt.Errorf("resolve installation directory: %w", err)
-			}
-			if resolved, err := filepath.EvalSymlinks(path); err == nil {
-				path = resolved
+				return err
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 25*time.Second)
 			defer cancel()
@@ -71,7 +51,7 @@ func writeStatus(cmd *cobra.Command, status installation.Status, jsonOutput bool
 	} else {
 		fmt.Fprintf(out, "Tessera / Installation status\n\nInstallation  %s\nState         %s\n", status.Installation, status.State)
 		if status.Workspace != "" {
-			fmt.Fprintf(out, "Workspace     %s\n", status.Workspace)
+			fmt.Fprintf(out, "Workspace     %s\nCompose       %s\n", status.Workspace, status.ComposeProject)
 		}
 		if status.WorkbenchURL != "" {
 			fmt.Fprintf(out, "Workbench     %s\nApplication   %s\nPostgreSQL    %s\nHTTPS proxy   %s\nMigration     %s\n",

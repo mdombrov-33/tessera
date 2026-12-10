@@ -68,18 +68,10 @@ func StartWithRecovery(ctx context.Context, directory, username, password string
 		return err
 	}
 	dockerCompose := composeRunner(path, port)
-	compose := func(input io.Reader, args ...string) error { return dockerCompose(ctx, input, nil, args...) }
-	for _, stage := range []struct {
-		name string
-		args []string
-	}{
-		{"database startup", []string{"up", "-d", "--wait", "postgres"}},
-		{"database migration", []string{"run", "--rm", "--no-deps", "-T", "migrate"}},
-	} {
-		if err := compose(nil, stage.args...); err != nil {
-			return fmt.Errorf("%s: %w", stage.name, err)
-		}
+	if err := startDatabase(ctx, dockerCompose); err != nil {
+		return err
 	}
+	compose := func(input io.Reader, args ...string) error { return dockerCompose(ctx, input, nil, args...) }
 	credentials := strings.NewReader(username + "\n" + password + "\n" + password + "\n")
 	if resetOwner {
 		if err := compose(nil, "--profile", "local-authenticated", "stop", "local-authenticated"); err != nil {
@@ -107,38 +99,62 @@ sys.exit(0 if actor and actor == service.personal_owner().actor_id else 1)`
 			return fmt.Errorf("owner setup failed or the existing password is incorrect; to replace a forgotten password, rerun init with --reset-owner-password: %w", err)
 		}
 	}
-	if err := compose(nil, "--profile", "local-authenticated", "up", "-d", "proxy"); err != nil {
-		return fmt.Errorf("application and HTTPS proxy startup: %w", err)
+	cert, err := startWorkbench(ctx, dockerCompose)
+	if err != nil {
+		return err
+	}
+	if err := verifyWorkbench(ctx, cert, port); err != nil {
+		return err
+	}
+	return pinLocalCA(path, cert)
+}
+
+type runCompose func(context.Context, io.Reader, io.Writer, ...string) error
+
+func startDatabase(ctx context.Context, compose runCompose) error {
+	if err := compose(ctx, nil, nil, "up", "-d", "--wait", "postgres"); err != nil {
+		return fmt.Errorf("database startup: %w", err)
+	}
+	if err := compose(ctx, nil, nil, "run", "--rm", "--no-deps", "-T", "migrate"); err != nil {
+		return fmt.Errorf("database migration: %w", err)
+	}
+	return nil
+}
+
+func startWorkbench(ctx context.Context, compose runCompose) ([]byte, error) {
+	if err := compose(ctx, nil, nil, "--profile", "local-authenticated", "up", "-d", "proxy"); err != nil {
+		return nil, fmt.Errorf("application and HTTPS proxy startup: %w", err)
 	}
 	var cert bytes.Buffer
 	certCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	for {
 		cert.Reset()
-		if err := dockerCompose(certCtx, nil, &cert, "exec", "-T", "proxy", "cat", "/data/caddy/pki/authorities/local/root.crt"); err == nil {
+		if err := compose(certCtx, nil, &cert, "exec", "-T", "proxy", "cat", "/data/caddy/pki/authorities/local/root.crt"); err == nil {
 			break
 		}
 		select {
 		case <-certCtx.Done():
-			return fmt.Errorf("the HTTPS proxy did not provide its public certificate: %w", certCtx.Err())
+			return nil, fmt.Errorf("the HTTPS proxy did not provide its public certificate: %w", certCtx.Err())
 		case <-time.After(time.Second):
 		}
 	}
-	root, err := parseLocalCA(cert.Bytes())
+	return cert.Bytes(), nil
+}
+
+func verifyWorkbench(ctx context.Context, certificate []byte, port int) error {
+	root, err := parseLocalCA(certificate)
 	if err != nil {
 		return err
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(root)
-	if err := waitForHTTPS(ctx, port, roots); err != nil {
-		return err
-	}
-	return pinLocalCA(path, cert.Bytes())
+	return waitForHTTPS(ctx, port, roots)
 }
 
 // composeRunner keeps startup and inspection on the same Compose project and
 // configuration, regardless of the caller's working directory or shell settings.
-func composeRunner(path string, port int) func(context.Context, io.Reader, io.Writer, ...string) error {
+func composeRunner(path string, port int) runCompose {
 	// Compose loads credentials from this installation's .env. Never allow
 	// unrelated inherited Tessera variables to override the generated settings.
 	env := make([]string, 0, len(os.Environ())+1)

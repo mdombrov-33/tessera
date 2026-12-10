@@ -18,6 +18,6 @@ go run -C cli . status
 go run -C cli . doctor
 ```
 
-Add `--installation-dir /path/to/installation` if you used a custom location. Both commands accept `--json`. See the [CLI reference](../docs/reference/cli.md#inspect-a-local-installation) for results and exit codes.
+Use `go run -C cli . up` to restart a completed installation without entering your password again. Add `--installation-dir /path/to/installation` if you used a custom location. Both commands accept `--json`. See the [CLI reference](../docs/reference/cli.md#inspect-a-local-installation) for results and exit codes.
 
 Run the CLI tests with `just check-cli` from the repository root.
