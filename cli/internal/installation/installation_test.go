@@ -2,6 +2,7 @@ package installation
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,7 +15,7 @@ func TestCreateGeneratesPrivateDistinctCredentials(t *testing.T) {
 	var configs []string
 	for _, name := range []string{"first", "second"} {
 		path := filepath.Join(parent, name)
-		if _, err := Create(path, parent, 8443); err != nil {
+		if _, err := Create(path, parent, 8443, "sha256:"+strings.Repeat("a", 64)); err != nil {
 			t.Fatal(err)
 		}
 		settings := filepath.Join(path, ".env")
@@ -38,6 +39,94 @@ func TestCreateGeneratesPrivateDistinctCredentials(t *testing.T) {
 	}
 }
 
+func TestCreatePinsImageAndRejectsInvalidID(t *testing.T) {
+	parent := t.TempDir()
+	directory := filepath.Join(parent, "installation")
+	if _, err := Create(directory, parent, 8443, "tessera:local"); err == nil {
+		t.Fatal("accepted a mutable image tag")
+	}
+	image := "sha256:" + strings.Repeat("a", 64)
+	if _, err := Create(directory, parent, 8443, image); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := readManifest(directory)
+	if err != nil || saved.Image != image {
+		t.Fatalf("image was not recorded: %v", err)
+	}
+	config, err := os.ReadFile(filepath.Join(directory, "compose.yaml"))
+	if err != nil || strings.Count(string(config), "image: "+image) != 4 || strings.Contains(string(config), "image: tessera:local") {
+		t.Fatalf("application services do not use the pinned image: %v", err)
+	}
+}
+
+func TestPrerequisitesUseSavedImageOnRestart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses a shell executable")
+	}
+	parent := t.TempDir()
+	image := "sha256:" + strings.Repeat("a", 64)
+	directory := filepath.Join(parent, "installation")
+	if _, err := Create(directory, parent, 8443, image); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(parent, "docker.log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$TEST_DOCKER_LOG\"\ncase \"$*\" in *'image inspect'*) printf '%s\\n' \"$TEST_IMAGE\";; esac\n"
+	if err := os.WriteFile(filepath.Join(parent, "docker"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", parent+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_DOCKER_LOG", log)
+	t.Setenv("TEST_IMAGE", image)
+	if got, err := CheckPrerequisites(context.Background(), directory); err != nil || got != image {
+		t.Fatalf("saved image could not be resolved: %s %v", got, err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(data), "image inspect "+image) || strings.Contains(string(data), "tessera:local") {
+		t.Fatalf("restart did not use saved image: %s %v", data, err)
+	}
+	t.Setenv("TEST_IMAGE", "sha256:"+strings.Repeat("b", 64))
+	if _, err := CheckPrerequisites(context.Background(), directory); err == nil {
+		t.Fatal("accepted an image different from the saved image")
+	}
+}
+
+func TestLegacyInstallationStillUsesLocalTag(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses a shell executable")
+	}
+	parent := t.TempDir()
+	directory := filepath.Join(parent, "installation")
+	image := "sha256:" + strings.Repeat("a", 64)
+	if _, err := Create(directory, parent, 8443, image); err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := json.Marshal(manifest{Version: 1, Workspace: parent, Port: 8443})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "installation.json"), metadata, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "compose.yaml"), compose, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(parent, "docker.log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$TEST_DOCKER_LOG\"\ncase \"$*\" in *'image inspect'*) printf '%s\\n' \"$TEST_IMAGE\";; esac\n"
+	if err := os.WriteFile(filepath.Join(parent, "docker"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", parent+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_DOCKER_LOG", log)
+	t.Setenv("TEST_IMAGE", image)
+	if _, err := CheckPrerequisites(context.Background(), directory); err != nil {
+		t.Fatalf("legacy installation prerequisites failed: %v", err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(data), "image inspect tessera:local") {
+		t.Fatalf("legacy image tag was not checked: %s %v", data, err)
+	}
+}
+
 func TestResumeRequiresMatchingWorkspaceAndCompleteFiles(t *testing.T) {
 	parent := t.TempDir()
 	workspace := filepath.Join(parent, "workspace")
@@ -45,7 +134,7 @@ func TestResumeRequiresMatchingWorkspaceAndCompleteFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	directory := filepath.Join(parent, "installation")
-	if _, err := Create(directory, workspace, 8443); err != nil {
+	if _, err := Create(directory, workspace, 8443, "sha256:"+strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}
 	ok, port, err := Resume(directory, workspace)

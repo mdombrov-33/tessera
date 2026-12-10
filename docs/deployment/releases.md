@@ -21,6 +21,6 @@ The GoReleaser configuration builds CLI archives for macOS, Linux and Windows on
 
 For a published candidate, use the matching versioned GHCR image in the installation manifest and pin it by its multi-platform digest. Verify native ARM64 and AMD64 image startup. Package the matching Go CLI binaries as GitHub Release archives with checksums and validate installation and HTTPS trust on each supported OS/browser combination. Local Go cross-builds establish that binaries compile. Record runtime results independently.
 
-The current CLI embeds `tessera:local` in the installation manifest and requires that image to be built locally. Versioned image selection, image publication, release automation, Homebrew distribution, SBOMs, attestations, vulnerability scans and native platform verification are still needed before publication.
+The current CLI requires `tessera:local` to be built locally and records its local image ID when creating an installation. A local image ID is not a published registry digest and cannot be pulled by itself. Versioned image selection, image publication, release automation, Homebrew distribution, SBOMs, attestations, vulnerability scans and native platform verification are still needed before publication.
 
 See [roadmap](../development/roadmap.md), [quality](../development/quality.md) and [topology](topology.md).

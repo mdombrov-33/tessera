@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func TestInitResumesAfterStartupFailure(t *testing.T) {
 	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
 	parent := t.TempDir()
 	args := []string{"init", "--yes", "--dir", filepath.Join(parent, "workspace"), "--installation-dir", filepath.Join(parent, "installation"), "--port", "8444"}
-	check := func(context.Context) error { return nil }
+	check := func(context.Context, string) (string, error) { return "sha256:" + strings.Repeat("a", 64), nil }
 	first := newRoot(check, func(context.Context, string, string, string, int, bool) error { return errors.New("startup failed") })
 	first.SetArgs(args)
 	if err := first.Execute(); err == nil {
@@ -42,7 +43,7 @@ func TestInitResumesAfterStartupFailure(t *testing.T) {
 func TestInitSupportsNonInteractiveCreation(t *testing.T) {
 	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
 	started := false
-	root := newRoot(func(context.Context) error { return nil }, func(_ context.Context, _ string, username, password string, port int, _ bool) error {
+	root := newRoot(func(context.Context, string) (string, error) { return "sha256:" + strings.Repeat("a", 64), nil }, func(_ context.Context, _ string, username, password string, port int, _ bool) error {
 		started = username == "owner" && password == "a test owner password" && port == 8443
 		return nil
 	})
