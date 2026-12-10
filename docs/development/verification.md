@@ -39,8 +39,11 @@ Run from the repository root.
 The `just check` command includes both harness and
 backend verification.
 
-GitHub Actions uses the same backend verification
-commands as local development.
+GitHub Actions runs the harness checks and tests, frontend lint, tests and build,
+API contract drift check, backend quality checks, and PostgreSQL integration
+tests on pushes and pull requests. Browser and packaged deployment smoke tests
+remain separate and must be run when applicable; a green CI run does not imply
+those checks or human acceptance were completed.
 
 ## Development PostgreSQL
 
