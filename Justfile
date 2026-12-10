@@ -11,7 +11,7 @@ check-harness:
 test-harness:
     python3 -m unittest discover -s tests/harness -v
 
-check: check-harness test-harness check-backend
+check: check-harness test-harness check-backend lint-frontend test-frontend build-frontend
 
 status:
     python3 scripts/feature_status.py
@@ -40,6 +40,22 @@ test-backend:
     cd backend && uv run --locked pytest -v
 
 check-backend: lint-backend typecheck-backend test-backend
+
+lint-frontend:
+    cd frontend && bun run lint
+
+test-frontend:
+    cd frontend && bun run test
+
+build-frontend:
+    cd frontend && bun run build
+
+test-e2e-frontend:
+    cd frontend && bun run test:e2e
+
+test-e2e-shared: build-frontend
+    test -n "${TESSERA_TEST_DATABASE_URL:-}"
+    cd backend && TESSERA_SHARED_BROWSER_TEST=1 uv run --locked pytest -q -s tests/integration/test_identity.py::test_shared_workbench_in_browser
 
 dev-backend:
     cd backend && uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --reload --host 127.0.0.1 --port 8080 --no-proxy-headers

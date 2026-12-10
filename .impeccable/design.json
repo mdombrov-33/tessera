@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T09:34:37Z",
+  "title": "Design System: Tessera",
+  "extensions": {
+    "breakpoints": [
+      { "name": "context-stacked", "value": "900px" },
+      { "name": "compact", "value": "600px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Recovery button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action for recovering from an unavailable workspace.",
+      "html": "<button class=\"ds-button\">Try again</button>",
+      "css": ".ds-button { border: 0; background: var(--ink, #24251f); color: white; padding: 11px 17px; font: 14px Arial, sans-serif; cursor: pointer; } .ds-button:hover { background: #44483a; } .ds-button:focus-visible { outline: 3px solid #677732; outline-offset: 3px; }"
+    },
+    {
+      "name": "Active navigation",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "The current workbench area in the dark sidebar.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-active\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/></svg>Overview</span></nav>",
+      "css": ".ds-nav { background: var(--ink, #24251f); padding: 14px; font: 14px Arial, sans-serif; } .ds-active { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 3px; background: var(--accent-selection, #cbd477); color: #222719; font-weight: 700; }"
+    },
+    {
+      "name": "Current context",
+      "kind": "custom",
+      "description": "Rule-separated project and environment scope.",
+      "html": "<aside class=\"ds-context\"><h2>Current context</h2><p>The scope for this workbench.</p><dl><div><dt>Project</dt><dd>project-id</dd></div><div><dt>Environment</dt><dd>environment-id</dd></div></dl></aside>",
+      "css": ".ds-context { background: var(--surface-inset, #e8e4da); color: var(--ink, #24251f); padding: 37px 26px; font: 14px Arial, sans-serif; } .ds-context h2 { font-size: 15px; margin: 0 0 12px; } .ds-context p { color: var(--text-muted, #615f56); line-height: 1.5; margin: 0; } .ds-context dl { margin-top: 35px; } .ds-context dl div { border-top: 1px solid #c5c0b3; padding: 16px 0; } .ds-context dt { font-size: 12px; font-weight: 700; color: #5d5c53; margin-bottom: 8px; } .ds-context dd { font: 12px/1.5 monospace; margin: 0; overflow-wrap: anywhere; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Editorial Instrumentation",
+    "overview": "The current Paper workbench uses the visual language of a scientific publication for a practical operating surface: warm paper, dark ink navigation, fine rules and an editorial heading. A muted chartreuse accent identifies the current workspace. Flat, adjacent regions establish structure without stacks of cards.\n\nThis document describes the first implemented workbench, not the full target product. The approved direction and future capabilities in identity and references are target specifications, not evidence of shipped features. Tokens below describe the current implementation and are not a claim of completed accessibility validation.",
+    "keyCharacteristics": ["Warm paper and inset surfaces framed by dark navigation.", "Editorial serif headings with straightforward sans-serif interface copy and monospace identifiers.", "Flat regions, fine separators and restrained geometry.", "Explicit loading, unavailable and empty states with scope visible alongside the work."],
+    "rules": [],
+    "dos": ["Do use visible labels as well as color to communicate availability and state.", "Do preserve clear keyboard focus and the skip-to-content link.", "Do keep current project and environment scope legible, including unavailable and loading states.", "Do use fine rules and adjacent flat surfaces to organize the workbench."],
+    "donts": ["Don't represent planned workspaces or fictional reference data as available product capabilities.", "Don't use the selection accent as a substitute for semantic success, failure or warning cues.", "Don't introduce fake terminal decoration, gratuitous gradients or glows, glassmorphism, or default purple AI branding; these are rejected by the approved direction."]
+  }
+}

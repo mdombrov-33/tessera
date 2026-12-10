@@ -46,6 +46,19 @@ class ProjectGrant:
     role: str
 
 
+@dataclass(frozen=True)
+class AccessibleEnvironment:
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class AccessibleProject:
+    id: str
+    name: str
+    environments: list[AccessibleEnvironment]
+
+
 class IdentityService:
     def __init__(self, engine: Engine):
         self.engine = engine
@@ -131,6 +144,36 @@ class IdentityService:
                 and workspace.owner_id == actor_id
                 or session.get(ProjectMembership, (actor_id, project_id))
             )
+
+    def accessible_projects(self, actor_id: str) -> list[AccessibleProject]:
+        with Session(self.engine) as session:
+            membership = select(ProjectMembership.project_id).where(
+                ProjectMembership.actor_id == actor_id
+            )
+            projects = session.scalars(
+                select(Project)
+                .join(Workspace, Project.workspace_id == Workspace.id)
+                .where((Workspace.owner_id == actor_id) | Project.id.in_(membership))
+                .order_by(Project.name, Project.id)
+            ).all()
+            ids = [project.id for project in projects]
+            environments = session.scalars(
+                select(Environment)
+                .where(Environment.project_id.in_(ids))
+                .order_by(Environment.name, Environment.id)
+            ).all()
+            return [
+                AccessibleProject(
+                    p.id,
+                    p.name,
+                    [
+                        AccessibleEnvironment(e.id, e.name)
+                        for e in environments
+                        if e.project_id == p.id
+                    ],
+                )
+                for p in projects
+            ]
 
     def create_project(self, actor_id: str, workspace_id: str, name: str) -> str:
         if not name.strip() or len(name) > 255:

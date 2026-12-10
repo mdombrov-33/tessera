@@ -19,7 +19,7 @@ Prerequisites: Python 3.10+ for harness scripts; Just optional for convenience. 
 | List feature state and ready slices           | `python3 scripts/feature_status.py`                                                    | `just status`        |
 | Show current and dependency-ready features    | `python3 scripts/feature_status.py next`                                               | `just next`          |
 | Show one feature's requirements               | `python3 scripts/feature_status.py feature FND-002`                                    | `just feature FND-002` |
-| Run all implemented baseline checks           | See backend commands below in addition to the harness commands above                   | `just check`         |
+| Run baseline checks                            | See backend and workbench commands below in addition to the harness commands above     | `just check`         |
 
 `./scripts/bootstrap.sh` is a non-installing baseline check; it does not install dependencies, modify Git, start Docker or fetch network content. Doctor distinguishes required scaffold tooling from future prerequisites. `--strict` requires all listed developer tools and a working Docker Compose command; full project runtime versions are to be pinned during M01. GitHub Actions runs current harness checks with no provider credentials.
 
@@ -66,6 +66,16 @@ when the test URL is absent; `just check` alone does not verify them.
 For an application database, set `TESSERA_DATABASE_URL` and run `just migrate`.
 The volume persists across container restarts. Stop the service with
 `docker compose -f compose.dev.yaml stop`.
+
+## Workbench development
+
+From `frontend`, use `bun install --frozen-lockfile`, `bun run lint`, `bun run test`, and `bun run build`. The matching root commands are `just lint-frontend`, `just test-frontend`, and `just build-frontend`. For the browser smoke, start the configured personal backend on port 8080 and the Vite server on port 5173, then run `just test-e2e-frontend`; the test requires Google Chrome and a disposable database. Vite proxies identity requests to the local backend. This development server is not a production deployment.
+
+To serve the compiled workbench from the configured Python application, build the frontend and set `TESSERA_FRONTEND_DIST` to the absolute path of `frontend/dist` before starting the backend. Startup fails if the configured directory lacks `index.html` or `assets`. The server exposes the current workbench routes, favicon and assets on the same origin as the API; unknown routes and missing assets remain 404s. This is a serving mechanism, not a packaged deployment image. Without the variable, the backend remains API-only.
+
+For the shared-mode HTTPS browser smoke, set `TESSERA_TEST_DATABASE_URL` as described above and run `just test-e2e-shared`. It requires Bun, Google Chrome, OpenSSL and a disposable PostgreSQL server whose test user can create databases. The command builds the frontend, creates and migrates a temporary database, starts a local HTTPS server with a temporary self-signed certificate, exercises real sign-in, authorization, project selection, reload and sign-out, then stops the server and drops its temporary database. Chrome is configured to accept that test certificate only for this smoke.
+
+The generated types cover a combined personal/shared OpenAPI contract. To regenerate, run `backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json` from the repository root, then `bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts` from `frontend`. Automated drift checking remains to be implemented.
 
 ## Planned checks, activate only with real implementation
 

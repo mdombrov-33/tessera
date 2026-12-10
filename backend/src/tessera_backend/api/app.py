@@ -1,14 +1,16 @@
 import os
 from ipaddress import ip_address
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
 
 from tessera_backend.api.health import router as health_router
 from tessera_backend.domains.identity.service import IdentityService
@@ -23,11 +25,25 @@ class InvitationAcceptance(LoginRequest):
     token: str = Field(max_length=256)
 
 
+class AccessibleEnvironmentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+
+
+class AccessibleProjectResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    environments: list[AccessibleEnvironmentResponse]
+
+
 def create_app(
     *,
     identity_engine: Engine | None = None,
     mode: Literal["personal", "shared"] = "personal",
     public_origin: str | None = None,
+    frontend_dist: Path | None = None,
 ) -> FastAPI:
     if mode not in ("personal", "shared"):
         raise ValueError("invalid deployment mode")
@@ -171,6 +187,14 @@ def create_app(
             actor_id, csrf = current_identity(request)
             return {"actor_id": actor_id, "csrf_token": csrf}
 
+        @app.get("/identity/projects")
+        def accessible_projects(request: Request) -> list[AccessibleProjectResponse]:
+            actor_id, _ = current_identity(request)
+            return [
+                AccessibleProjectResponse.model_validate(p)
+                for p in service.accessible_projects(actor_id)
+            ]
+
         @app.post("/identity/logout")
         def logout(request: Request, response: Response) -> dict[str, str]:
             require_csrf(request)
@@ -208,6 +232,26 @@ def create_app(
                 ) from exc
             return {"actor_id": actor}
 
+    if frontend_dist is not None:
+        index = frontend_dist / "index.html"
+        assets = frontend_dist / "assets"
+        if not index.is_file() or not assets.is_dir():
+            raise ValueError("frontend build must contain index.html and an assets directory")
+
+        app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
+
+        @app.get("/", include_in_schema=False)
+        @app.get("/projects/{project_id}/environments/{environment_id}", include_in_schema=False)
+        def workbench() -> FileResponse:
+            return FileResponse(index)
+
+        favicon = frontend_dist / "favicon.svg"
+        if favicon.is_file():
+
+            @app.get("/favicon.svg", include_in_schema=False)
+            def workbench_favicon() -> FileResponse:
+                return FileResponse(favicon)
+
     return app
 
 
@@ -228,4 +272,5 @@ def create_configured_app() -> FastAPI:
         identity_engine=engine,
         mode=cast(Literal["personal", "shared"], mode),
         public_origin=os.environ.get("TESSERA_PUBLIC_ORIGIN"),
+        frontend_dist=(Path(dist) if (dist := os.environ.get("TESSERA_FRONTEND_DIST")) else None),
     )

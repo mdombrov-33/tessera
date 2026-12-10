@@ -300,7 +300,7 @@
       "id": "FND-004",
       "milestone": "M01",
       "title": "Workbench shell and design tokens",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "FND-003"
       ],
@@ -317,7 +317,14 @@
         "Frontend tests, screenshot review",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Frontend, harness and personal-mode browser checks",
+          "command": "just check; cd frontend && bun run playwright test",
+          "outcome": "passed",
+          "reference": "harness/plans/active/FND-004.md"
+        }
+      ]
     },
     {
       "id": "FND-005",

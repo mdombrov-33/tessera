@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@font-face {
+	font-family: "Source Serif 4";
+	src: url("../../assets/fonts/source-serif-4-latin.woff2") format("woff2");
+	font-weight: 400 700;
+	font-display: swap;
+}
+
+@theme {
+	--font-sans: Arial, sans-serif;
+	--font-editorial: "Source Serif 4", serif;
+	--color-paper: #eeeae0;
+	--color-inset: #e8e4da;
+	--color-ink: #24251f;
+	--color-selection: #cbd477;
+	--color-rule: #c8c3b7;
+	--color-body-muted: #615f56;
+	--color-sidebar-muted: #c0c1b6;
+	--color-focus: #677732;
+	--color-primary: #24251f;
+	--color-primary-foreground: #ffffff;
+	--color-ring: #677732;
+	--color-destructive: #9f3d2d;
+	--color-border: #c8c3b7;
+	--color-background: #eeeae0;
+	--color-foreground: #24251f;
+	--color-muted: #e8e4da;
+	--color-muted-foreground: #615f56;
+	--color-secondary: #e0e3bf;
+	--color-secondary-foreground: #24251f;
+	--color-accent: #cbd477;
+	--color-accent-foreground: #24251f;
+	--color-input: #c8c3b7;
+}

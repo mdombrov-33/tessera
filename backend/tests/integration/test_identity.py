@@ -15,8 +15,10 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from tessera_backend.api.app import create_app
+from tessera_backend.domains.identity.models import Environment
 from tessera_backend.domains.identity.service import IdentityService
 
 
@@ -108,6 +110,12 @@ def test_invited_account_has_only_its_assigned_project_scope(identity_database: 
     assert service.authenticate("reviewer@example.test", "another long password") == reviewer
     assert service.can_access_project(reviewer, owner.project_id)
     assert not service.can_access_project(reviewer, other_project)
+    assert {p.id for p in service.accessible_projects(owner.actor_id)} == {
+        owner.project_id,
+        other_project,
+    }
+    assert [p.id for p in service.accessible_projects(reviewer)] == [owner.project_id]
+    assert service.accessible_projects(str(uuid.uuid4())) == []
     assert not service.can_access_project(reviewer, str(uuid.uuid4()))
     assert not service.can_access_project(str(uuid.uuid4()), owner.project_id)
     with pytest.raises(ValueError):
@@ -143,6 +151,7 @@ def test_shared_http_requires_authentication_scope_and_csrf(identity_database: E
     )
     with TestClient(app, base_url="https://example.test") as client:
         assert client.get("/identity/me").status_code == 401
+        assert client.get("/identity/projects").status_code == 401
         assert (
             client.post(
                 "/identity/login",
@@ -163,6 +172,15 @@ def test_shared_http_requires_authentication_scope_and_csrf(identity_database: E
             and "Secure" in response.headers["set-cookie"]
         )
         assert client.get("/identity/me").json()["actor_id"] == reviewer
+        discovery = client.get("/identity/projects")
+        assert discovery.status_code == 200
+        assert discovery.json() == [
+            {
+                "id": owner.project_id,
+                "name": "Default",
+                "environments": [{"id": owner.environment_id, "name": "Default"}],
+            }
+        ]
         previous_cookie = client.cookies.get("__Host-tessera_session")
         rotated = client.post(
             "/identity/login",
@@ -193,6 +211,7 @@ def test_shared_http_requires_authentication_scope_and_csrf(identity_database: E
             == 200
         )
         assert client.get("/identity/me").status_code == 401
+        assert client.get("/identity/projects").status_code == 401
 
 
 def test_shared_configuration_fails_closed_without_https(identity_database: Engine) -> None:
@@ -375,6 +394,113 @@ def test_configured_shared_server_accepts_direct_tls(
                     time.sleep(0.05)
             assert response.status_code == 200
             assert client.get("/identity/me").status_code == 200
+    finally:
+        server.terminate()
+        server.wait(timeout=5)
+
+
+@pytest.mark.skipif(
+    os.environ.get("TESSERA_SHARED_BROWSER_TEST") != "1",
+    reason="Set TESSERA_SHARED_BROWSER_TEST=1 to run the shared HTTPS browser smoke",
+)
+def test_shared_workbench_in_browser(identity_database: Engine, tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[3]
+    frontend = root / "frontend"
+    assert (frontend / "dist" / "index.html").is_file(), "Build the frontend first"
+    service = IdentityService(identity_database)
+    owner = service.personal_owner()
+    service.bootstrap_shared_owner("owner@example.test", "test owner password")
+    second = service.create_project(owner.actor_id, owner.workspace_id, "Second")
+    private = service.create_project(owner.actor_id, owner.workspace_id, "Private")
+    environment = str(uuid.uuid4())
+    with Session(identity_database) as session, session.begin():
+        session.add(Environment(id=environment, project_id=second, name="Test"))
+        session.add(Environment(id=str(uuid.uuid4()), project_id=private, name="Secret"))
+    for project in (owner.project_id, second):
+        service.accept_invitation(
+            service.invite(owner.actor_id, project),
+            "reviewer@example.test",
+            "test reviewer password",
+        )
+
+    certificate, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-keyout",
+            str(key),
+            "-out",
+            str(certificate),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    origin = f"https://localhost:{port}"
+    env = os.environ | {
+        "TESSERA_DATABASE_URL": identity_database.url.render_as_string(hide_password=False).replace(
+            "postgresql+psycopg://", "postgresql://", 1
+        ),
+        "TESSERA_MODE": "shared",
+        "TESSERA_PUBLIC_ORIGIN": origin,
+        "TESSERA_FRONTEND_DIST": str(frontend / "dist"),
+        "TESSERA_E2E_URL": origin,
+        "TESSERA_E2E_PRIVATE_PROJECT": private,
+        "TESSERA_E2E_PROJECT": second,
+        "TESSERA_E2E_ENVIRONMENT": environment,
+    }
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "tessera_backend.api.app:create_configured_app",
+            "--factory",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--no-proxy-headers",
+            "--ssl-keyfile",
+            str(key),
+            "--ssl-certfile",
+            str(certificate),
+        ],
+        cwd=root / "backend",
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        with httpx.Client(base_url=origin, verify=False, trust_env=False) as client:
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    assert client.get("/health/live").status_code == 200
+                    break
+                except httpx.ConnectError:
+                    if server.poll() is not None or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
+        subprocess.run(
+            ["bun", "run", "playwright", "test", "--config", "e2e-shared/playwright.config.ts"],
+            cwd=frontend,
+            env=env,
+            check=True,
+            timeout=60,
+        )
     finally:
         server.terminate()
         server.wait(timeout=5)

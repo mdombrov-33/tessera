@@ -1,0 +1,102 @@
+import { Outlet } from "@tanstack/react-router";
+import {
+	Activity,
+	Blocks,
+	BookOpen,
+	ChartNoAxesCombined,
+	FlaskConical,
+	Layers,
+	LayoutGrid,
+	Search,
+} from "lucide-react";
+
+const sections = [
+	["Overview", LayoutGrid],
+	["Explore", Search],
+	["Analyze", FlaskConical],
+	["Datasets", Layers],
+	["Evaluate", BookOpen],
+	["Experiments", Blocks],
+	["Monitor", Activity],
+	["Improve", ChartNoAxesCombined],
+] as const;
+
+function Brand() {
+	return (
+		<div className="flex items-center gap-3 px-[9px] pb-3.5 text-[23px] font-bold tracking-[-0.03em] min-[601px]:pb-11">
+			<span className="grid grid-cols-2 gap-0.5" aria-hidden="true">
+				<i className="size-2 bg-selection" />
+				<i className="size-2 bg-[#9ba85f]" />
+				<i className="size-2 bg-selection" />
+				<i className="size-2 bg-selection" />
+			</span>
+			<span>Tessera</span>
+		</div>
+	);
+}
+export function WorkbenchShell() {
+	return (
+		<div className="min-h-screen min-[601px]:flex">
+			<a
+				className="fixed -top-15 left-2 z-10 bg-white p-3 text-ink focus:top-2 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus"
+				href="#main-content"
+			>
+				Skip to content
+			</a>
+			<aside
+				className="flex w-full flex-none flex-col bg-ink px-4 py-4 text-[#f4f1e9] min-[601px]:w-[190px] min-[601px]:px-3.5 min-[601px]:pt-[25px] min-[901px]:w-[220px]"
+				aria-label="Workbench navigation"
+			>
+				<Brand />
+				<div className="hidden px-2.5 pb-3 text-[11px] font-bold tracking-[0.12em] text-sidebar-muted min-[601px]:block">
+					WORKBENCH
+				</div>
+				<nav aria-label="Workspaces">
+					<ul className="flex min-[601px]:block">
+						{sections.map(([label, Icon], index) => (
+							<li
+								key={label}
+								className={
+									index
+										? "hidden min-[601px]:my-0.5 min-[601px]:block"
+										: "min-[601px]:my-0.5"
+								}
+							>
+								{index === 0 ? (
+									<span
+										className="flex items-center gap-3 rounded-[3px] bg-selection px-3 py-[11px] text-sm font-bold text-[#222719]"
+										aria-current="page"
+									>
+										<Icon size={18} aria-hidden="true" />
+										{label}
+									</span>
+								) : (
+									<span className="flex items-center gap-3 rounded-[3px] px-3 py-[11px] text-sm text-sidebar-muted">
+										<Icon size={18} aria-hidden="true" />
+										{label}
+										<span className="ml-auto text-[10px]">Soon</span>
+									</span>
+								)}
+							</li>
+						))}
+					</ul>
+				</nav>
+				<p className="mx-2.5 mt-3 text-xs text-sidebar-muted min-[601px]:hidden">
+					Other workspaces coming soon
+				</p>
+				<div className="mt-auto hidden border-t border-[#5a5c50] px-2.5 pt-[18px] text-xs leading-[1.7] text-[#e1e1d6] min-[601px]:block">
+					<span className="mr-1.5 inline-block size-[7px] rounded-full bg-selection" />
+					Evaluation workbench{" "}
+					<span className="block pl-3.5 text-sidebar-muted">Foundation</span>
+				</div>
+			</aside>
+			<div className="min-w-0 flex-1">
+				<header className="flex h-12 items-center justify-between border-b border-rule px-5 text-[13px] font-bold min-[601px]:h-[65px] min-[601px]:px-8">
+					<span>Evaluation workbench</span>
+					<span className="font-normal text-[#69685e]">Project overview</span>
+				</header>
+				<Outlet />
+			</div>
+		</div>
+	);
+}
