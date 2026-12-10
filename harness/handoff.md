@@ -5,5 +5,5 @@
 - Python backend initialized with uv and Python 3.14.
 - FastAPI application factory and liveness endpoint available.
 - Ruff, mypy, pytest and architecture checks configured.
-- FND-002 is in progress: development PostgreSQL, initial migration and an internal artifact store have been started. See `harness/plans/active/FND-002.md` for verification and remaining work.
-- Next: review recovery behavior and migration-generation deviation, complete verification, and obtain human review.
+- FND-002 is verified; review and verification evidence, including remaining risks, are in `harness/plans/completed/FND-002.md`.
+- Next: begin FND-003 identity and project scope; see `harness/plans/active/FND-003.md`.

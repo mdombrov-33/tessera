@@ -234,7 +234,7 @@
       "id": "FND-002",
       "milestone": "M01",
       "title": "Database, migrations and artifact adapter",
-      "status": "in-progress",
+      "status": "verified",
       "depends_on": [
         "FND-001"
       ],
@@ -250,7 +250,18 @@
         "PostgreSQL integration/migration tests",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Backend, harness and PostgreSQL integration verification",
+          "command": "just check",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/FND-002.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/FND-002.md"
+      }
     },
     {
       "id": "FND-003",

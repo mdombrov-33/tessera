@@ -1,3 +1,3 @@
 # Active and ready plans
 
-Active: [FND-002 — Database, migrations and artifact adapter](FND-002.md).
+Planned: [FND-003 — Personal/shared actor identity and project scope](FND-003.md).
