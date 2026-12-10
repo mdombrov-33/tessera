@@ -29,6 +29,23 @@ Inspect Git state and the affected code first. Consult only the relevant specifi
 
 The registry suggests ready candidates; it does not authorize starting work. Historical progress is available when needed, not a startup prerequisite.
 
+## Branches, pull requests and promotion
+
+`main` is the stable integration branch; `dev` is the shared integration branch for accepted work. Do not commit directly to either branch. Start each bounded change from an up-to-date `dev` on a short-lived branch named for its scope: `feature/<area>-<outcome>`, `fix/<area>-<problem>`, `chore/<scope>`, `docs/<scope>`, or `refactor/<scope>`. Use lowercase kebab-case; an issue number may be included when useful. Keep unrelated changes on separate branches.
+
+1. Create or identify a GitHub issue describing the work, acceptance criteria and any relevant feature ID. Start a branch from `dev`, implement the agreed scope, and run the relevant local checks.
+2. Open a pull request from the working branch into `dev`, link the issue, describe the change and verification, and request human review. Wait for all applicable CI checks to pass and resolve review feedback before merging. Prefer squash merge for an individual change, then delete its working branch. A pull request is not a substitute for the human acceptance needed to mark a feature verified.
+3. Promote accepted changes from `dev` to `main` using a pull request. Review the included changes, confirm applicable checks and release evidence, and merge only after approval. Use a merge commit for promotion to preserve the shared branch ancestry. Never push directly to `main` or `dev`, and do not force-push them. Resolve any divergence through a reviewed pull request.
+4. Close issues when their acceptance criteria are met and the agreed delivery point is reached. GitHub's automatic closing keywords take effect when the linked pull request reaches the default branch; a pull request targeting `dev` alone does not automatically close the issue. Link the issue in the promotion pull request or close it explicitly with the resolution when appropriate.
+
+GitHub branch protection requires pull requests, resolved conversations, and passing `project` and `backend` checks for both long-lived branches; force pushes and branch deletion are disabled, including for administrators. GitHub does not require a separate approving reviewer, so human review remains a team requirement. The `project` check becomes available once the CI change that introduces it runs on a pull request; until then it blocks merging. Review and any additional release-specific tests remain required even when CI is green. Do not bypass a failing gate to merge. Emergency work follows the same branch and pull request path, with a suitably narrow scope.
+
+### Commits
+
+Keep commits focused and describe the completed change in the subject using `type(scope): action`, for example `feat(identity): add project selector` or `fix(workbench): handle expired sessions`. Use a short, meaningful scope and an imperative action; common types are `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`, and `chore`. Add a body when the reason, trade-off, or migration needs explanation. Avoid unrelated changes and vague subjects.
+
+Reference the issue in the commit subject or body when it provides useful context, for example `ci(workflow): add frontend checks (#2)`. GitHub also links a merged pull request to its commits; put the issue link in the PR description regardless of whether individual commits mention it. Use closing keywords such as `Closes #2` in the PR that delivers the change to the default branch, rather than assuming a reference alone closes an issue. On squash merge, write the resulting commit message to the same standard and retain useful issue and PR references.
+
 ## Implementation and verification
 
 Use incremental changes and TDD when appropriate. Test meaningful behavior and invariants at the appropriate layer. For cross-language API changes update the source schema first, regenerate clients and test compatibility. For migrations test old/new compatibility, clean initialization and recovery. For UI inspect actual browser state with the approved reference, keyboard accessibility, loading/empty/error and supported themes. For statistics require known-answer and degenerate cases plus reference cross-checks. For sensitive operations prove authorization and privacy on the server. See [quality](quality.md) and [verification](verification.md).
