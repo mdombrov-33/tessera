@@ -54,11 +54,7 @@ func Create(directory, workspace string, port int) (string, error) {
 		return "", fmt.Errorf("installation creation incomplete at %s: resolve workspace: %w", path, err)
 	}
 	settings := fmt.Sprintf("TESSERA_POSTGRES_PASSWORD=%s\nTESSERA_DATABASE_URL=postgresql://tessera:%s@postgres:5432/tessera\nTESSERA_HTTPS_PORT=%d\n", password, password, port)
-	manifest, err := json.Marshal(struct {
-		Version   int    `json:"version"`
-		Workspace string `json:"workspace"`
-		Port      int    `json:"port"`
-	}{1, workspacePath, port})
+	manifest, err := json.Marshal(manifest{Version: 1, Workspace: workspacePath, Port: port})
 	if err != nil {
 		return "", fmt.Errorf("encode installation metadata: %w", err)
 	}
@@ -89,42 +85,60 @@ func Create(directory, workspace string, port int) (string, error) {
 	return path, nil
 }
 
+type manifest struct {
+	Version   int    `json:"version"`
+	Workspace string `json:"workspace"`
+	Port      int    `json:"port"`
+}
+
 // Resume recognizes only complete installation scaffolds tied to this workspace.
 func Resume(directory, workspace string) (bool, int, error) {
-	info, err := os.Lstat(directory)
+	saved, err := readManifest(directory)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, 0, nil
 	}
-	if err != nil || !info.IsDir() {
-		return false, 0, errors.New("installation path already exists and is not a recognized installation")
-	}
-	data, err := os.ReadFile(filepath.Join(directory, "installation.json"))
-	if err != nil || len(data) > 4096 {
-		return false, 0, errors.New("installation path already exists and has no valid setup metadata")
-	}
-	var manifest struct {
-		Version   int    `json:"version"`
-		Workspace string `json:"workspace"`
-		Port      int    `json:"port"`
-	}
-	if json.Unmarshal(data, &manifest) != nil || manifest.Version != 1 || manifest.Port < 1 || manifest.Port > 65535 {
-		return false, 0, errors.New("installation setup metadata is invalid")
-	}
-	workspaceAbs, err := filepath.Abs(workspace)
 	if err != nil {
+		return false, 0, err
+	}
+	workspacePath, err := filepath.Abs(workspace)
+	if err == nil {
+		workspacePath, err = filepath.EvalSymlinks(workspacePath)
+	}
+	if err != nil || workspacePath != saved.Workspace {
 		return false, 0, errors.New("installation does not match this workspace")
 	}
-	workspacePath, err := filepath.EvalSymlinks(workspaceAbs)
-	if err != nil || workspacePath != manifest.Workspace {
-		return false, 0, errors.New("installation does not match this workspace")
+	return true, saved.Port, nil
+}
+
+func readManifest(directory string) (manifest, error) {
+	var saved manifest
+	info, err := os.Lstat(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return saved, err
+	}
+	if err != nil || !info.IsDir() {
+		return saved, errors.New("installation path already exists and is not a recognized installation")
+	}
+	metadata := filepath.Join(directory, "installation.json")
+	info, err = os.Stat(metadata)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return saved, errors.New("installation path already exists and has no valid setup metadata")
+	}
+	data, err := os.ReadFile(metadata)
+	if err != nil || len(data) > 4096 {
+		return saved, errors.New("installation path already exists and has no valid setup metadata")
+	}
+	if json.Unmarshal(data, &saved) != nil || saved.Version != 1 ||
+		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) {
+		return saved, errors.New("installation setup metadata is invalid")
 	}
 	for _, name := range []string{"compose.yaml", ".env"} {
 		if info, err := os.Stat(filepath.Join(directory, name)); err != nil || !info.Mode().IsRegular() {
-			return false, 0, fmt.Errorf("installation is incomplete: missing %s", name)
+			return saved, fmt.Errorf("installation is incomplete: missing %s", name)
 		}
 	}
 	settings, err := os.ReadFile(filepath.Join(directory, ".env"))
-	portLine := "TESSERA_HTTPS_PORT=" + strconv.Itoa(manifest.Port)
+	portLine := "TESSERA_HTTPS_PORT=" + strconv.Itoa(saved.Port)
 	portCount := 0
 	portMatches := false
 	for _, line := range strings.Split(string(settings), "\n") {
@@ -134,7 +148,7 @@ func Resume(directory, workspace string) (bool, int, error) {
 		}
 	}
 	if err != nil || portCount != 1 || !portMatches {
-		return false, 0, errors.New("installation port does not match setup metadata")
+		return saved, errors.New("installation port does not match setup metadata")
 	}
-	return true, manifest.Port, nil
+	return saved, nil
 }

@@ -12,13 +12,49 @@ The installation directory keeps a copy of the public CA as `local-ca.crt`. Keep
 
 For non-interactive testing, `init --yes` reads `TESSERA_OWNER_PASSWORD` from its environment and uses `owner` as the account name. The password must have 12–1024 characters and no line breaks. Supply it through a protected environment, not a command-line argument or committed file. If startup fails after all setup files are created, rerunning `init` with the same workspace and installation paths resumes the installation; if the owner already exists, its password must match. To replace a forgotten password, rerun interactive setup with the same paths and `--reset-owner-password`. This signs out the owner’s existing sessions and preserves the project and database. Incomplete file creation is reported and requires inspection; existing files are not overwritten.
 
+## Inspect a local installation
+
+Use `tessera status` to check service state and find the configured workbench URL. A ready result requires healthy PostgreSQL and a workbench response over HTTPS verified against the installation's pinned CA. This check does not establish browser trust. If Compose removed the one-shot migration container, migration is reported as unknown because there is no retained exit result.
+
+Use `tessera doctor` to check setup files, Docker and Compose, the current development image, Compose configuration and observable service and port state. A stopped installation can pass its checks if the configuration is valid and its port is free. A failure or an unknown check includes guidance. Neither command starts services or changes installation files.
+
+Both commands accept `--installation-dir` for custom installations and `--json` for scripts. The default directory is `~/.tessera`.
+
+| Command | JSON fields | Exit status |
+| --- | --- | --- |
+| `status` | `installation`, optional `workspace`, `compose_project` and `workbench_url`, `state`, `application`, `database`, `proxy`, `migration`, `detail` | 0 when ready, 1 otherwise |
+| `doctor` | `installation`, `passed`, and `checks` containing `name`, `result`, and `detail` | 0 when all reported checks pass, 1 when any check fails or cannot be verified |
+
+Overall status values are `ready`, `starting`, `stopped`, `failed`, `unknown`, `missing`, and `invalid`. Service values can also report `running` before readiness is verified. A retained migration exit can report `complete` or `failed`. Doctor check results are `pass`, `fail`, or `unknown`. Results go to stdout. Invalid command usage and errors that prevent a report go to stderr with exit status 1.
+
+## Start or stop an existing installation
+
+`tessera up` reopens a completed installation without asking for the owner password. It starts PostgreSQL, runs the controlled migration, starts the workbench and waits for HTTPS to respond using the saved CA. If a persisted volume is missing, check the Docker context or restore the volume before retrying. If setup was interrupted before the CA was saved, resume `tessera init` with the original paths.
+
+To stop services while keeping the installation data, use the installation directory and Compose project shown by `tessera status`:
+
+```sh
+cd /path/to/installation
+docker compose -p PROJECT --profile local-authenticated stop
+```
+
+Use the same project to start directly with Compose. Run these in order and proceed only if the previous command succeeds:
+
+```sh
+docker compose -p PROJECT up -d --wait postgres
+docker compose -p PROJECT run --rm --no-deps -T migrate
+docker compose -p PROJECT --profile local-authenticated up -d proxy
+```
+
+The commands above use the installation's `.env`. Run `tessera status` to check readiness. Keep the database and Caddy volumes across restarts.
+
 ## Commands (proposed public grammar)
 
 | Command | Responsibility |
 |---|---|
 | `tessera init` | Interactive or non-interactive scaffold of repository-local project files; installation setup grammar remains open |
-| `tessera up`, `down`, `open`, `status`, `logs` | Compose lifecycle, browser launch, service state and logs |
-| `tessera doctor`, `upgrade` | Actionable diagnostics, secure setup and explicit pinned upgrades |
+| `tessera down`, `open`, `logs` | Compose lifecycle, browser launch, service state and logs |
+| `tessera upgrade` | Explicit pinned upgrades |
 | `tessera login`, `context` | Authentication and installation/project context |
 | `tessera config`, `sync` | Validate config and explicitly reconcile repository-managed resources |
 | `tessera dataset`, `evaluator`, `experiment` | Import/export, definitions, revisions, run management |

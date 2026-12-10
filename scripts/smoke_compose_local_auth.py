@@ -87,8 +87,34 @@ with tempfile.TemporaryDirectory(
         except urllib.error.HTTPError as error:
             return error.code, error.read(), error.headers
 
+    def inspect_cli(command, expected_exit=0):
+        result = subprocess.run(
+            ["go", "run", ".", command, "--installation-dir", str(install_dir), "--json"],
+            cwd="cli",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == expected_exit, result.stderr
+        return json.loads(result.stdout)
+
     try:
         original_cert = ca.read_bytes()
+        assert inspect_cli("status")["state"] == "ready"
+        assert inspect_cli("doctor")["passed"]
+        compose_file = install_dir / "compose.yaml"
+        original_compose = compose_file.read_bytes()
+        try:
+            compose_file.write_bytes(b"services: [test-secret-not-for-output\n")
+            invalid_status = inspect_cli("status", expected_exit=1)
+            invalid_doctor = inspect_cli("doctor", expected_exit=1)
+            assert invalid_status["state"] == "invalid"
+            assert not invalid_doctor["passed"]
+            assert "test-secret-not-for-output" not in json.dumps(invalid_status)
+            assert "test-secret-not-for-output" not in json.dumps(invalid_doctor)
+        finally:
+            compose_file.write_bytes(original_compose)
         wrong_password = subprocess.run(
             init_command,
             cwd="cli",
@@ -105,6 +131,40 @@ with tempfile.TemporaryDirectory(
             capture_output=True,
             check=True,
         )
+        assert inspect_cli("status", expected_exit=1)["state"] == "stopped"
+        with socket.socket() as occupied_port:
+            occupied_port.bind(("127.0.0.1", port))
+            occupied_port.listen()
+            checks = inspect_cli("doctor", expected_exit=1)["checks"]
+            assert any(
+                check["name"] == "https_port" and check["result"] == "fail"
+                for check in checks
+            )
+        up_command = ["go", "run", ".", "up", "--installation-dir", str(install_dir)]
+        try:
+            migration_command = b'command: ["alembic", "upgrade", "head"]'
+            assert migration_command in original_compose
+            compose_file.write_bytes(
+                original_compose.replace(migration_command, b'command: ["false"]', 1)
+            )
+            failed_up = subprocess.run(
+                up_command, cwd="cli", capture_output=True, text=True, check=False
+            )
+            assert failed_up.returncode != 0 and "database migration" in failed_up.stderr
+            assert inspect_cli("status", expected_exit=1)["state"] == "stopped"
+        finally:
+            compose_file.write_bytes(original_compose)
+        for _ in range(2):
+            startup = subprocess.run(
+                up_command, cwd="cli", capture_output=True, text=True, check=True
+            )
+            assert "Workbench is ready" in startup.stdout and origin in startup.stdout
+        assert ca.read_bytes() == original_cert
+        assert inspect_cli("status")["state"] == "ready"
+        print(
+            "Verified CLI readiness, stopped services, invalid configuration, and a conflicting port."
+        )
+        print("Repeated up preserved the installed CA and stopped on a failed migration.")
         subprocess.run(
             init_command,
             cwd="cli",
@@ -113,9 +173,17 @@ with tempfile.TemporaryDirectory(
             check=True,
         )
         assert ca.read_bytes() == original_cert
-        print(
-            "Repeated init preserved installation files and rejected a wrong owner password."
+        print("Repeated init preserved installation files and rejected a wrong owner password.")
+        subprocess.run(
+            base + ["stop"], env=env, capture_output=True, check=True
         )
+        assert inspect_cli("status", expected_exit=1)["state"] == "stopped"
+        for args in (
+            ["up", "-d", "--wait", "postgres"],
+            ["run", "--rm", "--no-deps", "-T", "migrate"],
+            ["up", "-d", "proxy"],
+        ):
+            subprocess.run(base + args, env=env, capture_output=True, check=True)
         for attempt in range(30):
             try:
                 status, _, _ = request("/identity/me")
@@ -125,6 +193,8 @@ with tempfile.TemporaryDirectory(
                     raise
                 time.sleep(1)
         assert status == 401, status
+        assert inspect_cli("status")["state"] == "ready"
+        print("Direct Compose stop and start reused the same installation.")
         assert request("/", headers={"Host": "attacker.example"})[0] >= 400
         assert (
             request(
