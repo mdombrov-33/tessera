@@ -17,7 +17,9 @@ COPY backend/ ./
 RUN uv sync --locked --no-dev
 
 FROM python:3.14.10-slim AS runtime
-RUN apt-get update \
+# Dependencies are installed in the build stage; pip is not needed at runtime.
+RUN python -m pip uninstall -y pip \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         libc6=2.41-12+deb13u6 \
         libssl3t64=3.5.10-1~deb13u1 \
