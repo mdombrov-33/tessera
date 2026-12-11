@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-STATES = {"not-started", "in-progress", "blocked", "verified"}
+STATES = {"not-started", "in-progress", "paused", "blocked", "verified"}
 FEATURE_FIELDS = {"id", "milestone", "title", "status", "depends_on", "specifications", "acceptance_criteria", "verification", "evidence"}
 
 

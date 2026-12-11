@@ -4,7 +4,7 @@ This is the single overview of the installation work completed so far and the
 checks to revisit before a public release. On 2026-12-11 the user chose to close
 the installation issues and focus on product development. Closing those issues
 does not mean every platform or release requirement passed. FND-005 remains
-**in progress and unverified** in the feature registry.
+**paused and unverified** in the feature registry.
 
 ## What is built
 
@@ -20,8 +20,9 @@ Changes were merged into `dev` through PRs [#7](https://github.com/mdombrov-33/t
 [#12](https://github.com/mdombrov-33/tessera/pull/12),
 [#13](https://github.com/mdombrov-33/tessera/pull/13),
 [#15](https://github.com/mdombrov-33/tessera/pull/15) and
-[#16](https://github.com/mdombrov-33/tessera/pull/16). Their presence in `dev`
-does not imply promotion to `main` or a public release.
+[#16](https://github.com/mdombrov-33/tessera/pull/16). These changes were promoted
+to `main` in PR [#21](https://github.com/mdombrov-33/tessera/pull/21); this does
+not constitute a public release.
 
 ## What was checked
 
@@ -81,7 +82,7 @@ See [roadmap](../development/roadmap.md), [quality](../development/quality.md) a
 
 ## Where the details live
 
-The [FND-005 plan](../../harness/plans/active/FND-005.md) retains historical
+The [FND-005 plan](../../harness/plans/paused/FND-005.md) retains historical
 evidence, and the [release policy](releases.md) contains repeatable build and
 verification commands. The [CLI reference](../reference/cli.md) describes the
 current commands and trust-store behavior.
