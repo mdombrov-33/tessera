@@ -64,13 +64,13 @@ test-e2e-shared: build-frontend
     cd backend && TESSERA_SHARED_BROWSER_TEST=1 uv run --locked pytest -q -s tests/integration/test_identity.py::test_shared_workbench_in_browser
 
 dev-backend:
-    cd backend && TESSERA_LOG_FORMAT=${TESSERA_LOG_FORMAT:-console} uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --reload --host 127.0.0.1 --port 8080 --no-proxy-headers --no-access-log
+    cd backend && TESSERA_ENV_FILE=${TESSERA_ENV_FILE:-{{quote(justfile_directory() / ".env")}}} uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --reload --host 127.0.0.1 --port 8080 --no-proxy-headers --no-access-log
 
 infra:
     docker compose -f compose.dev.yaml up -d --wait
 
 migrate:
-    cd backend && uv run --locked alembic upgrade head
+    cd backend && TESSERA_ENV_FILE=${TESSERA_ENV_FILE:-{{quote(justfile_directory() / ".env")}}} uv run --locked alembic upgrade head
 
 test-integration:
     test -n "${TESSERA_TEST_DATABASE_URL:-}"
