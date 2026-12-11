@@ -357,7 +357,7 @@
       "id": "TRC-001",
       "milestone": "M02",
       "title": "Canonical trace/session/span contract",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [
         "FND-003"
       ],
@@ -373,7 +373,24 @@
         "Contract fixtures, migration tests",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Evidence contract and backend checks",
+          "command": "just check-backend",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/TRC-001.md"
+        },
+        {
+          "check": "Existing PostgreSQL migration checks",
+          "command": "backend/.venv/bin/pytest -q backend/tests/integration/test_migrations.py",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/TRC-001.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/TRC-001.md"
+      }
     },
     {
       "id": "TRC-002",
