@@ -101,11 +101,12 @@ with tempfile.TemporaryDirectory(
 
     try:
         original_cert = ca.read_bytes()
-        image_id = subprocess.check_output(
-            ["docker", "image", "inspect", "tessera:local", "--format", "{{.Id}}"],
-            text=True,
-        ).strip()
-        expected_image = os.environ.get("TESSERA_SMOKE_IMAGE", image_id)
+        expected_image = os.environ.get("TESSERA_SMOKE_IMAGE")
+        if not expected_image:
+            expected_image = subprocess.check_output(
+                ["docker", "image", "inspect", "tessera:local", "--format", "{{.Id}}"],
+                text=True,
+            ).strip()
         manifest = json.loads((install_dir / "installation.json").read_text())
         assert manifest["image"] == expected_image
         assert inspect_cli("status")["state"] == "ready"
