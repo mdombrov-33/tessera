@@ -43,6 +43,7 @@ services:
       - uvicorn
       - tessera_backend.api.app:create_configured_app
       - --factory
+      - --no-access-log
       - --uds
       - /run/tessera-proxy/app.sock
       # The app accepts connections exclusively on the socket shared with Caddy.
