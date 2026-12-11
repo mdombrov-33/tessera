@@ -69,7 +69,7 @@ def main() -> int:
             print(f"Review: {review['decision']} — {review['reference']}")
         else:
             print("Review: None recorded")
-        for state in ("active", "completed"):
+        for state in ("active", "paused", "completed"):
             path = Path("harness/plans") / state / f"{feature['id']}.md"
             if (root / path).is_file():
                 print(f"{state.capitalize()} plan: {path}")
@@ -89,6 +89,12 @@ def main() -> int:
             + (f" — {feature['blocker']}" if feature.get("blocker") else "")
         )
     if not current:
+        print("  None")
+    print("\nPaused:")
+    paused = [feature for feature in features if feature["status"] == "paused"]
+    for feature in paused:
+        print(f"  {feature['id']}  {feature['title']}")
+    if not paused:
         print("  None")
     print("\nDependency-ready (not an authorization to start):")
     ready = [

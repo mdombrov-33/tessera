@@ -13,6 +13,7 @@ The repository is the persistent source of truth for product and engineering kno
 | Roadmap                              | Release goals and dependency-oriented sequencing                   |
 | `harness/features.json`              | Actual implementation status, dependencies, required evidence      |
 | `harness/plans/active/`              | Plans for slices that need them; scope and executable verification |
+| `harness/plans/paused/`              | Paused plans, their remaining work and evidence                    |
 | `harness/plans/completed/`           | Finished plans and evidence                                        |
 | `harness/progress.md` / `handoff.md` | Optional history / concise current public engineering continuity   |
 | Tests and CI                         | Mechanical evidence for implemented behavior                       |
@@ -28,6 +29,8 @@ Inspect Git state and the affected code first. Consult only the relevant specifi
 - **Complex or consequential work:** For architectural trade-offs, uncertain scope, high-risk boundaries or a multi-session slice, use the [plan template](../../harness/templates/feature-plan.md) or update an existing active plan with scope, risks, references, test strategy and verification. Resolve decisions explicitly and update the owning specification or ADR when appropriate.
 
 The registry suggests ready candidates; it does not authorize starting work. Historical progress is available when needed, not a startup prerequisite.
+
+When work is deliberately deferred, mark the feature `paused`, move its plan to `harness/plans/paused/`, and record why, what remains and how to resume. Paused features remain unverified and do not satisfy dependencies. When resuming, agree the scope, return the plan to `active/` and mark the feature `in-progress`.
 
 ## Branches, pull requests and promotion
 

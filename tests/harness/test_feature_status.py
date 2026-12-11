@@ -82,6 +82,20 @@ class FeatureReportsTests(unittest.TestCase):
         self.assertNotIn("TST-004", result.stdout)
         self.assertNotIn("M00 Test", result.stdout)
 
+    def test_paused_feature_is_reported_and_does_not_satisfy_dependencies(self):
+        self.data["features"][1]["status"] = "paused"
+        self.save()
+        paused_dir = self.root / "harness/plans/paused"
+        paused_dir.mkdir()
+        (paused_dir / "TST-002.md").write_text("# Paused plan\n")
+        result = self.run_report("next")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Paused:\n  TST-002", result.stdout)
+        self.assertNotIn("TST-004", result.stdout)
+        result = self.run_report("feature", "TST-002")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Paused plan: harness/plans/paused/TST-002.md", result.stdout)
+
     def test_status_and_unknown_feature(self):
         result = self.run_report()
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -3,7 +3,7 @@
 This is a record of the options considered before implementation. The [CLI reference](../reference/cli.md) describes the selected Caddy integration and its current scope.
 
 
-Research snapshot: 2026-12-10. This is a comparison, not a shipped design or a claim of cross-platform verification. Scope is the personal Compose installation and its host Go CLI; shared deployments have different certificate and operator requirements. See the [active FND-005 plan](../../harness/plans/active/FND-005.md) for the observed Docker and Chrome tests.
+Research snapshot: 2026-12-10. This is a comparison, not a shipped design or a claim of cross-platform verification. Scope is the personal Compose installation and its host Go CLI; shared deployments have different certificate and operator requirements. See the [paused FND-005 plan](../../harness/plans/paused/FND-005.md) for the observed Docker and Chrome tests.
 
 ## Recommendation
 
