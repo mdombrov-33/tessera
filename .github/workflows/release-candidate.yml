@@ -2,18 +2,6 @@ name: Release candidate checks
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/release-candidate.yml'
-      - '.dockerignore'
-      - '.goreleaser.yaml'
-      - 'Dockerfile'
-      - 'backend/**'
-      - 'frontend/**'
-      - 'assets/**'
-      - 'cli/**'
-      - 'scripts/**'
-      - 'compose*.yaml'
 
 permissions:
   contents: read

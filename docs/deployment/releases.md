@@ -50,8 +50,9 @@ verified signature or an attestation of a clean source tree. The registry and
 its lifecycle remain the operator's responsibility.
 
 The `Release candidate checks` GitHub Actions workflow runs this sequence on
-relevant pull requests and by manual dispatch, and uploads reports as workflow
-artifacts. Its first GitHub-hosted run must be reviewed before relying on it;
+manual dispatch and uploads reports as workflow artifacts. Run it for the
+revision being considered for release; routine PRs use the faster required
+project and backend checks instead. Its first GitHub-hosted run was reviewed;
 the [candidate run for PR #16](https://github.com/mdombrov-33/tessera/actions/runs/48714271451)
 passed on that runner. A green scan step records that
 reports were generated, not that their findings were approved. The runner's
