@@ -1,0 +1,82 @@
+name: Release candidate checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        with:
+          version: v2.20.5
+          install-only: true
+
+      - name: Set up Docker image store
+        uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+
+      - name: Set up ARM emulation
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+
+      - name: Install verified Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt
+          echo '8bae635124385ea8e63dfbf5308ea30df8de6326a01be38368360b67de65977a  trivy_0.77.0_checksums.txt' | sha256sum -c -
+          curl -fsSLO https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          grep '  trivy_0.77.0_Linux-64bit.tar.gz$' trivy_0.77.0_checksums.txt | sha256sum -c -
+          tar -xzf trivy_0.77.0_Linux-64bit.tar.gz trivy
+
+      - name: Start disposable local registry
+        run: docker run -d --name tessera-candidate-registry -p 127.0.0.1:29743:5000 registry:2
+
+      - name: Build and check candidate
+        run: |
+          python3 scripts/build_release_candidate.py \
+            --tag 127.0.0.1:29743/tessera:candidate \
+            --output "$RUNNER_TEMP/tessera-candidate" \
+            --trivy "$RUNNER_TEMP/trivy"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-candidate-reports
+          path: |
+            ${{ runner.temp }}/tessera-candidate/*-check.json
+            ${{ runner.temp }}/tessera-candidate/image-build-metadata.json
+            ${{ runner.temp }}/tessera-candidate/scan-linux-*/
+            ${{ runner.temp }}/tessera-candidate/dist/*_checksums.txt
+          if-no-files-found: warn
+
+      - name: Remove disposable registry
+        if: always()
+        run: |
+          if docker inspect tessera-candidate-registry >/dev/null 2>&1; then
+            docker rm -f tessera-candidate-registry
+          fi

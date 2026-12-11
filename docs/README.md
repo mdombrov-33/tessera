@@ -21,6 +21,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Production monitoring](product/monitoring.md) — Passive evaluation, sampling, uncertainty, alerts, drift, outcomes and guardrails.
 - [Analytics and improvement](product/improvement.md) — Exploratory analysis, evidence-backed intervention and verification.
 - [Workbench and interaction model](design/workbench.md) — Navigation, docking, editors and actions.
+- [Personal installation CLI design](design/cli.md) — Proposed setup, startup, status and diagnostic flows.
 - [Editorial Instrumentation](design/identity.md) — Visual identity, themes, customization and craftsmanship.
 - [Analytical visualization vocabulary](design/visualizations.md) — Signature visualizations and evidence-linked drilldown.
 - [Identity, access and review authority](security/identity.md) — Authentication, authorization and independent review.
@@ -29,6 +30,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Platform architecture and persistence](architecture/platform.md) — Language ownership, modular monolith, PostgreSQL and artifacts.
 - [Frontend architecture](architecture/frontend.md) — React workbench, dependency selection and state ownership.
 - [Deployment topology](deployment/topology.md) — Compose-first images, profiles, persistence and operations.
+- [Backend operational logging](development/logging.md) — Logging configuration, safe events and contributor guidance.
 - [Engineering quality and observability](development/quality.md) — Tests, operational instrumentation, CI and correctness checks.
 
 ## Cross-cutting references
@@ -41,4 +43,6 @@ The documents describe the target product and engineering requirements. Implemen
 - [API](reference/api.md) · [SDK](reference/sdk.md) · [Telemetry](reference/telemetry.md) · [CLI](reference/cli.md)
 - [ADRs](adr/README.md)
 - [Roadmap](development/roadmap.md) · [Development workflow](development/workflow.md) · [Verification](development/verification.md)
+- [Personal installation status](deployment/personal-installation-status.md) — Delivered work, verification and remaining release checks.
 - [Release policy](deployment/releases.md)
+- [Local HTTPS and browser trust research](development/local-https-trust-research.md) — Options and trade-offs for personal installations.

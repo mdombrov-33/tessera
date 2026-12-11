@@ -11,7 +11,7 @@ check-harness:
 test-harness:
     python3 -m unittest discover -s tests/harness -v
 
-check: check-harness test-harness check-backend check-contracts lint-frontend test-frontend build-frontend
+check: check-harness test-harness check-backend check-cli check-contracts lint-frontend test-frontend build-frontend
 
 status:
     python3 scripts/feature_status.py
@@ -41,6 +41,9 @@ test-backend:
 
 check-backend: lint-backend typecheck-backend test-backend
 
+check-cli:
+    cd cli && go test ./...
+
 check-contracts:
     backend/.venv/bin/python scripts/check_frontend_contract.py
 
@@ -61,13 +64,13 @@ test-e2e-shared: build-frontend
     cd backend && TESSERA_SHARED_BROWSER_TEST=1 uv run --locked pytest -q -s tests/integration/test_identity.py::test_shared_workbench_in_browser
 
 dev-backend:
-    cd backend && uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --reload --host 127.0.0.1 --port 8080 --no-proxy-headers
+    cd backend && TESSERA_ENV_FILE=${TESSERA_ENV_FILE:-{{quote(justfile_directory() / ".env")}}} uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --reload --host 127.0.0.1 --port 8080 --no-proxy-headers --no-access-log
 
 infra:
     docker compose -f compose.dev.yaml up -d --wait
 
 migrate:
-    cd backend && uv run --locked alembic upgrade head
+    cd backend && TESSERA_ENV_FILE=${TESSERA_ENV_FILE:-{{quote(justfile_directory() / ".env")}}} uv run --locked alembic upgrade head
 
 test-integration:
     test -n "${TESSERA_TEST_DATABASE_URL:-}"

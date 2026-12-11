@@ -1,4 +1,3 @@
-import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -8,6 +7,7 @@ from sqlalchemy.engine import make_url
 from tessera_backend.artifacts import models as artifact_models
 from tessera_backend.database import Base
 from tessera_backend.domains.identity import models as identity_models
+from tessera_backend.settings import database_settings
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -27,7 +27,8 @@ assert artifact_models.Artifact and identity_models.Actor  # Register models for
 
 
 def database_url() -> str:
-    url = os.environ.get("TESSERA_DATABASE_URL")
+    secret = database_settings().database_url
+    url = secret.get_secret_value() if secret else None
     if not url:
         raise RuntimeError("TESSERA_DATABASE_URL must be set")
     return url

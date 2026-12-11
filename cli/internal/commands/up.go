@@ -1,0 +1,64 @@
+package commands
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/mdombrov-33/tessera/cli/internal/installation"
+	"github.com/spf13/cobra"
+)
+
+func upCommand() *cobra.Command {
+	var directory string
+	cmd := &cobra.Command{
+		Use:   "up",
+		Short: "Start an existing local installation",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			path, err := resolveInstallationDirectory(directory)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := context.WithTimeout(cmd.Context(), 12*time.Minute)
+			defer cancel()
+			fmt.Fprintln(cmd.OutOrStdout(), "Tessera / Starting the local installation")
+			url, err := installation.Up(ctx, path)
+			if err != nil {
+				return fmt.Errorf("startup stopped: %w", err)
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "\nWorkbench is ready\n\nInstallation  %s\nOpen          %s\n", path, url)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&directory, "installation-dir", "", "installation directory (default: ~/.tessera)")
+	return cmd
+}
+
+func installationDirectory() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("locate home directory: %w", err)
+	}
+	return filepath.Join(home, ".tessera"), nil
+}
+
+func resolveInstallationDirectory(directory string) (string, error) {
+	if directory == "" {
+		var err error
+		directory, err = installationDirectory()
+		if err != nil {
+			return "", err
+		}
+	}
+	path, err := filepath.Abs(directory)
+	if err != nil {
+		return "", fmt.Errorf("resolve installation directory: %w", err)
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	return path, nil
+}

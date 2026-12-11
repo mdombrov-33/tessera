@@ -1,4 +1,4 @@
-import os
+import logging
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Literal
@@ -13,7 +13,9 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
 from tessera_backend.api.health import router as health_router
+from tessera_backend.api.operational_logging import RequestLoggingMiddleware, make_logger
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.settings import backend_settings
 
 
 class LoginRequest(BaseModel):
@@ -69,6 +71,7 @@ def create_app(
         version="0.1.0",
     )
 
+    app.state.logger = make_logger()
     app.include_router(health_router)
 
     @app.middleware("http")
@@ -252,25 +255,43 @@ def create_app(
             def workbench_favicon() -> FileResponse:
                 return FileResponse(favicon)
 
+    # Register last so the logging boundary also covers security rejections.
+    app.add_middleware(RequestLoggingMiddleware, logger=app.state.logger)
     return app
 
 
 def create_configured_app() -> FastAPI:
     """Build the deployment from explicit local configuration."""
-    mode = os.environ.get("TESSERA_MODE", "personal")
-    url = os.environ.get("TESSERA_DATABASE_URL")
-    if mode not in {"personal", "shared"} or not url:
-        raise ValueError(
-            "TESSERA_MODE must be personal or shared and TESSERA_DATABASE_URL is required"
+    # Existing installations may still use a Compose command without the flag.
+    logging.getLogger("uvicorn.access").disabled = True
+    try:
+        logger = make_logger()
+    except ValueError:
+        make_logger(fallback=True).error("startup_failed", error_type="InvalidLoggingConfiguration")
+        raise ValueError("invalid logging configuration") from None
+    try:
+        return _create_configured_app()
+    except Exception as exc:
+        reason = (
+            "missing_database_url"
+            if isinstance(exc, ValueError) and str(exc) == "TESSERA_DATABASE_URL is required"
+            else "application_initialization_failed"
         )
+        logger.error("startup_failed", error_type=type(exc).__name__, reason=reason)
+        raise RuntimeError("backend startup failed; see startup_failed event") from None
+
+
+def _create_configured_app() -> FastAPI:
+    settings = backend_settings()
+    url = settings.database_url.get_secret_value() if settings.database_url else ""
+    if not url:
+        raise ValueError("TESSERA_DATABASE_URL is required")
     if not url.startswith("postgresql://"):
         raise ValueError("TESSERA_DATABASE_URL must be a PostgreSQL URL")
     engine = create_engine(url.replace("postgresql://", "postgresql+psycopg://", 1))
-    from typing import cast
-
     return create_app(
         identity_engine=engine,
-        mode=cast(Literal["personal", "shared"], mode),
-        public_origin=os.environ.get("TESSERA_PUBLIC_ORIGIN"),
-        frontend_dist=(Path(dist) if (dist := os.environ.get("TESSERA_FRONTEND_DIST")) else None),
+        mode=settings.mode,
+        public_origin=settings.public_origin,
+        frontend_dist=settings.frontend_dist,
     )

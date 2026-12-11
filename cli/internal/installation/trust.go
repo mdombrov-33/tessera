@@ -1,0 +1,103 @@
+package installation
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+// BrowserTrust returns the certificate and a description of the current user's
+// trust store. The caller must obtain consent before calling the returned function.
+func BrowserTrust(directory string, port int) (string, string, func(context.Context) error, error) {
+	path := filepath.Join(directory, localCAFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", "", nil, err
+	}
+	root, err := parseLocalCA(data)
+	if err != nil {
+		return "", "", nil, err
+	}
+	digest := sha256.Sum256(root.Raw)
+	var store string
+	var install func(context.Context) error
+	switch runtime.GOOS {
+	case "darwin":
+		store = "your macOS user keychain"
+		install = func(ctx context.Context) error {
+			const security = "/usr/bin/security"
+			result, err := exec.CommandContext(ctx, security, "default-keychain", "-d", "user").Output()
+			if err != nil {
+				return fmt.Errorf("find the default user keychain: %w", err)
+			}
+			keychain := strings.Trim(strings.TrimSpace(string(result)), `"`)
+			if !filepath.IsAbs(keychain) {
+				return errors.New("macOS did not return a default user keychain path")
+			}
+			if err := runTrustTool(ctx, security, "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, path); err != nil {
+				return err
+			}
+			url := fmt.Sprintf("https://localhost:%d", port)
+			if err := runTrustTool(ctx, security, "verify-cert", url); err != nil {
+				return fmt.Errorf("macOS could not verify the live Tessera certificate: %w", err)
+			}
+			return nil
+		}
+	case "windows":
+		store = "your Windows user certificate store"
+		install = func(ctx context.Context) error {
+			return runTrustTool(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "certutil.exe"), "-user", "-addstore", "Root", path)
+		}
+	case "linux":
+		store = "your Chromium certificate store"
+		install = func(ctx context.Context) error {
+			return installNSS(ctx, path, fmt.Sprintf("Tessera Local HTTPS %x", digest[:8]))
+		}
+	default:
+		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
+	}
+	return path, store, install, nil
+}
+
+func installNSS(ctx context.Context, path, nickname string) error {
+	tool, err := exec.LookPath("certutil")
+	if err != nil {
+		return errors.New("NSS certutil is required for Chromium trust (libnss3-tools on Debian and Ubuntu, nss-tools on Fedora)")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	directory := filepath.Join(home, ".pki", "nssdb")
+	if _, err := os.Stat(filepath.Join(directory, "cert9.db")); errors.Is(err, os.ErrNotExist) {
+		directory = filepath.Join(home, ".local", "share", "pki", "nssdb")
+	} else if err != nil {
+		return err
+	}
+	db := "sql:" + directory
+	if _, err := os.Stat(filepath.Join(directory, "cert9.db")); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			return err
+		}
+		if err := runTrustTool(ctx, tool, "-N", "-d", db, "--empty-password"); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	return runTrustTool(ctx, tool, "-A", "-d", db, "-n", nickname, "-t", "C,,", "-a", "-i", path)
+}
+
+func runTrustTool(ctx context.Context, tool string, args ...string) error {
+	cmd := exec.CommandContext(ctx, tool, args...)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("update user certificate trust: %w (%s)", err, output)
+	}
+	return nil
+}

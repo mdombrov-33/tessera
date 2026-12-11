@@ -7,6 +7,7 @@ Tessera is a self-hosted evaluation platform; target specifications are not ship
 - Use [architecture](ARCHITECTURE.md) and the [documentation map](docs/README.md) to find relevant context. Search [glossary](docs/GLOSSARY.md) for terms and read only applicable [ADRs](docs/adr/README.md).
 - For feature work, use `just next` and `just feature <id>`; consult its plan and specifications as needed. [Workflow](docs/development/workflow.md) scales planning and handoff to the work.
 - Consult [verification](docs/development/verification.md) for applicable checks and [toolchain](docs/development/toolchain.md) when initializing, generating, migrating or managing dependencies. Use native tools; never hand-edit lockfiles, generated clients, schemas or migration identifiers. Report unavailable generators.
+- For backend logging follow [operational logging](docs/development/logging.md).
 - For UI work follow [identity](docs/design/identity.md), [references](docs/design/references.md) and actual browser review. For evaluation or statistical work consult [methodology](docs/methodology/README.md).
 
 ## Invariants
