@@ -1,3 +1,4 @@
+import logging
 import os
 from ipaddress import ip_address
 from pathlib import Path
@@ -13,6 +14,7 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
 from tessera_backend.api.health import router as health_router
+from tessera_backend.api.operational_logging import RequestLoggingMiddleware, make_logger
 from tessera_backend.domains.identity.service import IdentityService
 
 
@@ -69,6 +71,7 @@ def create_app(
         version="0.1.0",
     )
 
+    app.state.logger = make_logger()
     app.include_router(health_router)
 
     @app.middleware("http")
@@ -252,11 +255,38 @@ def create_app(
             def workbench_favicon() -> FileResponse:
                 return FileResponse(favicon)
 
+    # Register last so the logging boundary also covers security rejections.
+    app.add_middleware(RequestLoggingMiddleware, logger=app.state.logger)
     return app
 
 
 def create_configured_app() -> FastAPI:
     """Build the deployment from explicit local configuration."""
+    # Existing installations may still use a Compose command without the flag.
+    logging.getLogger("uvicorn.access").disabled = True
+    try:
+        logger = make_logger()
+    except ValueError:
+        make_logger(fallback=True).error("startup_failed", error_type="InvalidLoggingConfiguration")
+        raise ValueError("invalid logging configuration") from None
+    try:
+        return _create_configured_app()
+    except Exception as exc:
+        mode = os.environ.get("TESSERA_MODE", "personal")
+        url = os.environ.get("TESSERA_DATABASE_URL", "")
+        if mode not in {"personal", "shared"}:
+            reason = "invalid_mode"
+        elif not url:
+            reason = "missing_database_url"
+        elif not url.startswith("postgresql://"):
+            reason = "invalid_database_url"
+        else:
+            reason = "application_initialization_failed"
+        logger.error("startup_failed", error_type=type(exc).__name__, reason=reason)
+        raise RuntimeError("backend startup failed; see startup_failed event") from None
+
+
+def _create_configured_app() -> FastAPI:
     mode = os.environ.get("TESSERA_MODE", "personal")
     url = os.environ.get("TESSERA_DATABASE_URL")
     if mode not in {"personal", "shared"} or not url:

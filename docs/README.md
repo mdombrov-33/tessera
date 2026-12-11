@@ -30,6 +30,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Platform architecture and persistence](architecture/platform.md) — Language ownership, modular monolith, PostgreSQL and artifacts.
 - [Frontend architecture](architecture/frontend.md) — React workbench, dependency selection and state ownership.
 - [Deployment topology](deployment/topology.md) — Compose-first images, profiles, persistence and operations.
+- [Backend operational logging](development/logging.md) — Logging configuration, safe events and contributor guidance.
 - [Engineering quality and observability](development/quality.md) — Tests, operational instrumentation, CI and correctness checks.
 
 ## Cross-cutting references

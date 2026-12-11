@@ -34,4 +34,4 @@ ENV PATH="/app/backend/.venv/bin:$PATH" \
     TESSERA_FRONTEND_DIST=/app/frontend/dist \
     PYTHONUNBUFFERED=1
 USER tessera
-CMD ["uvicorn", "tessera_backend.api.app:create_configured_app", "--factory", "--host", "127.0.0.1", "--port", "8080", "--no-proxy-headers"]
+CMD ["uvicorn", "tessera_backend.api.app:create_configured_app", "--factory", "--host", "127.0.0.1", "--port", "8080", "--no-proxy-headers", "--no-access-log"]
