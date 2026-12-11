@@ -10,7 +10,9 @@ The HTTP application uses structlog and writes to stderr. The default is
 single-line JSON at INFO level. Set `TESSERA_LOG_FORMAT=console` for readable
 local output or `TESSERA_LOG_FORMAT=json` for JSON. Set `TESSERA_LOG_LEVEL` to
 `DEBUG`, `INFO`, or `ERROR`; DEBUG is opt-in. Invalid values fail startup.
-`just dev-backend` selects console output by default unless overridden.
+For the local development example, `.env.example` selects console output.
+Logging values are validated by the shared backend settings module; add new
+backend settings there and document their safe defaults in `.env.example`.
 Application startup failures emit `startup_failed` with a safe error type.
 Tessera's packaged and development Uvicorn commands disable its access log so
 that the application owns the request completion event. Use `--no-access-log`

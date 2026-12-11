@@ -1,5 +1,4 @@
 import logging
-import os
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Literal
@@ -16,6 +15,7 @@ from starlette.staticfiles import StaticFiles
 from tessera_backend.api.health import router as health_router
 from tessera_backend.api.operational_logging import RequestLoggingMiddleware, make_logger
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.settings import backend_settings
 
 
 class LoginRequest(BaseModel):
@@ -272,35 +272,26 @@ def create_configured_app() -> FastAPI:
     try:
         return _create_configured_app()
     except Exception as exc:
-        mode = os.environ.get("TESSERA_MODE", "personal")
-        url = os.environ.get("TESSERA_DATABASE_URL", "")
-        if mode not in {"personal", "shared"}:
-            reason = "invalid_mode"
-        elif not url:
-            reason = "missing_database_url"
-        elif not url.startswith("postgresql://"):
-            reason = "invalid_database_url"
-        else:
-            reason = "application_initialization_failed"
+        reason = (
+            "missing_database_url"
+            if isinstance(exc, ValueError) and str(exc) == "TESSERA_DATABASE_URL is required"
+            else "application_initialization_failed"
+        )
         logger.error("startup_failed", error_type=type(exc).__name__, reason=reason)
         raise RuntimeError("backend startup failed; see startup_failed event") from None
 
 
 def _create_configured_app() -> FastAPI:
-    mode = os.environ.get("TESSERA_MODE", "personal")
-    url = os.environ.get("TESSERA_DATABASE_URL")
-    if mode not in {"personal", "shared"} or not url:
-        raise ValueError(
-            "TESSERA_MODE must be personal or shared and TESSERA_DATABASE_URL is required"
-        )
+    settings = backend_settings()
+    url = settings.database_url.get_secret_value() if settings.database_url else ""
+    if not url:
+        raise ValueError("TESSERA_DATABASE_URL is required")
     if not url.startswith("postgresql://"):
         raise ValueError("TESSERA_DATABASE_URL must be a PostgreSQL URL")
     engine = create_engine(url.replace("postgresql://", "postgresql+psycopg://", 1))
-    from typing import cast
-
     return create_app(
         identity_engine=engine,
-        mode=cast(Literal["personal", "shared"], mode),
-        public_origin=os.environ.get("TESSERA_PUBLIC_ORIGIN"),
-        frontend_dist=(Path(dist) if (dist := os.environ.get("TESSERA_FRONTEND_DIST")) else None),
+        mode=settings.mode,
+        public_origin=settings.public_origin,
+        frontend_dist=settings.frontend_dist,
     )

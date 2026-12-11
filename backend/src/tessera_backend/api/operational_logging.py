@@ -1,7 +1,6 @@
 """Safe structured operational events for the HTTP boundary."""
 
 import logging
-import os
 import sys
 import time
 import traceback
@@ -11,6 +10,8 @@ from uuid import UUID, uuid4
 
 import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from tessera_backend.settings import logging_settings
 
 
 def redact(_logger: Any, _method: str, event: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
@@ -30,8 +31,9 @@ def redact(_logger: Any, _method: str, event: MutableMapping[str, Any]) -> Mutab
 
 
 def make_logger(*, fallback: bool = False) -> Any:
-    level_name = "INFO" if fallback else os.environ.get("TESSERA_LOG_LEVEL", "INFO").upper()
-    output_format = "json" if fallback else os.environ.get("TESSERA_LOG_FORMAT", "json").lower()
+    settings = None if fallback else logging_settings()
+    level_name = settings.log_level if settings else "INFO"
+    output_format = settings.log_format if settings else "json"
     levels = {"DEBUG": logging.DEBUG, "INFO": logging.INFO, "ERROR": logging.ERROR}
     if level_name not in levels or output_format not in {"json", "console"}:
         raise ValueError("invalid logging configuration")

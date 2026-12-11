@@ -2,18 +2,19 @@
 
 import argparse
 import getpass
-import os
 
 from sqlalchemy import create_engine
 
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.settings import database_settings
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reset-password", action="store_true")
     args = parser.parse_args()
-    url = os.environ.get("TESSERA_DATABASE_URL", "")
+    secret = database_settings().database_url
+    url = secret.get_secret_value() if secret else ""
     if not url.startswith("postgresql://"):
         raise SystemExit("Set TESSERA_DATABASE_URL to a PostgreSQL URL")
     username = input("Owner account name: ").strip()
