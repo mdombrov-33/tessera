@@ -72,7 +72,6 @@ def create_app(
     )
 
     app.state.logger = make_logger()
-    app.add_middleware(RequestLoggingMiddleware, logger=app.state.logger)
     app.include_router(health_router)
 
     @app.middleware("http")
@@ -256,6 +255,8 @@ def create_app(
             def workbench_favicon() -> FileResponse:
                 return FileResponse(favicon)
 
+    # Register last so the logging boundary also covers security rejections.
+    app.add_middleware(RequestLoggingMiddleware, logger=app.state.logger)
     return app
 
 

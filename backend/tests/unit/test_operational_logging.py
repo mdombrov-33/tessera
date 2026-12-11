@@ -117,3 +117,18 @@ def test_startup_exception_does_not_expose_connection_details(capsys, monkeypatc
     assert "secret-password" not in output
     assert "secret-password" not in str(raised.value)
     assert records(output)[0]["reason"] == "application_initialization_failed"
+
+
+def test_security_rejection_is_correlated(capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from typing import Any, cast
+
+    monkeypatch.setenv("TESSERA_LOG_FORMAT", "json")
+    monkeypatch.setattr("tessera_backend.api.app.IdentityService", lambda _engine: object())
+    app = create_app(identity_engine=cast(Any, object()))
+    with TestClient(app) as client:
+        response = client.get("/health/live", headers={"Host": "untrusted.example"})
+    events = records(capsys.readouterr().err)
+    assert response.status_code == 403
+    assert len(events) == 1
+    assert events[0]["request_id"] == response.headers["x-request-id"]
+    assert events[0]["status"] == 403
