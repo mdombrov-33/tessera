@@ -17,7 +17,13 @@ COPY backend/ ./
 RUN uv sync --locked --no-dev
 
 FROM python:3.14.10-slim AS runtime
-RUN groupadd --system tessera && useradd --system --gid tessera --home-dir /app tessera \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libc6=2.41-12+deb13u6 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        libzstd1=1.5.7+dfsg-1+deb13u1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system tessera && useradd --system --gid tessera --home-dir /app tessera \
     && install -d -o tessera -g tessera /run/tessera-proxy
 WORKDIR /app/backend
 COPY --from=backend /app/backend /app/backend
