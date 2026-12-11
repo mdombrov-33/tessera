@@ -42,5 +42,6 @@ The documents describe the target product and engineering requirements. Implemen
 - [API](reference/api.md) · [SDK](reference/sdk.md) · [Telemetry](reference/telemetry.md) · [CLI](reference/cli.md)
 - [ADRs](adr/README.md)
 - [Roadmap](development/roadmap.md) · [Development workflow](development/workflow.md) · [Verification](development/verification.md)
+- [Personal installation status](deployment/personal-installation-status.md) — Delivered work, verification and remaining release checks.
 - [Release policy](deployment/releases.md)
 - [Local HTTPS and browser trust research](development/local-https-trust-research.md) — Options and trade-offs for personal installations.

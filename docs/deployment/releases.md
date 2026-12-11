@@ -52,7 +52,8 @@ its lifecycle remain the operator's responsibility.
 The `Release candidate checks` GitHub Actions workflow runs this sequence on
 relevant pull requests and by manual dispatch, and uploads reports as workflow
 artifacts. Its first GitHub-hosted run must be reviewed before relying on it;
-it has not yet been verified on that runner. A green scan step records that
+the [candidate run for PR #16](https://github.com/mdombrov-33/tessera/actions/runs/48714271451)
+passed on that runner. A green scan step records that
 reports were generated, not that their findings were approved. The runner's
 ARM64 build uses emulation; it does not replace native platform acceptance.
 
@@ -98,6 +99,7 @@ repositories are not yet fixed to immutable snapshots.
 
 For a published candidate, set `TESSERA_RELEASE_IMAGE` to the matching versioned GHCR image pinned by its multi-platform digest before running GoReleaser. The release build embeds that reference and refuses a missing or mutable reference. Verify native ARM64 and AMD64 image startup. Package the matching Go CLI binaries as GitHub Release archives with checksums and validate installation and HTTPS trust on each supported OS/browser combination. Local Go cross-builds establish that binaries compile. Record runtime results independently.
 
-Source builds and snapshots without a configured release image use a locally built `tessera:local` image and record its local image ID. A local image ID cannot be pulled from a registry. Image publication, release automation, Homebrew distribution, SBOMs, attestations, vulnerability scans and native platform verification are still needed before publication.
+Source builds and snapshots without a configured release image use a locally built `tessera:local` image and record its local image ID. A local image ID cannot be pulled from a registry. Public image publication, Homebrew distribution, independent provenance verification, security review and native platform acceptance are still needed before publication.
 
-See [roadmap](../development/roadmap.md), [quality](../development/quality.md) and [topology](topology.md).
+
+For the current installation status and platform evidence, see the [personal installation summary](personal-installation-status.md).
