@@ -43,7 +43,7 @@ def main():
         parser.error("--image must be a registry reference pinned by sha256 digest")
 
     tool_version = subprocess.check_output([args.goreleaser, "--version"], text=True)
-    if not re.search(r"^GitVersion:\s+v2\.20\.5\s*$", tool_version, re.MULTILINE):
+    if not re.search(r"^GitVersion:\s+v?2\.20\.5\s*$", tool_version, re.MULTILINE):
         parser.error("GoReleaser v2.20.5 is required")
 
     status = subprocess.check_output(

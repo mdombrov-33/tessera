@@ -146,5 +146,41 @@ class CandidateScanTests(unittest.TestCase):
             self.assertFalse((output / "summary.json").exists())
 
 
+class GoReleaserVersionTests(unittest.TestCase):
+    def test_accepts_official_and_go_installed_version_formats(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / "goreleaser"
+            for version in ("2.20.5", "v2.20.5", "2.20.4"):
+                with self.subTest(version=version):
+                    binary.write_text(
+                        f"#!/bin/sh\nprintf 'GitVersion:    {version}\\n'\n"
+                    )
+                    binary.chmod(0o755)
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            str(ROOT / "scripts/verify_release_candidate.py"),
+                            "--image",
+                            IMAGE,
+                            "--output",
+                            str(root),
+                            "--goreleaser",
+                            str(binary),
+                            "--allow-dirty",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    if version == "2.20.4":
+                        self.assertIn("GoReleaser v2.20.5 is required", result.stderr)
+                    else:
+                        # The existing output directory stops the command before
+                        # any build, but only after it accepts the tool version.
+                        self.assertIn("FileExistsError", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
