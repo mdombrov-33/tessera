@@ -119,6 +119,11 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
             anonymous.post(base + "/ingestion-credentials", headers=member_headers).status_code
             == 404
         )
+        revoke = f"{base}/ingestion-credentials/{credential['id']}"
+        assert anonymous.delete(revoke, headers=member_headers).status_code == 404
+        assert (
+            anonymous.post(base + "/evidence/ingest", json=batch, headers=token).status_code == 200
+        )
 
 
 def test_concurrent_retries_do_not_create_duplicates(identity_database: Engine) -> None:

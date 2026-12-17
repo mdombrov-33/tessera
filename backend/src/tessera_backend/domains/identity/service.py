@@ -24,6 +24,7 @@ from tessera_backend.domains.identity.models import (
     ProjectMembership,
     Workspace,
 )
+from tessera_backend.domains.identity.projects import owns_project
 
 _passwords = PasswordHash.recommended()
 _dummy_hash = _passwords.hash("not an account password")
@@ -206,9 +207,7 @@ class IdentityService:
     def invite(self, actor_id: str, project_id: str) -> str:
         token = secrets.token_urlsafe(32)
         with Session(self.engine) as session, session.begin():
-            project = session.get(Project, project_id)
-            workspace = session.get(Workspace, project.workspace_id) if project else None
-            if not workspace or workspace.owner_id != actor_id:
+            if not owns_project(session, actor_id, project_id):
                 raise PermissionError("invitation denied")
             session.add(
                 Invitation(
@@ -268,9 +267,7 @@ class IdentityService:
 
     def project_access_history(self, actor_id: str, project_id: str) -> list[ProjectGrant]:
         with Session(self.engine) as session:
-            project = session.get(Project, project_id)
-            workspace = session.get(Workspace, project.workspace_id) if project else None
-            if not workspace or workspace.owner_id != actor_id:
+            if not owns_project(session, actor_id, project_id):
                 raise PermissionError("access history denied")
             grants = session.scalars(
                 select(AccessGrant)
