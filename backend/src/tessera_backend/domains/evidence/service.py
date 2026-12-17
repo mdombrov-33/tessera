@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestTrace
 from tessera_backend.domains.evidence.models import IngestionCredential, StoredSpan, StoredTrace
-from tessera_backend.domains.identity.models import Project, Workspace
+from tessera_backend.domains.evidence.trace_revisions import should_store_trace_revision
+from tessera_backend.domains.identity.projects import lock_project_for_write, owns_project
 
 
 class EvidenceService:
@@ -21,7 +22,8 @@ class EvidenceService:
         token = secrets.token_urlsafe(32)
         credential_id = str(uuid.uuid4())
         with Session(self.engine) as session, session.begin():
-            self._require_owner(session, actor_id, project_id)
+            if not owns_project(session, actor_id, project_id):
+                raise PermissionError("project not found")
             session.add(
                 IngestionCredential(
                     id=credential_id,
@@ -33,19 +35,13 @@ class EvidenceService:
 
     def revoke_credential(self, actor_id: str, project_id: str, credential_id: str) -> None:
         with Session(self.engine) as session, session.begin():
-            self._require_owner(session, actor_id, project_id)
-            session.scalar(select(Project).where(Project.id == project_id).with_for_update())
+            if not owns_project(session, actor_id, project_id):
+                raise PermissionError("project not found")
+            lock_project_for_write(session, project_id)
             credential = session.get(IngestionCredential, credential_id)
             if not credential or credential.project_id != project_id:
                 raise LookupError("credential not found")
             session.delete(credential)
-
-    @staticmethod
-    def _require_owner(session: Session, actor_id: str, project_id: str) -> None:
-        project = session.get(Project, project_id)
-        workspace = session.get(Workspace, project.workspace_id) if project else None
-        if workspace is None or workspace.owner_id != actor_id:
-            raise PermissionError("project not found")
 
     def ingest(self, project_id: str, token: str, batch: IngestBatch) -> None:
         if not token or len(token) > 256:
@@ -53,30 +49,24 @@ class EvidenceService:
         digest = hashlib.sha256(token.encode()).hexdigest()
         with Session(self.engine) as session, session.begin():
             # Serialize project writes so concurrent retries and conflicts are deterministic.
-            project = session.scalar(
-                select(Project).where(Project.id == project_id).with_for_update()
-            )
+            project_exists = lock_project_for_write(session, project_id)
             credential = session.scalar(
                 select(IngestionCredential).where(
                     IngestionCredential.project_id == project_id,
                     IngestionCredential.token_hash == digest,
                 )
             )
-            if project is None or credential is None:
+            if not project_exists or credential is None:
                 raise PermissionError("invalid credential")
             for trace in batch.traces:
-                data = trace.model_dump(mode="json")
                 existing = session.get(StoredTrace, (project_id, trace.id))
+                previous = IngestTrace.model_validate(existing.metadata_json) if existing else None
+                if not should_store_trace_revision(previous, trace):
+                    continue
+                data = trace.model_dump(mode="json")
                 if existing:
-                    previous = IngestTrace.model_validate(existing.metadata_json)
-                    if trace == previous:
-                        continue
-                    if not _valid_trace_update(previous, trace):
-                        raise ValueError("conflicting record")
                     existing.metadata_json = data
                 else:
-                    if trace.revision != 1:
-                        raise ValueError("conflicting record")
                     session.add(StoredTrace(project_id=project_id, id=trace.id, metadata_json=data))
             session.flush()
             for span in batch.spans:
@@ -120,17 +110,3 @@ class EvidenceService:
                 span.metadata_json
                 for span in session.scalars(query.order_by(StoredSpan.id).limit(limit)).all()
             ]
-
-
-def _valid_trace_update(previous: IngestTrace, incoming: IngestTrace) -> bool:
-    if incoming.revision != previous.revision + 1:
-        return False
-    if previous.outcome in {"succeeded", "failed", "cancelled"}:
-        return False
-    if previous.outcome == "running" and incoming.outcome == "unknown":
-        return False
-    if previous.started_at is not None and incoming.started_at != previous.started_at:
-        return False
-    if previous.ended_at is not None and incoming.ended_at != previous.ended_at:
-        return False
-    return incoming.model_dump(exclude={"revision"}) != previous.model_dump(exclude={"revision"})
