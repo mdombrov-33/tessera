@@ -4,10 +4,12 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 from test_identity import identity_database as identity_database
 
 from tessera_backend.api.app import create_app
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
+from tessera_backend.domains.evidence.models import StoredTrace
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.identity.service import IdentityService
 
@@ -161,3 +163,105 @@ def test_revocation_racing_ingestion_has_consistent_outcome(identity_database: E
     assert bool(evidence.read(owner.project_id, 100, None)) is accepted
     with pytest.raises(PermissionError):
         evidence.ingest(owner.project_id, token, batch)
+
+
+def test_trace_lifecycle_updates_and_conflicts_are_atomic(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(base + "/ingestion-credentials").json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        url = base + "/evidence/ingest"
+        running = {"id": "t", "outcome": "running", "started_at": "2026-01-01T00:00:00Z"}
+        finished = {
+            **running,
+            "revision": 2,
+            "outcome": "failed",
+            "ended_at": "2026-01-01T00:01:00Z",
+        }
+        assert client.post(url, json={"traces": [running]}, headers=headers).status_code == 200
+        for invalid in (
+            {**running, "revision": 3, "outcome": "failed"},
+            {**running, "revision": 2, "outcome": "unknown"},
+            {**running, "revision": 2, "started_at": "2026-01-02T00:00:00Z"},
+            {**running, "revision": 2, "started_at": None},
+            {**running, "revision": 2},
+        ):
+            assert client.post(url, json={"traces": [invalid]}, headers=headers).status_code == 409
+        assert client.post(url, json={"traces": [finished]}, headers=headers).status_code == 200
+        assert client.post(url, json={"traces": [finished]}, headers=headers).status_code == 200
+        assert client.post(url, json={"traces": [running]}, headers=headers).status_code == 409
+        changed_terminal = {**finished, "revision": 3, "outcome": "succeeded"}
+        assert (
+            client.post(
+                url, json={"traces": [{"id": "other"}, changed_terminal]}, headers=headers
+            ).status_code
+            == 409
+        )
+        traces = client.get(base + "/evidence/traces").json()
+        assert len(traces) == 1
+        assert traces[0]["outcome"] == "failed"
+        assert traces[0]["revision"] == 2
+        assert (
+            client.post(
+                url, json={"traces": [{"id": "new", "revision": 2}]}, headers=headers
+            ).status_code
+            == 409
+        )
+
+
+def test_competing_trace_updates_cannot_overwrite_each_other(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    evidence = EvidenceService(identity_database)
+    _, token = evidence.create_credential(owner.actor_id, owner.project_id)
+    evidence.ingest(
+        owner.project_id,
+        token,
+        IngestBatch.model_validate({"traces": [{"id": "t", "outcome": "running"}]}),
+    )
+    barrier = Barrier(2)
+
+    def finish(outcome: str) -> bool:
+        batch = IngestBatch.model_validate(
+            {"traces": [{"id": "t", "revision": 2, "outcome": outcome}]}
+        )
+        barrier.wait(timeout=5)
+        try:
+            evidence.ingest(owner.project_id, token, batch)
+        except ValueError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(finish, ["failed", "succeeded"]))
+    assert sorted(results) == [False, True]
+    assert evidence.read(owner.project_id, 100, None)[0]["revision"] == 2
+
+
+def test_existing_trace_without_revision_can_be_updated(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    evidence = EvidenceService(identity_database)
+    _, token = evidence.create_credential(owner.actor_id, owner.project_id)
+    with Session(identity_database) as session, session.begin():
+        session.add(
+            StoredTrace(
+                project_id=owner.project_id,
+                id="old",
+                metadata_json={
+                    "id": "old",
+                    "outcome": "running",
+                    "started_at": None,
+                    "ended_at": None,
+                },
+            )
+        )
+    assert evidence.read(owner.project_id, 100, None)[0]["revision"] == 1
+    evidence.ingest(
+        owner.project_id,
+        token,
+        IngestBatch.model_validate(
+            {"traces": [{"id": "old", "revision": 2, "outcome": "succeeded"}]}
+        ),
+    )
+    assert evidence.read(owner.project_id, 100, None)[0]["outcome"] == "succeeded"

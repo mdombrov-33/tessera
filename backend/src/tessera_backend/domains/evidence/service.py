@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
+from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestTrace
 from tessera_backend.domains.evidence.models import IngestionCredential, StoredSpan, StoredTrace
 from tessera_backend.domains.identity.models import Project, Workspace
 
@@ -67,9 +67,16 @@ class EvidenceService:
             for trace in batch.traces:
                 data = trace.model_dump(mode="json")
                 existing = session.get(StoredTrace, (project_id, trace.id))
-                if existing and existing.metadata_json != data:
-                    raise ValueError("conflicting record")
-                if not existing:
+                if existing:
+                    previous = IngestTrace.model_validate(existing.metadata_json)
+                    if trace == previous:
+                        continue
+                    if not _valid_trace_update(previous, trace):
+                        raise ValueError("conflicting record")
+                    existing.metadata_json = data
+                else:
+                    if trace.revision != 1:
+                        raise ValueError("conflicting record")
                     session.add(StoredTrace(project_id=project_id, id=trace.id, metadata_json=data))
             session.flush()
             for span in batch.spans:
@@ -95,7 +102,10 @@ class EvidenceService:
             if after:
                 query = query.where(StoredTrace.id > after)
             traces = session.scalars(query.order_by(StoredTrace.id).limit(limit)).all()
-            return [trace.metadata_json for trace in traces]
+            return [
+                IngestTrace.model_validate(trace.metadata_json).model_dump(mode="json")
+                for trace in traces
+            ]
 
     def spans(
         self, project_id: str, trace_id: str, limit: int, after: str | None
@@ -110,3 +120,17 @@ class EvidenceService:
                 span.metadata_json
                 for span in session.scalars(query.order_by(StoredSpan.id).limit(limit)).all()
             ]
+
+
+def _valid_trace_update(previous: IngestTrace, incoming: IngestTrace) -> bool:
+    if incoming.revision != previous.revision + 1:
+        return False
+    if previous.outcome in {"succeeded", "failed", "cancelled"}:
+        return False
+    if previous.outcome == "running" and incoming.outcome == "unknown":
+        return False
+    if previous.started_at is not None and incoming.started_at != previous.started_at:
+        return False
+    if previous.ended_at is not None and incoming.ended_at != previous.ended_at:
+        return False
+    return incoming.model_dump(exclude={"revision"}) != previous.model_dump(exclude={"revision"})

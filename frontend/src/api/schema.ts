@@ -425,6 +425,11 @@ export interface operations {
                         /** Id */
                         id: string;
                         /**
+                         * Revision
+                         * @default 1
+                         */
+                        revision?: number;
+                        /**
                          * Outcome
                          * @default unknown
                          * @enum {string}
