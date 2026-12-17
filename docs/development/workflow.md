@@ -15,7 +15,7 @@ The repository is the persistent source of truth for product and engineering kno
 | `harness/plans/active/`              | Plans for slices that need them; scope and executable verification |
 | `harness/plans/paused/`              | Paused plans, their remaining work and evidence                    |
 | `harness/plans/completed/`           | Finished plans and evidence                                        |
-| `harness/progress.md` / `handoff.md` | Optional history / concise current public engineering continuity   |
+| `harness/progress.md` / `handoff.md` | Stable guides to status and feature-specific continuity            |
 | Tests and CI                         | Mechanical evidence for implemented behavior                       |
 
 If target documents conflict, stop and resolve the discrepancy through an explicit specification change or ADR. The latest accepted ADR governs architecture, while product requirements govern externally visible behavior. Never rewrite old evidence to conceal changed requirements. Generated contracts and code are not substitutes for product decisions.
@@ -55,7 +55,7 @@ Use incremental changes and TDD when appropriate. Test meaningful behavior and i
 
 ## Closing a slice
 
-For feature work, record exact commands, actual outcomes, scope and evidence references in the registry and, when used, its plan. State skipped/blocked checks with reasons. A feature is verified only when its dependencies and relevant acceptance criteria are met, required checks passed, a human reviewer accepted the result and the change is restartable. Registry schema requires passing evidence and review metadata; the validator cannot prove commands actually ran or establish human approval. Preserve evidence in versioned history. Move a completed plan if one exists. Update the handoff when current feature state or the next action changes; add progress entries when useful, not mechanically. If incomplete, keep in-progress or blocked and record the gap and next action. Never invent evidence or a commit hash. Keep sensitive logs, personal notes and chat histories out of the public repository. Commit and push only with authorization.
+For feature work, record exact commands, actual outcomes, scope and evidence references in the registry and, when used, its plan. State skipped/blocked checks with reasons. A feature is verified only when its dependencies and relevant acceptance criteria are met, required checks passed, a human reviewer accepted the result and the change is restartable. Registry schema requires passing evidence and review metadata; the validator cannot prove commands actually ran or establish human approval. Preserve evidence in versioned history. Move a completed plan if one exists. If incomplete, keep in-progress or blocked and record the gap and next action in its plan. Never invent evidence or a commit hash. Keep sensitive logs, personal notes and chat histories out of the public repository. Commit and push only with authorization.
 
 ## Maintaining the harness
 
@@ -63,8 +63,7 @@ Keep AGENTS.md short. Add domain facts to the owning specification and update li
 
 ### Keep working context bounded
 
-- **Handoff:** Replace stale state on each relevant update; keep current work, blockers, key references and the next action. Aim for at most 15 lines. It is a snapshot, not a log.
-- **Progress:** Keep a short milestone-level summary of recent work, aiming for at most 50 lines. Consolidate older entries once their meaningful state and evidence are recorded in the registry or completed plans; committed history remains available in Git. Do not remove evidence, review decisions or unresolved risks to meet a size target.
+- **Handoff and progress:** Keep these as short, stable guides to the registry, plans and tracker. Do not duplicate feature status, branch names, issue state or next actions in them. Git retains prior progress entries.
 - **Plans and registry evidence:** Keep active plans focused on current scope, actual results, unresolved risks and next action. Record concise evidence with durable references rather than transcripts or repeated logs. Preserve relevant failed or skipped checks and their resolution; never discard evidence needed to assess acceptance or review. Completed plans remain durable records, not a growing central log.
 - **Verification guide:** Maintain current commands, prerequisites and applicable gates in place. Record individual run results with the feature evidence, not by appending them to the guide. Keep obsolete commands only when they are needed to reproduce supported workflows.
 - **Indexes and release history:** The registry, ADR index, completed-plan index and changelog may grow with features, decisions and releases. Keep entries concise and retrieve individual features, plans and ADRs selectively; retain release history and accepted decisions. Reorganize an index only when navigation warrants it, without deleting its records.
