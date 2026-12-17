@@ -9,3 +9,5 @@
 - [FND-002: Database, migrations and artifact adapter](FND-002.md)
 
 - [FND-003: Personal/shared actor identity and project scope](FND-003.md)
+
+- [TRC-001: Canonical trace/session/span contract](TRC-001.md)

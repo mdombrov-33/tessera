@@ -6,14 +6,17 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
 from tessera_backend.api.health import router as health_router
 from tessera_backend.api.operational_logging import RequestLoggingMiddleware, make_logger
+from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
+from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.identity.service import IdentityService
 from tessera_backend.settings import backend_settings
 
@@ -143,7 +146,16 @@ def create_app(
                 or f"{request.url.scheme}://{hosts[0]}" != public_origin
                 or len(origins) > 1
                 or (origins and origins[0] != public_origin)
-                or (request.method not in {"GET", "HEAD", "OPTIONS"} and origins != [public_origin])
+                or (
+                    request.method not in {"GET", "HEAD", "OPTIONS"}
+                    and origins != [public_origin]
+                    and not (
+                        not origins
+                        and request.method == "POST"
+                        and request.url.path.startswith("/api/v1/projects/")
+                        and request.url.path.endswith("/evidence/ingest")
+                    )
+                )
             ):
                 return JSONResponse({"detail": "Forbidden"}, status_code=403)
             return await forward(request)
@@ -234,6 +246,121 @@ def create_app(
                     status_code=400, detail="Invalid invitation or credentials"
                 ) from exc
             return {"actor_id": actor}
+
+    if identity_engine is not None:
+        evidence = EvidenceService(identity_engine)
+        identity = IdentityService(identity_engine)
+
+        def browser_actor(request: Request, *, mutation: bool = False) -> str:
+            if mode == "personal":
+                return identity.personal_owner().actor_id
+            current = identity.session_identity(request.cookies.get("__Host-tessera_session", ""))
+            if current is None:
+                raise HTTPException(status_code=401, detail="Authentication required")
+            if mutation:
+                import secrets
+
+                if not secrets.compare_digest(request.headers.get("X-CSRF-Token", ""), current[1]):
+                    raise HTTPException(status_code=403, detail="Invalid CSRF token")
+            return current[0]
+
+        @app.post("/api/v1/projects/{project_id}/ingestion-credentials")
+        def create_ingestion_credential(project_id: str, request: Request) -> dict[str, str]:
+            try:
+                credential_id, token = evidence.create_credential(
+                    browser_actor(request, mutation=True), project_id
+                )
+            except PermissionError as exc:
+                raise HTTPException(status_code=404, detail="Project not found") from exc
+            return {"id": credential_id, "token": token}
+
+        @app.delete("/api/v1/projects/{project_id}/ingestion-credentials/{credential_id}")
+        def delete_ingestion_credential(
+            project_id: str, credential_id: str, request: Request
+        ) -> dict[str, str]:
+            try:
+                evidence.revoke_credential(
+                    browser_actor(request, mutation=True), project_id, credential_id
+                )
+            except (PermissionError, LookupError) as exc:
+                raise HTTPException(status_code=404, detail="Credential not found") from exc
+            return {"status": "revoked"}
+
+        # Resolve Pydantic's local definitions so the schema remains valid when
+        # embedded in an OpenAPI request body.
+        input_schema = IngestBatch.model_json_schema()
+        definitions = input_schema.pop("$defs", {})
+
+        def inline_schema(value: object) -> object:
+            if isinstance(value, dict):
+                if "$ref" in value:
+                    name = str(value["$ref"]).removeprefix("#/$defs/")
+                    return inline_schema(definitions[name])
+                return {key: inline_schema(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [inline_schema(item) for item in value]
+            return value
+
+        @app.post(
+            "/api/v1/projects/{project_id}/evidence/ingest",
+            openapi_extra={
+                "requestBody": {
+                    "required": True,
+                    "content": {"application/json": {"schema": inline_schema(input_schema)}},
+                }
+            },
+        )
+        async def ingest_evidence(project_id: str, request: Request) -> dict[str, str]:
+            header = request.headers.get("authorization", "")
+            scheme, _, token = header.partition(" ")
+            if scheme.lower() != "bearer" or not token:
+                raise HTTPException(status_code=401, detail="Invalid credential")
+            body = bytearray()
+            async for part in request.stream():
+                if len(body) + len(part) > 262144:
+                    raise HTTPException(status_code=413, detail="Batch too large")
+                body.extend(part)
+            try:
+                batch = IngestBatch.model_validate_json(bytes(body))
+            except ValidationError as exc:
+                errors = exc.errors(include_input=False, include_context=False, include_url=False)
+                reason = (
+                    "Unsupported field in metadata batch"
+                    if any(error["type"] == "extra_forbidden" for error in errors)
+                    else "Invalid metadata batch"
+                )
+                raise HTTPException(status_code=422, detail=reason) from exc
+            try:
+                await run_in_threadpool(evidence.ingest, project_id, token, batch)
+            except PermissionError as exc:
+                raise HTTPException(status_code=401, detail="Invalid credential") from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            return {"status": "accepted"}
+
+        @app.get("/api/v1/projects/{project_id}/evidence/traces")
+        def list_traces(
+            project_id: str, request: Request, limit: int = 50, after: str | None = None
+        ) -> list[dict[str, object]]:
+            if not identity.can_access_project(browser_actor(request), project_id):
+                raise HTTPException(status_code=404, detail="Project not found")
+            if not 1 <= limit <= 100:
+                raise HTTPException(status_code=422, detail="Invalid limit")
+            return evidence.read(project_id, limit, after)
+
+        @app.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans")
+        def list_spans(
+            project_id: str,
+            trace_id: str,
+            request: Request,
+            limit: int = 50,
+            after: str | None = None,
+        ) -> list[dict[str, object]]:
+            if not identity.can_access_project(browser_actor(request), project_id):
+                raise HTTPException(status_code=404, detail="Project not found")
+            if not 1 <= limit <= 100:
+                raise HTTPException(status_code=422, detail="Invalid limit")
+            return evidence.spans(project_id, trace_id, limit, after)
 
     if frontend_dist is not None:
         index = frontend_dist / "index.html"

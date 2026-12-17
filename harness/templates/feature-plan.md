@@ -1,6 +1,6 @@
 # FEATURE-ID — Title
 
-Status: planned | in-progress | blocked | verified
+Status: planned | in-progress | paused | blocked | verified
 
 ## Goal and references
 

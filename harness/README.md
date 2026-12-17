@@ -1,8 +1,8 @@
 # Implementation state
 
-- [Feature registry](features.json): initial dependency graph and acceptance criteria; `not-started`, `in-progress`, `blocked`, `verified`.
+- [Feature registry](features.json): initial dependency graph and acceptance criteria; `not-started`, `in-progress`, `paused`, `blocked`, `verified`.
 - [Schema](features.schema.json): machine-readable shape. The stdlib validator also enforces dependencies, cycles, paths and evidence shape.
-- [Active plans](plans/active/README.md) and [completed plans](plans/completed/README.md): plans and evidence when needed.
+- [Active plans](plans/active/README.md), [paused plans](plans/paused/README.md), and [completed plans](plans/completed/README.md): plans and evidence when needed.
 - [Progress](progress.md) and [handoff](handoff.md): short milestone summary and current continuity. See [retention guidance](../docs/development/workflow.md#keep-working-context-bounded).
 - [Plan template](templates/feature-plan.md), [evidence template](templates/verification-evidence.md), [ADR template](templates/adr.md).
 

@@ -76,6 +76,7 @@
             "enum": [
               "not-started",
               "in-progress",
+              "paused",
               "blocked",
               "verified"
             ]
