@@ -6,6 +6,7 @@ from sqlalchemy.engine import make_url
 
 from tessera_backend.artifacts import models as artifact_models
 from tessera_backend.database import Base
+from tessera_backend.domains.evidence import models as evidence_models
 from tessera_backend.domains.identity import models as identity_models
 from tessera_backend.settings import database_settings
 
@@ -23,7 +24,7 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
-assert artifact_models.Artifact and identity_models.Actor  # Register models for autogeneration.
+assert artifact_models.Artifact and identity_models.Actor and evidence_models.StoredTrace
 
 
 def database_url() -> str:
