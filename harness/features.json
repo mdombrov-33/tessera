@@ -396,7 +396,7 @@
       "id": "TRC-002",
       "milestone": "M02",
       "title": "Authenticated native ingestion",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "TRC-001"
       ],
