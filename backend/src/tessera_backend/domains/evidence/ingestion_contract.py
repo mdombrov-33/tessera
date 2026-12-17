@@ -9,6 +9,7 @@ from tessera_backend.domains.evidence.contracts import Contract, Identifier
 
 class IngestTrace(Contract):
     id: Identifier
+    revision: int = Field(default=1, ge=1, strict=True)
     outcome: Literal["unknown", "running", "succeeded", "failed", "cancelled"] = "unknown"
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
