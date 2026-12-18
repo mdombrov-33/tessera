@@ -1,15 +1,19 @@
 """Strict metadata-only input for the first native ingestion API."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, Field, model_validator
 
 from tessera_backend.domains.evidence.contracts import Contract, Identifier
 
+MAX_TRACE_REVISION = 2147483647
+# PostgreSQL text keys cannot contain NUL. Other metadata retains its existing contract.
+StoredIdentifier = Annotated[Identifier, Field(pattern=r"^[^\s\x00](?:[^\n\x00]*[^\s\x00])?$")]
+
 
 class IngestTrace(Contract):
-    id: Identifier
-    revision: int = Field(default=1, ge=1, le=2147483647, strict=True)
+    id: StoredIdentifier
+    revision: int = Field(default=1, ge=1, le=MAX_TRACE_REVISION, strict=True)
     outcome: Literal["unknown", "running", "succeeded", "failed", "cancelled"] = "unknown"
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
@@ -22,8 +26,8 @@ class IngestTrace(Contract):
 
 
 class IngestSpan(Contract):
-    id: Identifier
-    trace_id: Identifier
+    id: StoredIdentifier
+    trace_id: StoredIdentifier
     name: Identifier
     parent_id: Identifier | None = None
     semantic_type: Identifier | None = None

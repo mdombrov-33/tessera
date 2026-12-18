@@ -40,6 +40,7 @@ Independent manifests and lockfiles, native language tooling, one Justfile. No N
 ## Detailed specifications
 
 - [Consolidated technology stack](docs/architecture/stack.md)
+- [Backend module structure](docs/architecture/backend.md)
 - [Platform stack and persistence](docs/architecture/platform.md)
 - [Durable execution](docs/architecture/execution.md) · [execution diagram](docs/diagrams/execution.svg)
 - [Frontend architecture](docs/architecture/frontend.md)

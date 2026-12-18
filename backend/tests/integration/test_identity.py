@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from tessera_backend.api.app import create_app
 from tessera_backend.domains.identity.models import Environment
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.domains.identity.sessions import SessionService
 
 
 @pytest.fixture
@@ -69,9 +70,15 @@ def test_shared_bootstrap_links_existing_owner_and_requires_valid_credentials(
     service.bootstrap_shared_owner("owner@example.test", "correct horse battery staple")
 
     assert (
-        service.authenticate("owner@example.test", "correct horse battery staple") == owner.actor_id
+        SessionService(identity_database).authenticate(
+            "owner@example.test", "correct horse battery staple"
+        )
+        == owner.actor_id
     )
-    assert service.authenticate("owner@example.test", "wrong password") is None
+    assert (
+        SessionService(identity_database).authenticate("owner@example.test", "wrong password")
+        is None
+    )
     assert service.personal_owner() == owner
     with pytest.raises(ValueError):
         service.bootstrap_shared_owner("other@example.test", "another valid password")
@@ -107,7 +114,12 @@ def test_invited_account_has_only_its_assigned_project_scope(identity_database: 
         invitation, "reviewer@example.test", "another long password"
     )
 
-    assert service.authenticate("reviewer@example.test", "another long password") == reviewer
+    assert (
+        SessionService(identity_database).authenticate(
+            "reviewer@example.test", "another long password"
+        )
+        == reviewer
+    )
     assert service.can_access_project(reviewer, owner.project_id)
     assert not service.can_access_project(reviewer, other_project)
     assert {p.id for p in service.accessible_projects(owner.actor_id)} == {
@@ -189,7 +201,7 @@ def test_shared_http_requires_authentication_scope_and_csrf(identity_database: E
         )
         assert rotated.status_code == 200
         assert client.cookies.get("__Host-tessera_session") != previous_cookie
-        assert service.session_identity(previous_cookie or "") is None
+        assert SessionService(identity_database).session_identity(previous_cookie or "") is None
         csrf = rotated.json()["csrf_token"]
         assert client.get(f"/projects/{owner.project_id}").status_code == 200
         assert client.get(f"/projects/{other_project}").status_code == 404
@@ -231,14 +243,21 @@ def test_shared_login_rate_limit_survives_app_restart(identity_database: Engine)
     service = IdentityService(identity_database)
     service.bootstrap_shared_owner("owner@example.test", "correct horse battery staple")
     for _ in range(5):
-        assert service.login("owner@example.test", "wrong password", "192.0.2.10") is None
+        assert (
+            SessionService(identity_database).login(
+                "owner@example.test", "wrong password", "192.0.2.10"
+            )
+            is None
+        )
     assert (
-        IdentityService(identity_database).login(
+        SessionService(identity_database).login(
             "owner@example.test", "correct horse battery staple", "192.0.2.10"
         )
         is None
     )
-    assert service.login("owner@example.test", "correct horse battery staple", "192.0.2.11")
+    assert SessionService(identity_database).login(
+        "owner@example.test", "correct horse battery staple", "192.0.2.11"
+    )
 
 
 def test_shared_owner_invites_account_through_http(identity_database: Engine) -> None:
@@ -504,3 +523,63 @@ def test_shared_workbench_in_browser(identity_database: Engine, tmp_path: Path) 
     finally:
         server.terminate()
         server.wait(timeout=5)
+
+
+def test_concurrent_login_and_password_reset_leave_no_old_session(
+    identity_database: Engine,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    identity = IdentityService(identity_database)
+    sessions = SessionService(identity_database)
+    username = "owner@example.test"
+    old_password = "correct horse battery staple"
+    identity.bootstrap_shared_owner(username, old_password)
+    start = Barrier(2)
+
+    def login() -> tuple[str, str] | None:
+        start.wait(timeout=5)
+        return sessions.login(username, old_password, "192.0.2.11")
+
+    def reset() -> None:
+        start.wait(timeout=5)
+        sessions.reset_local_owner_password(username, "another correct password")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        login_result = pool.submit(login)
+        reset_result = pool.submit(reset)
+        result = login_result.result(timeout=15)
+        reset_result.result(timeout=15)
+    if result is not None:
+        assert sessions.session_identity(result[0]) is None
+    assert sessions.login(username, old_password, "192.0.2.12") is None
+    assert sessions.login(username, "another correct password", "192.0.2.13") is not None
+
+
+def test_concurrent_invitations_for_same_account_are_atomic(identity_database: Engine) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    identity = IdentityService(identity_database)
+    owner = identity.personal_owner()
+    invitations = [identity.invite(owner.actor_id, owner.project_id) for _ in range(2)]
+    start = Barrier(2)
+
+    def accept(token: str) -> str | None:
+        start.wait(timeout=5)
+        try:
+            return identity.accept_invitation(token, "member@example.test", "another long password")
+        except ValueError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(accept, token) for token in invitations]
+        actors = [future.result(timeout=15) for future in futures]
+    accepted = [actor for actor in actors if actor is not None]
+    assert len(accepted) == 1
+    assert identity.can_access_project(accepted[0], owner.project_id)
+    assert [
+        grant.actor_id
+        for grant in identity.project_access_history(owner.actor_id, owner.project_id)
+    ] == accepted

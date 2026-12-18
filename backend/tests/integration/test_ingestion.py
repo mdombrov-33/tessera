@@ -15,6 +15,7 @@ from tessera_backend.api.app import create_app
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
 from tessera_backend.domains.evidence.models import StoredTrace
 from tessera_backend.domains.evidence.service import EvidenceService
+from tessera_backend.domains.identity.credentials import IngestionCredentialService
 from tessera_backend.domains.identity.service import IdentityService
 
 
@@ -165,7 +166,9 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
 def test_concurrent_retries_do_not_create_duplicates(identity_database: Engine) -> None:
     owner = IdentityService(identity_database).personal_owner()
     evidence = EvidenceService(identity_database)
-    _, token = evidence.create_credential(owner.actor_id, owner.project_id)
+    _, token = IngestionCredentialService(identity_database).create(
+        owner.actor_id, owner.project_id
+    )
     batch = IngestBatch.model_validate({"traces": [{"id": "concurrent"}]})
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = [
@@ -173,13 +176,15 @@ def test_concurrent_retries_do_not_create_duplicates(identity_database: Engine) 
         ]
         for future in futures:
             future.result()
-    assert len(evidence.read(owner.project_id, 100, None)) == 1
+    assert len(evidence.read(owner.actor_id, owner.project_id, 100, None)) == 1
 
 
 def test_revocation_racing_ingestion_has_consistent_outcome(identity_database: Engine) -> None:
     owner = IdentityService(identity_database).personal_owner()
     evidence = EvidenceService(identity_database)
-    credential_id, token = evidence.create_credential(owner.actor_id, owner.project_id)
+    credential_id, token = IngestionCredentialService(identity_database).create(
+        owner.actor_id, owner.project_id
+    )
     batch = IngestBatch.model_validate({"traces": [{"id": "racing"}]})
     start = Barrier(2)
 
@@ -193,7 +198,9 @@ def test_revocation_racing_ingestion_has_consistent_outcome(identity_database: E
 
     def revoke() -> None:
         start.wait(timeout=5)
-        evidence.revoke_credential(owner.actor_id, owner.project_id, credential_id)
+        IngestionCredentialService(identity_database).revoke(
+            owner.actor_id, owner.project_id, credential_id
+        )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         ingestion = executor.submit(ingest)
@@ -201,7 +208,7 @@ def test_revocation_racing_ingestion_has_consistent_outcome(identity_database: E
         accepted = ingestion.result(timeout=10)
         revocation.result(timeout=10)
 
-    assert bool(evidence.read(owner.project_id, 100, None)) is accepted
+    assert bool(evidence.read(owner.actor_id, owner.project_id, 100, None)) is accepted
     with pytest.raises(PermissionError):
         evidence.ingest(owner.project_id, token, batch)
 
@@ -259,7 +266,9 @@ def test_trace_lifecycle_updates_and_conflicts_are_atomic(identity_database: Eng
 def test_competing_trace_updates_cannot_overwrite_each_other(identity_database: Engine) -> None:
     owner = IdentityService(identity_database).personal_owner()
     evidence = EvidenceService(identity_database)
-    _, token = evidence.create_credential(owner.actor_id, owner.project_id)
+    _, token = IngestionCredentialService(identity_database).create(
+        owner.actor_id, owner.project_id
+    )
     evidence.ingest(
         owner.project_id,
         token,
@@ -281,13 +290,15 @@ def test_competing_trace_updates_cannot_overwrite_each_other(identity_database: 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(finish, ["failed", "succeeded"]))
     assert sorted(results) == [False, True]
-    assert evidence.read(owner.project_id, 100, None)[0]["revision"] == 2
+    assert evidence.read(owner.actor_id, owner.project_id, 100, None)[0].revision == 2
 
 
 def test_existing_trace_without_revision_can_be_updated(identity_database: Engine) -> None:
     owner = IdentityService(identity_database).personal_owner()
     evidence = EvidenceService(identity_database)
-    _, token = evidence.create_credential(owner.actor_id, owner.project_id)
+    _, token = IngestionCredentialService(identity_database).create(
+        owner.actor_id, owner.project_id
+    )
     with Session(identity_database) as session, session.begin():
         session.add(
             StoredTrace(
@@ -301,7 +312,7 @@ def test_existing_trace_without_revision_can_be_updated(identity_database: Engin
                 },
             )
         )
-    assert evidence.read(owner.project_id, 100, None)[0]["revision"] == 1
+    assert evidence.read(owner.actor_id, owner.project_id, 100, None)[0].revision == 1
     evidence.ingest(
         owner.project_id,
         token,
@@ -309,7 +320,7 @@ def test_existing_trace_without_revision_can_be_updated(identity_database: Engin
             {"traces": [{"id": "old", "revision": 2, "outcome": "succeeded"}]}
         ),
     )
-    assert evidence.read(owner.project_id, 100, None)[0]["outcome"] == "succeeded"
+    assert evidence.read(owner.actor_id, owner.project_id, 100, None)[0].outcome == "succeeded"
 
 
 def test_upgrade_keeps_only_previously_available_revisions(identity_database: Engine) -> None:

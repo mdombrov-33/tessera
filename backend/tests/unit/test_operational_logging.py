@@ -4,7 +4,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from tessera_backend.api.app import create_app, create_configured_app
-from tessera_backend.api.operational_logging import make_logger
+from tessera_backend.api.middleware.logging import make_logger
 
 
 def records(stderr: str) -> list[dict[str, object]]:
