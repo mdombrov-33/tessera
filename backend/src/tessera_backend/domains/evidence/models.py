@@ -48,3 +48,19 @@ class StoredSpan(Base):
     trace_id: Mapped[str] = mapped_column(String(255), primary_key=True)
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
     metadata_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+
+
+class StoredOtlpProvenance(Base):
+    __tablename__ = "evidence_otlp_provenance"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "trace_id", "span_id"],
+            ["evidence_spans.project_id", "evidence_spans.trace_id", "evidence_spans.id"],
+        ),
+    )
+
+    project_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    span_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    mapping_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    diagnostics_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)

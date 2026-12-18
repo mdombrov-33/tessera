@@ -33,6 +33,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Deployment topology](deployment/topology.md) — Compose-first images, profiles, persistence and operations.
 - [Backend operational logging](development/logging.md) — Logging configuration, safe events and contributor guidance.
 - [Native metadata ingestion](development/native-ingestion.md) — Current first-increment API and limitations.
+- [OTLP trace ingestion](development/otlp-ingestion.md) — In-progress receiver, mapping and capture limits.
 - [Engineering quality and observability](development/quality.md) — Tests, operational instrumentation, CI and correctness checks.
 
 ## Cross-cutting references

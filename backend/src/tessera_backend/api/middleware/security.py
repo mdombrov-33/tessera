@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from tessera_backend.api.evidence.otlp import OTLP_PATH
 from tessera_backend.api.evidence.schemas import INGEST_PATH
 
 
@@ -67,8 +68,10 @@ def register_shared_origin(app: FastAPI, public_origin: str | None) -> None:
 
 
 def is_ingestion_path(path: str) -> bool:
-    prefix, suffix = INGEST_PATH.split("{project_id}")
-    if not path.startswith(prefix) or not path.endswith(suffix):
-        return False
-    project = path[len(prefix) : -len(suffix)]
-    return bool(project) and "/" not in project
+    for template in (INGEST_PATH, OTLP_PATH):
+        prefix, suffix = template.split("{project_id}")
+        if path.startswith(prefix) and path.endswith(suffix):
+            project = path[len(prefix) : -len(suffix)]
+            if project and "/" not in project:
+                return True
+    return False

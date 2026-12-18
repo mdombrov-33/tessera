@@ -9,6 +9,7 @@ from sqlalchemy.engine import Engine
 
 from tessera_backend.api.browser_session import BrowserSession
 from tessera_backend.api.errors import register_error_handlers
+from tessera_backend.api.evidence.otlp import otlp_router
 from tessera_backend.api.evidence.routes import evidence_router
 from tessera_backend.api.frontend import mount_frontend
 from tessera_backend.api.health import router as health_router
@@ -19,6 +20,7 @@ from tessera_backend.api.middleware.security import (
     register_personal_origin,
     register_shared_origin,
 )
+from tessera_backend.domains.evidence.otlp import OtlpService
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.evidence.snapshots import SnapshotService
 from tessera_backend.domains.identity.credentials import IngestionCredentialService
@@ -79,6 +81,7 @@ def create_app(
                 EvidenceService(identity_engine), SnapshotService(identity_engine), browser
             )
         )
+        app.include_router(otlp_router(OtlpService(identity_engine), browser))
 
     if frontend_dist is not None:
         mount_frontend(app, frontend_dist)
