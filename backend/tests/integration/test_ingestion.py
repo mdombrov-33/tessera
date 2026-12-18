@@ -1,4 +1,8 @@
+import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -103,6 +107,10 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
         )
     with TestClient(app, base_url="https://example.test") as anonymous:
         assert anonymous.get(base + "/evidence/traces").status_code == 401
+        assert (
+            anonymous.get(base + "/evidence/traces/t/revisions/1", headers=token).status_code == 401
+        )
+        assert anonymous.get(base + "/evidence/snapshots/missing", headers=token).status_code == 401
         assert anonymous.post(base + "/evidence/ingest", json=batch).status_code == 401
         login = anonymous.post(
             "/identity/login",
@@ -114,6 +122,34 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
             "X-CSRF-Token": login.json()["csrf_token"],
         }
         assert anonymous.get(base + "/evidence/traces").status_code == 200
+        assert anonymous.get(base + "/evidence/traces/t/revisions/1").status_code == 200
+        selection = {
+            "target": {"project_id": owner.project_id, "kind": "trace", "id": "t"},
+            "evidence": [
+                {
+                    "target": {"project_id": owner.project_id, "kind": "trace", "id": "t"},
+                    "version_id": "1",
+                }
+            ],
+        }
+        assert anonymous.post(base + "/evidence/snapshots", json=selection).status_code == 403
+        snapshot = anonymous.post(
+            base + "/evidence/snapshots", json=selection, headers=member_headers
+        )
+        assert snapshot.status_code == 200
+        assert (
+            anonymous.get(base + "/evidence/snapshots/" + snapshot.json()["id"]).status_code == 200
+        )
+        assert (
+            anonymous.get(
+                f"/api/v1/projects/{other}/evidence/snapshots/" + snapshot.json()["id"]
+            ).status_code
+            == 404
+        )
+        assert (
+            anonymous.get(f"/api/v1/projects/{other}/evidence/traces/t/revisions/1").status_code
+            == 404
+        )
         assert anonymous.get(f"/api/v1/projects/{other}/evidence/traces").status_code == 404
         assert (
             anonymous.post(base + "/ingestion-credentials", headers=member_headers).status_code
@@ -196,6 +232,10 @@ def test_trace_lifecycle_updates_and_conflicts_are_atomic(identity_database: Eng
             assert client.post(url, json={"traces": [invalid]}, headers=headers).status_code == 409
         assert client.post(url, json={"traces": [finished]}, headers=headers).status_code == 200
         assert client.post(url, json={"traces": [finished]}, headers=headers).status_code == 200
+        revisions = base + "/evidence/traces/t/revisions/"
+        assert client.get(revisions + "1").json()["outcome"] == "running"
+        assert client.get(revisions + "2").json()["outcome"] == "failed"
+        assert client.get(revisions + "3").status_code == 404
         assert client.post(url, json={"traces": [running]}, headers=headers).status_code == 409
         changed_terminal = {**finished, "revision": 3, "outcome": "succeeded"}
         assert (
@@ -270,3 +310,168 @@ def test_existing_trace_without_revision_can_be_updated(identity_database: Engin
         ),
     )
     assert evidence.read(owner.project_id, 100, None)[0]["outcome"] == "succeeded"
+
+
+def test_upgrade_keeps_only_previously_available_revisions(identity_database: Engine) -> None:
+    backend = Path(__file__).resolve().parents[2]
+    env = os.environ | {
+        "TESSERA_DATABASE_URL": identity_database.url.render_as_string(hide_password=False)
+    }
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "downgrade", "3e67f7d5a150"],
+        cwd=backend,
+        env=env,
+        check=True,
+    )
+    owner = IdentityService(identity_database).personal_owner()
+    with Session(identity_database) as session, session.begin():
+        session.add_all(
+            [
+                StoredTrace(project_id=owner.project_id, id="old", metadata_json={"id": "old"}),
+                StoredTrace(
+                    project_id=owner.project_id,
+                    id="updated",
+                    metadata_json={"id": "updated", "revision": 3, "outcome": "failed"},
+                ),
+            ]
+        )
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=backend, env=env, check=True
+    )
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}/evidence/traces"
+        assert client.get(base + "/old/revisions/1").json()["revision"] == 1
+        assert client.get(base + "/updated/revisions/3").json()["outcome"] == "failed"
+        assert client.get(base + "/updated/revisions/1").status_code == 404
+
+
+def test_snapshots_keep_explicit_evidence_after_later_ingestion(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(base + "/ingestion-credentials").json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={
+                    "traces": [{"id": "t", "outcome": "running"}],
+                    "spans": [
+                        {"id": "child", "trace_id": "t", "name": "child", "parent_id": "parent"}
+                    ],
+                },
+            ).status_code
+            == 200
+        )
+        trace = {"project_id": owner.project_id, "kind": "trace", "id": "t"}
+        span = {"project_id": owner.project_id, "kind": "span", "id": "child", "trace_id": "t"}
+        body = {
+            "target": trace,
+            "evidence": [{"target": trace, "version_id": "1"}, {"target": span, "version_id": "1"}],
+        }
+        created = client.post(base + "/evidence/snapshots", json=body)
+        assert created.status_code == 200
+        snapshot = created.json()
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={
+                    "traces": [{"id": "t", "revision": 2, "outcome": "succeeded"}],
+                    "spans": [{"id": "parent", "trace_id": "t", "name": "parent"}],
+                },
+            ).status_code
+            == 200
+        )
+        assert client.get(base + "/evidence/snapshots/" + snapshot["id"]).json() == snapshot
+        assert client.get(base + "/evidence/traces/t/revisions/1").json()["outcome"] == "running"
+        assert (
+            client.get(base + "/evidence/traces/t/spans/child/versions/1").json()["parent_id"]
+            == "parent"
+        )
+        body = {"target": trace, "evidence": [{"target": trace, "version_id": "2"}]}
+        assert (
+            client.post(base + "/evidence/snapshots", json=body).json()["evidence"][0]["version_id"]
+            == "2"
+        )
+        body = {"target": trace, "evidence": [{"target": trace, "version_id": "999"}]}
+        assert client.post(base + "/evidence/snapshots", json=body).status_code == 409
+        foreign = {**trace, "project_id": "different-project"}
+        assert (
+            client.post(
+                base + "/evidence/snapshots",
+                json={"target": trace, "evidence": [{"target": foreign, "version_id": "1"}]},
+            ).status_code
+            == 409
+        )
+
+
+def test_snapshot_racing_ingestion_has_coherent_selection(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(base + "/ingestion-credentials").json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers=headers,
+                json={"traces": [{"id": "t", "outcome": "running"}]},
+            ).status_code
+            == 200
+        )
+        trace = {"project_id": owner.project_id, "kind": "trace", "id": "t"}
+        span = {"project_id": owner.project_id, "kind": "span", "id": "late", "trace_id": "t"}
+        barrier = Barrier(2)
+
+        def ingest() -> int:
+            barrier.wait(timeout=5)
+            return int(
+                client.post(
+                    base + "/evidence/ingest",
+                    headers=headers,
+                    json={
+                        "traces": [{"id": "t", "revision": 2, "outcome": "succeeded"}],
+                        "spans": [{"id": "late", "trace_id": "t", "name": "late"}],
+                    },
+                ).status_code
+            )
+
+        def create() -> int:
+            barrier.wait(timeout=5)
+            return int(
+                client.post(
+                    base + "/evidence/snapshots",
+                    json={
+                        "target": trace,
+                        "evidence": [
+                            {"target": trace, "version_id": "2"},
+                            {"target": span, "version_id": "1"},
+                        ],
+                    },
+                ).status_code
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            ingest_result = executor.submit(ingest)
+            snapshot_result = executor.submit(create)
+            assert ingest_result.result(timeout=10) == 200
+            assert snapshot_result.result(timeout=10) in (200, 409)
+        assert (
+            client.post(
+                base + "/evidence/snapshots",
+                json={
+                    "target": trace,
+                    "evidence": [
+                        {"target": trace, "version_id": "2"},
+                        {"target": span, "version_id": "1"},
+                    ],
+                },
+            ).status_code
+            == 200
+        )

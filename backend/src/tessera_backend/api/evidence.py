@@ -5,8 +5,10 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from tessera_backend.api.browser_session import BrowserSession
+from tessera_backend.domains.evidence.contracts import EvaluationSnapshot
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
 from tessera_backend.domains.evidence.service import EvidenceService
+from tessera_backend.domains.evidence.snapshots import CreateSnapshot, SnapshotService
 from tessera_backend.domains.identity.service import IdentityService
 
 
@@ -14,6 +16,28 @@ def evidence_router(
     evidence: EvidenceService, identity: IdentityService, browser: BrowserSession
 ) -> APIRouter:
     router = APIRouter()
+    snapshots = SnapshotService(evidence.engine)
+
+    @router.post("/api/v1/projects/{project_id}/evidence/snapshots")
+    def create_snapshot(
+        project_id: str, body: CreateSnapshot, request: Request
+    ) -> EvaluationSnapshot:
+        actor = browser.require_csrf(request)
+        if not identity.can_access_project(actor, project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return snapshots.create(project_id, body)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="Invalid selection") from exc
+
+    @router.get("/api/v1/projects/{project_id}/evidence/snapshots/{snapshot_id}")
+    def read_snapshot(project_id: str, snapshot_id: str, request: Request) -> EvaluationSnapshot:
+        if not identity.can_access_project(browser.actor(request), project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        snapshot = snapshots.read(project_id, snapshot_id)
+        if snapshot is None:
+            raise HTTPException(status_code=404, detail="Snapshot not found")
+        return snapshot
 
     @router.post("/api/v1/projects/{project_id}/ingestion-credentials")
     def create_ingestion_credential(project_id: str, request: Request) -> dict[str, str]:
@@ -96,6 +120,30 @@ def evidence_router(
         if not 1 <= limit <= 100:
             raise HTTPException(status_code=422, detail="Invalid limit")
         return evidence.read(project_id, limit, after)
+
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/revisions/{revision}")
+    def get_trace_revision(
+        project_id: str, trace_id: str, revision: int, request: Request
+    ) -> dict[str, object]:
+        if not identity.can_access_project(browser.actor(request), project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        result = evidence.trace_revision(project_id, trace_id, revision)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Trace revision not found")
+        return result
+
+    @router.get(
+        "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}/versions/{version}"
+    )
+    def get_span_version(
+        project_id: str, trace_id: str, span_id: str, version: str, request: Request
+    ) -> dict[str, object]:
+        if not identity.can_access_project(browser.actor(request), project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        result = evidence.span_version(project_id, trace_id, span_id, version)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Span version not found")
+        return result
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans")
     def list_spans(
