@@ -1,4 +1,4 @@
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useParams, useRouterState } from "@tanstack/react-router";
 import {
 	Activity,
 	Blocks,
@@ -35,6 +35,17 @@ function Brand() {
 	);
 }
 export function WorkbenchShell() {
+	const { projectId, environmentId } = useParams({ strict: false }) as {
+		projectId?: string;
+		environmentId?: string;
+	};
+	const exploring = useRouterState({
+		select: (state) => state.location.pathname.endsWith("/explore"),
+	});
+	const base =
+		projectId && environmentId
+			? `/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(environmentId)}`
+			: "/";
 	return (
 		<div className="min-h-screen min-[601px]:flex">
 			<a
@@ -57,12 +68,29 @@ export function WorkbenchShell() {
 							<li
 								key={label}
 								className={
-									index
+									index > 1
 										? "hidden min-[601px]:my-0.5 min-[601px]:block"
 										: "min-[601px]:my-0.5"
 								}
 							>
-								{index === 0 ? (
+								{index === 1 && projectId && environmentId ? (
+									<a
+										href={`${base}/explore`}
+										aria-current={exploring ? "page" : undefined}
+										className={`flex items-center gap-3 rounded-[3px] px-3 py-[11px] text-sm ${exploring ? "bg-selection font-bold text-[#222719]" : "text-sidebar-muted"}`}
+									>
+										<Icon size={18} aria-hidden="true" />
+										Explore
+									</a>
+								) : index === 0 && exploring ? (
+									<a
+										href={base}
+										className="flex items-center gap-3 px-3 py-[11px] text-sm text-sidebar-muted"
+									>
+										<Icon size={18} aria-hidden="true" />
+										Overview
+									</a>
+								) : index === 0 ? (
 									<span
 										className="flex items-center gap-3 rounded-[3px] bg-selection px-3 py-[11px] text-sm font-bold text-[#222719]"
 										aria-current="page"
@@ -93,7 +121,9 @@ export function WorkbenchShell() {
 			<div className="min-w-0 flex-1">
 				<header className="flex h-12 items-center justify-between border-b border-rule px-5 text-[13px] font-bold min-[601px]:h-[65px] min-[601px]:px-8">
 					<span>Evaluation workbench</span>
-					<span className="font-normal text-[#69685e]">Project overview</span>
+					<span className="font-normal text-[#69685e]">
+						{exploring ? "Explore" : "Project overview"}
+					</span>
 				</header>
 				<Outlet />
 			</div>

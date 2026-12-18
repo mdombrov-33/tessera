@@ -6,5 +6,10 @@ import { defineConfig } from "vite";
 export default defineConfig({
 	plugins: [react(), tailwindcss()],
 	resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
-	server: { proxy: { "/identity": "http://127.0.0.1:8080" } },
+	server: {
+		proxy: {
+			"/identity": "http://127.0.0.1:8080",
+			"/api": "http://127.0.0.1:8080",
+		},
+	},
 });
