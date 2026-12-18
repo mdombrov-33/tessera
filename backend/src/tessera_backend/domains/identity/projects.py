@@ -1,20 +1,16 @@
-"""Project ownership and write coordination within the caller's transaction."""
+"""Public project operations within a caller-owned transaction."""
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tessera_backend.domains.identity.models import Project, Workspace
-
-
-def owns_project(session: Session, actor_id: str, project_id: str) -> bool:
-    project = session.get(Project, project_id)
-    workspace = session.get(Workspace, project.workspace_id) if project else None
-    return workspace is not None and workspace.owner_id == actor_id
+from tessera_backend.domains.errors import ProjectNotFound
+from tessera_backend.domains.identity.repository import IdentityRepository
 
 
 def lock_project_for_write(session: Session, project_id: str) -> bool:
     """Lock the project row until the caller's transaction ends."""
-    return (
-        session.scalar(select(Project).where(Project.id == project_id).with_for_update())
-        is not None
-    )
+    return IdentityRepository(session).lock_project(project_id)
+
+
+def require_project_access(session: Session, actor_id: str, project_id: str) -> None:
+    if not IdentityRepository(session).can_access_project(actor_id, project_id):
+        raise ProjectNotFound("Project not found")

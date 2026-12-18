@@ -1,46 +1,30 @@
 import logging
-from ipaddress import ip_address
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import FastAPI
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
-from starlette.responses import Response
-from starlette.staticfiles import StaticFiles
 
-from tessera_backend.api.browser_session import SESSION_COOKIE, BrowserSession
-from tessera_backend.api.evidence import evidence_router
+from tessera_backend.api.browser_session import BrowserSession
+from tessera_backend.api.errors import register_error_handlers
+from tessera_backend.api.evidence.routes import evidence_router
+from tessera_backend.api.frontend import mount_frontend
 from tessera_backend.api.health import router as health_router
-from tessera_backend.api.operational_logging import RequestLoggingMiddleware, make_logger
+from tessera_backend.api.identity.routes import identity_router
+from tessera_backend.api.middleware.logging import RequestLoggingMiddleware, make_logger
+from tessera_backend.api.middleware.security import (
+    register_no_cache,
+    register_personal_origin,
+    register_shared_origin,
+)
 from tessera_backend.domains.evidence.service import EvidenceService
+from tessera_backend.domains.evidence.snapshots import SnapshotService
+from tessera_backend.domains.identity.credentials import IngestionCredentialService
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.domains.identity.sessions import SessionService
 from tessera_backend.settings import backend_settings
-
-
-class LoginRequest(BaseModel):
-    username: str = Field(max_length=255)
-    password: str = Field(max_length=1024)
-
-
-class InvitationAcceptance(LoginRequest):
-    token: str = Field(max_length=256)
-
-
-class AccessibleEnvironmentResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: str
-    name: str
-
-
-class AccessibleProjectResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: str
-    name: str
-    environments: list[AccessibleEnvironmentResponse]
 
 
 def create_app(
@@ -77,195 +61,30 @@ def create_app(
     app.state.logger = make_logger()
     app.include_router(health_router)
 
-    @app.middleware("http")
-    async def disable_caching(request: Request, call_next: object) -> Response:
-        from collections.abc import Awaitable, Callable
-        from typing import cast
-
-        forward = cast(Callable[[Request], Awaitable[Response]], call_next)
-        response = await forward(request)
-        response.headers["Cache-Control"] = "no-store"
-        return response
+    register_error_handlers(app)
+    register_no_cache(app)
 
     if identity_engine is not None:
-        service = IdentityService(identity_engine)
-        browser = BrowserSession(service, mode)
+        identity = IdentityService(identity_engine)
+        sessions = SessionService(identity_engine)
+        credentials = IngestionCredentialService(identity_engine)
+        browser = BrowserSession(identity, sessions, mode)
         if mode == "personal":
-            register_personal(app, service)
+            register_personal_origin(app)
         else:
-            register_shared(app, service, browser, public_origin)
-        app.include_router(evidence_router(EvidenceService(identity_engine), service, browser))
+            register_shared_origin(app, public_origin)
+        app.include_router(identity_router(identity, sessions, credentials, browser, mode))
+        app.include_router(
+            evidence_router(
+                EvidenceService(identity_engine), SnapshotService(identity_engine), browser
+            )
+        )
 
     if frontend_dist is not None:
-        index = frontend_dist / "index.html"
-        assets = frontend_dist / "assets"
-        if not index.is_file() or not assets.is_dir():
-            raise ValueError("frontend build must contain index.html and an assets directory")
+        mount_frontend(app, frontend_dist)
 
-        app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
-
-        @app.get("/", include_in_schema=False)
-        @app.get("/projects/{project_id}/environments/{environment_id}", include_in_schema=False)
-        def workbench() -> FileResponse:
-            return FileResponse(index)
-
-        favicon = frontend_dist / "favicon.svg"
-        if favicon.is_file():
-
-            @app.get("/favicon.svg", include_in_schema=False)
-            def workbench_favicon() -> FileResponse:
-                return FileResponse(favicon)
-
-    # Register last so the logging boundary also covers security rejections.
     app.add_middleware(RequestLoggingMiddleware, logger=app.state.logger)
     return app
-
-
-def register_personal(app: FastAPI, service: IdentityService) -> None:
-    @app.middleware("http")
-    async def protect_personal(request: Request, call_next: object) -> Response:
-        from collections.abc import Awaitable, Callable
-        from typing import cast
-
-        forward = cast(Callable[[Request], Awaitable[Response]], call_next)
-        hosts = request.headers.getlist("host")
-        try:
-            host = urlsplit("//" + hosts[0]) if len(hosts) == 1 else None
-            client = ip_address(request.client.host) if request.client else None
-            allowed = (
-                host is not None
-                and host.hostname in {"localhost", "127.0.0.1", "::1"}
-                and host.username is None
-                and host.password is None
-                and host.path == ""
-                and client is not None
-                and client.is_loopback
-            )
-            origin = request.headers.get("origin")
-            if origin is not None:
-                expected = f"{request.url.scheme}://{hosts[0]}"
-                allowed = allowed and origin == expected
-        except ValueError:
-            allowed = False
-        if not allowed:
-            return JSONResponse({"detail": "Forbidden"}, status_code=403)
-        return await forward(request)
-
-    @app.get("/identity/me")
-    def personal_identity() -> dict[str, str]:
-        owner = service.personal_owner()
-        return {
-            "actor_id": owner.actor_id,
-            "workspace_id": owner.workspace_id,
-            "project_id": owner.project_id,
-            "application_id": owner.application_id,
-            "environment_id": owner.environment_id,
-        }
-
-
-def register_shared(
-    app: FastAPI,
-    service: IdentityService,
-    browser: BrowserSession,
-    public_origin: str | None,
-) -> None:
-    @app.middleware("http")
-    async def protect_shared(request: Request, call_next: object) -> Response:
-        from collections.abc import Awaitable, Callable
-        from typing import cast
-
-        forward = cast(Callable[[Request], Awaitable[Response]], call_next)
-        hosts = request.headers.getlist("host")
-        origins = request.headers.getlist("origin")
-        if (
-            len(hosts) != 1
-            or f"{request.url.scheme}://{hosts[0]}" != public_origin
-            or len(origins) > 1
-            or (origins and origins[0] != public_origin)
-            or (
-                request.method not in {"GET", "HEAD", "OPTIONS"}
-                and origins != [public_origin]
-                and not (
-                    not origins
-                    and request.method == "POST"
-                    and request.url.path.startswith("/api/v1/projects/")
-                    and request.url.path.endswith("/evidence/ingest")
-                )
-            )
-        ):
-            return JSONResponse({"detail": "Forbidden"}, status_code=403)
-        return await forward(request)
-
-    @app.post("/identity/login")
-    def login(credentials: LoginRequest, request: Request, response: Response) -> dict[str, str]:
-        peer = request.client.host if request.client else "unknown"
-        result = service.login(credentials.username, credentials.password, peer)
-        if result is None:
-            raise HTTPException(status_code=401, detail="Invalid credentials or rate limit")
-        token, csrf = result
-        previous = request.cookies.get(SESSION_COOKIE)
-        if previous:
-            service.logout(previous)
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
-            secure=True,
-            httponly=True,
-            samesite="strict",
-            path="/",
-            max_age=28800,
-        )
-        return {"csrf_token": csrf}
-
-    @app.get("/identity/me")
-    def shared_identity(request: Request) -> dict[str, str]:
-        actor_id, csrf = browser.current(request)
-        return {"actor_id": actor_id, "csrf_token": csrf}
-
-    @app.get("/identity/projects")
-    def accessible_projects(request: Request) -> list[AccessibleProjectResponse]:
-        actor_id, _ = browser.current(request)
-        return [
-            AccessibleProjectResponse.model_validate(p)
-            for p in service.accessible_projects(actor_id)
-        ]
-
-    @app.post("/identity/logout")
-    def logout(request: Request, response: Response) -> dict[str, str]:
-        browser.require_csrf(request)
-        service.logout(request.cookies.get(SESSION_COOKIE, ""))
-        response.delete_cookie(
-            SESSION_COOKIE, secure=True, httponly=True, samesite="strict", path="/"
-        )
-        return {"status": "logged out"}
-
-    @app.get("/projects/{project_id}")
-    def project(project_id: str, request: Request) -> dict[str, str]:
-        actor_id, _ = browser.current(request)
-        if not service.can_access_project(actor_id, project_id):
-            raise HTTPException(status_code=404, detail="Project not found")
-        return {"id": project_id}
-
-    @app.post("/projects/{project_id}/invitations")
-    def create_invitation(project_id: str, request: Request) -> dict[str, str]:
-        actor_id = browser.require_csrf(request)
-        try:
-            return {"token": service.invite(actor_id, project_id)}
-        except PermissionError as exc:
-            raise HTTPException(status_code=404, detail="Project not found") from exc
-
-    @app.post("/identity/accept-invitation")
-    def accept_invitation(data: InvitationAcceptance, request: Request) -> dict[str, str]:
-        peer = request.client.host if request.client else "unknown"
-        if not service.allow_auth_attempt(peer):
-            raise HTTPException(status_code=429, detail="Rate limit exceeded")
-        try:
-            actor = service.accept_invitation(data.token, data.username, data.password)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=400, detail="Invalid invitation or credentials"
-            ) from exc
-        return {"actor_id": actor}
 
 
 def create_configured_app() -> FastAPI:

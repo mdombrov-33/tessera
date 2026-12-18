@@ -27,6 +27,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Identity, access and review authority](security/identity.md) — Authentication, authorization and independent review.
 - [Sensitive data, credentials and audit](security/data-governance.md) — Privacy boundaries, retention, erasure, credential storage and accountability.
 - [Trust boundaries and secure operations](security/trust-boundaries.md) — Execution isolation, threat prevention, diagnostics and deployment safety.
+- [Backend module structure](architecture/backend.md) — Routes, schemas, services, persistence and dependency rules.
 - [Platform architecture and persistence](architecture/platform.md) — Language ownership, modular monolith, PostgreSQL and artifacts.
 - [Frontend architecture](architecture/frontend.md) — React workbench, dependency selection and state ownership.
 - [Deployment topology](deployment/topology.md) — Compose-first images, profiles, persistence and operations.

@@ -1,148 +1,79 @@
-"""Persistence and credential operations for native evidence ingestion."""
+"""Native evidence ingestion and authorized metadata retrieval."""
 
-import hashlib
-import secrets
-import uuid
-
-from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestTrace
-from tessera_backend.domains.evidence.models import (
-    IngestionCredential,
-    StoredSpan,
-    StoredTrace,
-    StoredTraceRevision,
+from tessera_backend.domains.evidence.errors import (
+    EvidenceConflict,
+    EvidenceNotFound,
+    InvalidEvidenceLimit,
 )
+from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
+from tessera_backend.domains.evidence.repository import EvidenceRepository
 from tessera_backend.domains.evidence.trace_revisions import should_store_trace_revision
-from tessera_backend.domains.identity.projects import lock_project_for_write, owns_project
+from tessera_backend.domains.identity.credentials import authorize_ingestion
+from tessera_backend.domains.identity.projects import require_project_access
 
 
 class EvidenceService:
     def __init__(self, engine: Engine) -> None:
-        self.engine = engine
-
-    def create_credential(self, actor_id: str, project_id: str) -> tuple[str, str]:
-        token = secrets.token_urlsafe(32)
-        credential_id = str(uuid.uuid4())
-        with Session(self.engine) as session, session.begin():
-            if not owns_project(session, actor_id, project_id):
-                raise PermissionError("project not found")
-            session.add(
-                IngestionCredential(
-                    id=credential_id,
-                    project_id=project_id,
-                    token_hash=hashlib.sha256(token.encode()).hexdigest(),
-                )
-            )
-        return credential_id, token
-
-    def revoke_credential(self, actor_id: str, project_id: str, credential_id: str) -> None:
-        with Session(self.engine) as session, session.begin():
-            if not owns_project(session, actor_id, project_id):
-                raise PermissionError("project not found")
-            lock_project_for_write(session, project_id)
-            credential = session.get(IngestionCredential, credential_id)
-            if not credential or credential.project_id != project_id:
-                raise LookupError("credential not found")
-            session.delete(credential)
+        self._engine = engine
 
     def ingest(self, project_id: str, token: str, batch: IngestBatch) -> None:
-        if not token or len(token) > 256:
-            raise PermissionError("invalid credential")
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        with Session(self.engine) as session, session.begin():
-            # Serialize project writes so concurrent retries and conflicts are deterministic.
-            project_exists = lock_project_for_write(session, project_id)
-            credential = session.scalar(
-                select(IngestionCredential).where(
-                    IngestionCredential.project_id == project_id,
-                    IngestionCredential.token_hash == digest,
-                )
-            )
-            if not project_exists or credential is None:
-                raise PermissionError("invalid credential")
+        with Session(self._engine) as session, session.begin():
+            authorize_ingestion(session, project_id, token)
+            repo = EvidenceRepository(session)
             for trace in batch.traces:
-                existing = session.get(StoredTrace, (project_id, trace.id))
-                previous = IngestTrace.model_validate(existing.metadata_json) if existing else None
-                if not should_store_trace_revision(previous, trace):
-                    continue
-                data = trace.model_dump(mode="json")
-                if existing:
-                    existing.metadata_json = data
-                else:
-                    session.add(StoredTrace(project_id=project_id, id=trace.id, metadata_json=data))
-                    session.flush()
-                session.add(
-                    StoredTraceRevision(
-                        project_id=project_id,
-                        trace_id=trace.id,
-                        revision=trace.revision,
-                        metadata_json=data,
-                    )
-                )
+                if should_store_trace_revision(repo.trace(project_id, trace.id), trace):
+                    repo.save_revision(project_id, trace)
             session.flush()
             for span in batch.spans:
-                if session.get(StoredTrace, (project_id, span.trace_id)) is None:
-                    raise ValueError("trace does not exist")
-                data = span.model_dump(mode="json")
-                existing_span = session.get(StoredSpan, (project_id, span.trace_id, span.id))
-                if existing_span and existing_span.metadata_json != data:
-                    raise ValueError("conflicting record")
-                if not existing_span:
-                    session.add(
-                        StoredSpan(
-                            project_id=project_id,
-                            trace_id=span.trace_id,
-                            id=span.id,
-                            metadata_json=data,
-                        )
-                    )
+                if repo.trace(project_id, span.trace_id) is None:
+                    raise EvidenceConflict("trace does not exist")
+                existing = repo.span(project_id, span.trace_id, span.id)
+                if existing is not None and existing.model_dump(mode="json") != span.model_dump(
+                    mode="json"
+                ):
+                    raise EvidenceConflict("conflicting record")
+                if existing is None:
+                    repo.add_span(project_id, span)
 
-    def read(self, project_id: str, limit: int, after: str | None) -> list[dict[str, object]]:
-        with Session(self.engine) as session:
-            query = select(StoredTrace).where(StoredTrace.project_id == project_id)
-            if after:
-                query = query.where(StoredTrace.id > after)
-            traces = session.scalars(query.order_by(StoredTrace.id).limit(limit)).all()
-            return [
-                IngestTrace.model_validate(trace.metadata_json).model_dump(mode="json")
-                for trace in traces
-            ]
+    def read(
+        self, actor_id: str, project_id: str, limit: int, after: str | None
+    ) -> list[IngestTrace]:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            if not 1 <= limit <= 100:
+                raise InvalidEvidenceLimit("Invalid limit")
+            return EvidenceRepository(session).traces(project_id, limit, after)
 
     def spans(
-        self, project_id: str, trace_id: str, limit: int, after: str | None
-    ) -> list[dict[str, object]]:
-        with Session(self.engine) as session:
-            query = select(StoredSpan).where(
-                StoredSpan.project_id == project_id, StoredSpan.trace_id == trace_id
-            )
-            if after:
-                query = query.where(StoredSpan.id > after)
-            return [
-                span.metadata_json
-                for span in session.scalars(query.order_by(StoredSpan.id).limit(limit)).all()
-            ]
+        self, actor_id: str, project_id: str, trace_id: str, limit: int, after: str | None
+    ) -> list[IngestSpan]:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            if not 1 <= limit <= 100:
+                raise InvalidEvidenceLimit("Invalid limit")
+            return EvidenceRepository(session).spans(project_id, trace_id, limit, after)
 
     def trace_revision(
-        self, project_id: str, trace_id: str, revision: int
-    ) -> dict[str, object] | None:
-        if not 1 <= revision <= 2147483647:
-            return None
-        with Session(self.engine) as session:
-            stored = session.get(StoredTraceRevision, (project_id, trace_id, revision))
-            return (
-                IngestTrace.model_validate(stored.metadata_json).model_dump(mode="json")
-                if stored
-                else None
-            )
+        self, actor_id: str, project_id: str, trace_id: str, revision: int
+    ) -> IngestTrace:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            result = EvidenceRepository(session).trace_revision(project_id, trace_id, revision)
+            if result is None:
+                raise EvidenceNotFound("Trace revision not found")
+            return result
 
     def span_version(
-        self, project_id: str, trace_id: str, span_id: str, version: str
-    ) -> dict[str, object] | None:
-        if version != "1":
-            return None
-        with Session(self.engine) as session:
-            stored = session.get(StoredSpan, (project_id, trace_id, span_id))
-            return stored.metadata_json if stored else None
+        self, actor_id: str, project_id: str, trace_id: str, span_id: str, version: str
+    ) -> IngestSpan:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            result = EvidenceRepository(session).span_version(
+                project_id, trace_id, span_id, version
+            )
+            if result is None:
+                raise EvidenceNotFound("Span version not found")
+            return result

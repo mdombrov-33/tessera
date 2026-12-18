@@ -36,7 +36,11 @@ export function ProjectOverview() {
 			await queryClient.resetQueries({ queryKey: ["identity"] });
 		},
 	});
-	const shared = !!query.data && !query.data.project_id;
+	const identity = query.data;
+	const personal = identity && "project_id" in identity ? identity : undefined;
+	const csrf =
+		identity && "csrf_token" in identity ? identity.csrf_token : undefined;
+	const shared = !!identity && !personal;
 	const projects = useQuery({
 		queryKey: ["projects", query.data?.actor_id],
 		queryFn: getProjects,
@@ -61,11 +65,11 @@ export function ProjectOverview() {
 	const project = shared
 		? (selected?.projectId ??
 			(!params.projectId ? defaultScope?.projectId : undefined))
-		: query.data?.project_id;
+		: personal?.project_id;
 	const environment = shared
 		? (selected?.environmentId ??
 			(!params.projectId ? defaultScope?.environmentId : undefined))
-		: query.data?.environment_id;
+		: personal?.environment_id;
 	useEffect(() => {
 		if (!params.projectId && project && environment)
 			void navigate({
@@ -269,12 +273,12 @@ export function ProjectOverview() {
 						Change project or environment
 					</button>
 				)}
-				{shared && query.data?.csrf_token && (
+				{shared && csrf && (
 					<button
 						type="button"
 						disabled={logout.isPending}
 						className="mt-5 block text-sm underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus"
-						onClick={() => logout.mutate(query.data.csrf_token)}
+						onClick={() => logout.mutate(csrf)}
 					>
 						{logout.isPending ? "Signing out…" : "Sign out"}
 					</button>

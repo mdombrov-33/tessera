@@ -1,5 +1,6 @@
 """Decide whether submitted trace metadata changes the current revision."""
 
+from tessera_backend.domains.evidence.errors import EvidenceConflict
 from tessera_backend.domains.evidence.ingestion_contract import IngestTrace
 
 
@@ -12,7 +13,7 @@ def should_store_trace_revision(previous: IngestTrace | None, incoming: IngestTr
     else:
         valid = _valid_trace_update(previous, incoming)
     if not valid:
-        raise ValueError("conflicting record")
+        raise EvidenceConflict("conflicting record")
     return True
 
 

@@ -23,6 +23,8 @@ def test_accepts_metadata_with_unresolved_parent() -> None:
         {"traces": [{"id": "t", "revision": 0}]},
         {"traces": [{"id": "t", "revision": "2"}]},
         {"traces": [{"id": "t", "revision": True}]},
+        {"traces": [{"id": "bad\x00id"}]},
+        {"spans": [{"id": "child", "trace_id": "bad\x00id", "name": "op"}]},
     ],
 )
 def test_rejects_invalid_batches(payload: dict[str, object]) -> None:

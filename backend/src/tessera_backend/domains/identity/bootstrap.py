@@ -6,6 +6,7 @@ import getpass
 from sqlalchemy import create_engine
 
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.domains.identity.sessions import SessionService
 from tessera_backend.settings import database_settings
 
 
@@ -25,7 +26,7 @@ def main() -> None:
     try:
         identity = IdentityService(engine)
         if args.reset_password:
-            identity.reset_local_owner_password(username, password)
+            SessionService(engine).reset_local_owner_password(username, password)
         else:
             identity.bootstrap_shared_owner(username, password)
     finally:

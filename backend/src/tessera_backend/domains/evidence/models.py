@@ -1,17 +1,9 @@
-"""Persistence for project-scoped ingestion credentials and metadata."""
+"""Persistence for project-scoped evidence metadata and snapshots."""
 
 from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tessera_backend.database import Base
-
-
-class IngestionCredential(Base):
-    __tablename__ = "ingestion_credentials"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
 
 
 class StoredTrace(Base):

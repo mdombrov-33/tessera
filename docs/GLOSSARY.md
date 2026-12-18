@@ -83,6 +83,7 @@ Use these terms consistently in code, schemas, docs and issue descriptions. Term
 - **Guardrail decision / intervention / recovery:** runtime enforcement outcome, resulting action and subsequent task behavior; evaluated independently of final success.
 - **Inclusion probability / statistical weight:** probability an eligible unit enters a defined sample and the design-dependent weight used for inference.
 - **Individual annotation / finalized label:** a reviewer's recorded judgment, and the authoritative judgment established under an explicit policy. Neither overwrites the other.
+- **Ingestion credential:** revocable machine credential scoped to submitting evidence to one project. Grants neither browser access nor evaluation authority.
 - **Installation:** running self-hosted Tessera services and infrastructure, configured by the operator.
 - **Intervention proposal / verification requirement:** candidate application change and predefined evidence or acceptance condition used to assess it.
 - **Intervention:** proposed or implemented change intended to improve application behavior, linked to verification evidence.
