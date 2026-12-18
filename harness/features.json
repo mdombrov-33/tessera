@@ -396,7 +396,7 @@
       "id": "TRC-002",
       "milestone": "M02",
       "title": "Authenticated native ingestion",
-      "status": "in-progress",
+      "status": "verified",
       "depends_on": [
         "TRC-001"
       ],
@@ -413,7 +413,18 @@
         "Ingestion and privacy integration tests",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Backend and PostgreSQL ingestion and migration integration checks",
+          "command": "just check-backend; backend/.venv/bin/pytest -q backend/tests/integration/test_ingestion.py backend/tests/integration/test_migrations.py",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/TRC-002.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/TRC-002.md"
+      }
     },
     {
       "id": "TRC-003",
