@@ -3,6 +3,7 @@ import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
 import type { paths } from "@/api/schema";
 import { SpanTree } from "./span-tree";
+import { TraceLookup } from "./trace-lookup";
 
 const api = createClient<paths>({ baseUrl: window.location.origin });
 
@@ -79,6 +80,15 @@ export function Explore() {
 			<div className="grid gap-8 pt-6 min-[901px]:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)]">
 				<section aria-label="Traces">
 					<h2 className="font-bold">Traces</h2>
+					<TraceLookup
+						onOpen={(id) => {
+							window.location.href = link({
+								trace: id,
+								span: null,
+								spanAfter: null,
+							});
+						}}
+					/>
 					{traces.isPending && <p role="status">Loading traces…</p>}
 					{traces.isError && <p role="alert">{traces.error.message}</p>}
 					{traces.data?.length === 0 && (
