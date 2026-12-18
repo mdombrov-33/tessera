@@ -5,7 +5,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from tessera_backend.domains.evidence.ingestion_contract import IngestTrace
-from tessera_backend.domains.evidence.models import StoredOtlpProvenance
+from tessera_backend.domains.evidence.models import StoredOtlpProvenance, StoredTrace
 from tessera_backend.domains.evidence.otlp_mapping import MAPPING_VERSION, NormalizedSpan
 from tessera_backend.domains.evidence.repository import EvidenceRepository
 from tessera_backend.domains.identity.credentials import authorize_ingestion
@@ -19,11 +19,15 @@ class OtlpService:
     def ingest(self, project_id: str, token: str, spans: list[NormalizedSpan]) -> int:
         rejected = 0
         with Session(self._engine) as session, session.begin():
-            authorize_ingestion(session, project_id, token)
+            environment_id = authorize_ingestion(session, project_id, token)
             repo = EvidenceRepository(session)
             for item in spans:
                 span = item.span
                 trace = repo.trace(project_id, span.trace_id)
+                stored = session.get(StoredTrace, (project_id, span.trace_id))
+                if stored is not None and stored.environment_id != environment_id:
+                    rejected += 1
+                    continue
                 if trace is not None:
                     known_source = session.scalar(
                         select(StoredOtlpProvenance.span_id)
@@ -53,7 +57,7 @@ class OtlpService:
                         rejected += 1
                     continue
                 if trace is None:
-                    repo.save_revision(project_id, IngestTrace(id=span.trace_id))
+                    repo.save_revision(project_id, IngestTrace(id=span.trace_id), environment_id)
                 repo.add_span(project_id, span)
                 session.flush()
                 session.add(

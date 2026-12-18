@@ -442,6 +442,11 @@ export interface components {
             /** Ended At */
             ended_at?: string | null;
         };
+        /** IngestionCredentialRequest */
+        IngestionCredentialRequest: {
+            /** Environment Id */
+            environment_id?: string | null;
+        };
         /** IngestionCredentialResponse */
         IngestionCredentialResponse: {
             /** Id */
@@ -647,7 +652,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IngestionCredentialRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -852,6 +861,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 after?: string | null;
+                environment_id?: string | null;
             };
             header?: never;
             path: {
@@ -883,7 +893,9 @@ export interface operations {
     };
     get_trace_revision_api_v1_projects__project_id__evidence_traces__trace_id__revisions__revision__get: {
         parameters: {
-            query?: never;
+            query?: {
+                environment_id?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -916,7 +928,9 @@ export interface operations {
     };
     get_span_version_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__versions__version__get: {
         parameters: {
-            query?: never;
+            query?: {
+                environment_id?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -953,6 +967,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 after?: string | null;
+                environment_id?: string | null;
             };
             header?: never;
             path: {

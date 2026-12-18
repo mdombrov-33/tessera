@@ -66,15 +66,25 @@ def evidence_router(
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces")
     def list_traces(
-        project_id: ResourceId, request: Request, limit: int = 50, after: Cursor = None
+        project_id: ResourceId,
+        request: Request,
+        limit: int = 50,
+        after: Cursor = None,
+        environment_id: str | None = None,
     ) -> list[IngestTrace]:
-        return evidence.read(browser.actor(request), project_id, limit, after)
+        return evidence.read(browser.actor(request), project_id, limit, after, environment_id)
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/revisions/{revision}")
     def get_trace_revision(
-        project_id: ResourceId, trace_id: ResourceId, revision: int, request: Request
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        revision: int,
+        request: Request,
+        environment_id: str | None = None,
     ) -> IngestTrace:
-        return evidence.trace_revision(browser.actor(request), project_id, trace_id, revision)
+        return evidence.trace_revision(
+            browser.actor(request), project_id, trace_id, revision, environment_id
+        )
 
     @router.get(
         "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}/versions/{version}"
@@ -85,8 +95,11 @@ def evidence_router(
         span_id: ResourceId,
         version: str,
         request: Request,
+        environment_id: str | None = None,
     ) -> IngestSpan:
-        return evidence.span_version(browser.actor(request), project_id, trace_id, span_id, version)
+        return evidence.span_version(
+            browser.actor(request), project_id, trace_id, span_id, version, environment_id
+        )
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans")
     def list_spans(
@@ -95,7 +108,10 @@ def evidence_router(
         request: Request,
         limit: int = 50,
         after: Cursor = None,
+        environment_id: str | None = None,
     ) -> list[IngestSpan]:
-        return evidence.spans(browser.actor(request), project_id, trace_id, limit, after)
+        return evidence.spans(
+            browser.actor(request), project_id, trace_id, limit, after, environment_id
+        )
 
     return router

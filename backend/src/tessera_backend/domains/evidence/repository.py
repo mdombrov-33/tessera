@@ -29,13 +29,22 @@ class EvidenceRepository:
         row = self.session.get(StoredSpan, (project_id, trace_id, span_id))
         return IngestSpan.model_validate(row.metadata_json) if row else None
 
-    def save_revision(self, project_id: str, trace: IngestTrace) -> None:
+    def save_revision(
+        self, project_id: str, trace: IngestTrace, environment_id: str | None = None
+    ) -> None:
         data = trace.model_dump(mode="json")
         existing = self.session.get(StoredTrace, (project_id, trace.id))
         if existing:
             existing.metadata_json = data
         else:
-            self.session.add(StoredTrace(project_id=project_id, id=trace.id, metadata_json=data))
+            self.session.add(
+                StoredTrace(
+                    project_id=project_id,
+                    id=trace.id,
+                    metadata_json=data,
+                    environment_id=environment_id,
+                )
+            )
             self.session.flush()
         self.session.add(
             StoredTraceRevision(
@@ -56,8 +65,12 @@ class EvidenceRepository:
             )
         )
 
-    def traces(self, project_id: str, limit: int, after: str | None) -> list[IngestTrace]:
+    def traces(
+        self, project_id: str, limit: int, after: str | None, environment_id: str | None = None
+    ) -> list[IngestTrace]:
         query = select(StoredTrace).where(StoredTrace.project_id == project_id)
+        if environment_id is not None:
+            query = query.where(StoredTrace.environment_id == environment_id)
         if after:
             query = query.where(StoredTrace.id > after)
         return [

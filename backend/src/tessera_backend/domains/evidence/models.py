@@ -11,6 +11,7 @@ class StoredTrace(Base):
 
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    environment_id: Mapped[str | None] = mapped_column(ForeignKey("environments.id"), nullable=True)
     metadata_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
 
 

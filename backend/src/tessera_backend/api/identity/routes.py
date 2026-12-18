@@ -1,6 +1,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Request, Response
+from pydantic import BaseModel
 
 from tessera_backend.api.browser_session import SESSION_COOKIE, BrowserSession
 from tessera_backend.api.identity.schemas import (
@@ -26,6 +27,10 @@ from tessera_backend.domains.identity.sessions import SessionService
 ResourceId = Annotated[str, Path(pattern=r"^[^\x00]+$")]
 
 
+class IngestionCredentialRequest(BaseModel):
+    environment_id: str | None = None
+
+
 def identity_router(
     identity: IdentityService,
     sessions: SessionService,
@@ -44,9 +49,11 @@ def identity_router(
 
     @router.post("/api/v1/projects/{project_id}/ingestion-credentials")
     def create_ingestion_credential(
-        project_id: ResourceId, request: Request
+        project_id: ResourceId, request: Request, body: IngestionCredentialRequest | None = None
     ) -> IngestionCredentialResponse:
-        credential_id, token = credentials.create(browser.require_csrf(request), project_id)
+        credential_id, token = credentials.create(
+            browser.require_csrf(request), project_id, body.environment_id if body else None
+        )
         return IngestionCredentialResponse(id=credential_id, token=token)
 
     @router.delete("/api/v1/projects/{project_id}/ingestion-credentials/{credential_id}")
