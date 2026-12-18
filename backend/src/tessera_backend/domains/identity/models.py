@@ -115,4 +115,5 @@ class IngestionCredential(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    environment_id: Mapped[str | None] = mapped_column(ForeignKey("environments.id"), nullable=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)

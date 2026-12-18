@@ -1,5 +1,12 @@
 # Native metadata ingestion (first increment)
 
+Credential creation accepts an optional `environment_id` belonging to the project. Evidence
+ingested using that credential is associated with that environment; a credential for a different
+environment cannot append to an existing trace. Omitting the environment retains project-scoped
+behavior. Previously stored credentials and traces remain unscoped; they are not assigned to the
+default environment. Trace list, revision, span list and span version reads accept an optional
+`environment_id` query to restrict results. Authorization remains project-based.
+
 This API is under development. A project owner creates a credential using `POST /api/v1/projects/{project_id}/ingestion-credentials`, with the same browser authentication and CSRF protections as other account changes. The response contains an `id` and a `token`; the token is returned only once. Revoke it with `DELETE /api/v1/projects/{project_id}/ingestion-credentials/{id}`. Personal mode uses the local owner. In shared mode sign in first and provide the same-origin and CSRF headers. Protect the token like a password.
 
 Send JSON to `POST /api/v1/projects/{project_id}/evidence/ingest` with `Authorization: Bearer <token>`. For example:
