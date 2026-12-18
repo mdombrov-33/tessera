@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/evidence/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Snapshot */
+        post: operations["create_snapshot_api_v1_projects__project_id__evidence_snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Snapshot */
+        get: operations["read_snapshot_api_v1_projects__project_id__evidence_snapshots__snapshot_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/ingestion-credentials": {
         parameters: {
             query?: never;
@@ -98,6 +132,40 @@ export interface paths {
         };
         /** List Traces */
         get: operations["list_traces_api_v1_projects__project_id__evidence_traces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Trace Revision */
+        get: operations["get_trace_revision_api_v1_projects__project_id__evidence_traces__trace_id__revisions__revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Span Version */
+        get: operations["get_span_version_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__versions__version__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -229,6 +297,49 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Availability */
+        Availability: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "unavailable" | "unknown";
+            /** Reason */
+            reason?: ("not_captured" | "redacted" | "deleted") | null;
+        };
+        /** CreateSnapshot */
+        CreateSnapshot: {
+            target: components["schemas"]["Reference"];
+            /** Evidence */
+            evidence: components["schemas"]["SnapshotSelection"][];
+        };
+        /** EvaluationSnapshot */
+        EvaluationSnapshot: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            /** Project Id */
+            project_id: string;
+            /** Id */
+            id: string;
+            target: components["schemas"]["Reference"];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceVersion"][];
+            /**
+             * Provenance
+             * @default []
+             */
+            provenance: components["schemas"]["ProvenanceReference"][];
+        };
+        /** EvidenceVersion */
+        EvidenceVersion: {
+            target: components["schemas"]["Reference"];
+            /** Version Id */
+            version_id: string;
+            availability: components["schemas"]["Availability"];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -241,6 +352,35 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** ProvenanceReference */
+        ProvenanceReference: {
+            /** Kind */
+            kind: string;
+            /** Resource Id */
+            resource_id: string;
+            /** Version Id */
+            version_id?: string | null;
+        };
+        /** Reference */
+        Reference: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "session" | "trace" | "span" | "artifact";
+            /** Id */
+            id: string;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /** SnapshotSelection */
+        SnapshotSelection: {
+            target: components["schemas"]["Reference"];
+            /** Version Id */
+            version_id: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -334,6 +474,73 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    create_snapshot_api_v1_projects__project_id__evidence_snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSnapshot"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_snapshot_api_v1_projects__project_id__evidence_snapshots__snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -509,6 +716,77 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trace_revision_api_v1_projects__project_id__evidence_traces__trace_id__revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_span_version_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+                span_id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
