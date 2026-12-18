@@ -452,7 +452,7 @@
       "id": "TRC-004",
       "milestone": "M02",
       "title": "Trace/session exploration and docking",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "TRC-003",
         "FND-004"
