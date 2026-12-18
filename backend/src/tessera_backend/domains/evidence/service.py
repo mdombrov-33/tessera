@@ -75,6 +75,33 @@ class EvidenceService:
                 raise InvalidEvidenceLimit("Invalid limit")
             return EvidenceRepository(session).spans(project_id, trace_id, limit, after)
 
+    def current_trace(
+        self, actor_id: str, project_id: str, trace_id: str, environment_id: str | None = None
+    ) -> IngestTrace:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
+            result = EvidenceRepository(session).trace(project_id, trace_id)
+            if result is None:
+                raise EvidenceNotFound("Trace not found")
+            return result
+
+    def current_span(
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        span_id: str,
+        environment_id: str | None = None,
+    ) -> IngestSpan:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
+            result = EvidenceRepository(session).span(project_id, trace_id, span_id)
+            if result is None:
+                raise EvidenceNotFound("Span not found")
+            return result
+
     def trace_revision(
         self,
         actor_id: str,

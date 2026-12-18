@@ -58,6 +58,50 @@ export function Explore() {
 			return data;
 		},
 	});
+	const currentTrace = useQuery({
+		queryKey: ["trace", projectId, environmentId, traceId],
+		enabled: !!traceId,
+		retry: false,
+		queryFn: async () => {
+			const { data, response } = await api.GET(
+				"/api/v1/projects/{project_id}/evidence/traces/{trace_id}",
+				{
+					params: {
+						path: { project_id: projectId, trace_id: traceId ?? "" },
+						query: { environment_id: environmentId },
+					},
+				},
+			);
+			if (!response.ok || !data)
+				throw new Error("This trace is unavailable in this environment.");
+			return data;
+		},
+	});
+	const currentSpan = useQuery({
+		queryKey: ["span", projectId, environmentId, traceId, spanId],
+		enabled: !!traceId && !!spanId,
+		retry: false,
+		queryFn: async () => {
+			const { data, response } = await api.GET(
+				"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}",
+				{
+					params: {
+						path: {
+							project_id: projectId,
+							trace_id: traceId ?? "",
+							span_id: spanId ?? "",
+						},
+						query: { environment_id: environmentId },
+					},
+				},
+			);
+			if (!response.ok || !data)
+				throw new Error(
+					"The selected span is unavailable in this environment.",
+				);
+			return data;
+		},
+	});
 	function link(changes: Record<string, string | null>) {
 		const next = new URLSearchParams(url.search);
 		for (const [key, value] of Object.entries(changes))
@@ -65,7 +109,7 @@ export function Explore() {
 		const search = next.toString();
 		return `${url.pathname}${search ? `?${search}` : ""}`;
 	}
-	const selected = spans.data?.find((span) => span.id === spanId);
+	const selected = currentSpan.data;
 	return (
 		<main id="main-content" tabIndex={-1} className="p-5 min-[601px]:p-9">
 			<header className="border-b border-rule pb-6">
@@ -140,6 +184,20 @@ export function Explore() {
 					{traceId && (
 						<>
 							<p className="mt-3 font-mono text-xs break-all">{traceId}</p>
+							{currentTrace.isPending && <p role="status">Loading trace…</p>}
+							{currentTrace.isError && (
+								<p role="alert">{currentTrace.error.message}</p>
+							)}
+							{currentTrace.data && (
+								<dl className="mt-3 text-sm">
+									<dt>Execution</dt>
+									<dd>{currentTrace.data.outcome}</dd>
+									<dt>Started</dt>
+									<dd>{currentTrace.data.started_at ?? "Unavailable"}</dd>
+									<dt>Ended</dt>
+									<dd>{currentTrace.data.ended_at ?? "Unavailable"}</dd>
+								</dl>
+							)}
 							<p className="mt-2 text-xs text-body-muted">
 								Showing current spans. A revision-specific span view is not
 								available yet.
@@ -177,10 +235,11 @@ export function Explore() {
 											First operations
 										</a>
 									)}
-									{spanId && !selected && (
-										<p role="status">
-											The selected span is unavailable in this view.
-										</p>
+									{spanId && currentSpan.isPending && (
+										<p role="status">Loading selected span…</p>
+									)}
+									{spanId && currentSpan.isError && (
+										<p role="status">{currentSpan.error.message}</p>
 									)}
 									{selected && (
 										<section className="mt-6 border-t border-rule pt-4">

@@ -26,9 +26,12 @@ def test_environment_bound_credential_isolates_trace_evidence(identity_database:
     app = create_app(identity_engine=identity_database, mode="personal")
     with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
         base = f"/api/v1/projects/{owner.project_id}"
-        assert client.post(
-            base + "/ingestion-credentials", json={"environment_id": "not-an-environment"}
-        ).status_code == 404
+        assert (
+            client.post(
+                base + "/ingestion-credentials", json={"environment_id": "not-an-environment"}
+            ).status_code
+            == 404
+        )
         scoped = client.post(
             base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
         )
@@ -54,6 +57,18 @@ def test_environment_bound_credential_isolates_trace_evidence(identity_database:
                 ingest, json={"traces": [{"id": "scoped"}]}, headers=legacy_headers
             ).status_code
             == 409
+        )
+        assert (
+            client.get(
+                base + "/evidence/traces/scoped", params={"environment_id": owner.environment_id}
+            ).json()["id"]
+            == "scoped"
+        )
+        assert (
+            client.get(
+                base + "/evidence/traces/old", params={"environment_id": owner.environment_id}
+            ).status_code
+            == 404
         )
         traces = client.get(
             base + "/evidence/traces", params={"environment_id": owner.environment_id}
@@ -104,6 +119,8 @@ def test_ingestion_http_flow(identity_database: Engine) -> None:
             ).status_code
             == 200
         )
+        assert client.get(base + "/evidence/traces/trace/spans/child").json()["name"] == "work"
+        assert client.get(base + "/evidence/traces/trace/spans/absent").status_code == 404
         assert len(client.get(base + "/evidence/traces/trace/spans").json()) == 2
         assert client.delete(base + "/ingestion-credentials/" + credential["id"]).status_code == 200
         assert client.post(ingest, json=batch, headers=headers).status_code == 401

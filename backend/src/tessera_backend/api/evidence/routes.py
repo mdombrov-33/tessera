@@ -74,6 +74,27 @@ def evidence_router(
     ) -> list[IngestTrace]:
         return evidence.read(browser.actor(request), project_id, limit, after, environment_id)
 
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}")
+    def get_current_trace(
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        request: Request,
+        environment_id: str | None = None,
+    ) -> IngestTrace:
+        return evidence.current_trace(browser.actor(request), project_id, trace_id, environment_id)
+
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}")
+    def get_current_span(
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        span_id: ResourceId,
+        request: Request,
+        environment_id: str | None = None,
+    ) -> IngestSpan:
+        return evidence.current_span(
+            browser.actor(request), project_id, trace_id, span_id, environment_id
+        )
+
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/revisions/{revision}")
     def get_trace_revision(
         project_id: ResourceId,
