@@ -430,7 +430,7 @@
       "id": "TRC-003",
       "milestone": "M02",
       "title": "OTLP normalization and diagnostic profiles",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "TRC-002"
       ],
