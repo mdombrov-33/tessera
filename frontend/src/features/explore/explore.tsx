@@ -73,7 +73,13 @@ export function Explore() {
 				},
 			);
 			if (!response.ok || !data)
-				throw new Error("This trace is unavailable in this environment.");
+				throw new Error(
+					response.status === 404
+						? "This trace is unavailable in this environment."
+						: response.status === 403
+							? "You do not have access to this evidence."
+							: "Could not load trace.",
+				);
 			return data;
 		},
 	});
@@ -97,7 +103,11 @@ export function Explore() {
 			);
 			if (!response.ok || !data)
 				throw new Error(
-					"The selected span is unavailable in this environment.",
+					response.status === 404
+						? "The selected span is unavailable in this environment."
+						: response.status === 403
+							? "You do not have access to this evidence."
+							: "Could not load selected span.",
 				);
 			return data;
 		},
