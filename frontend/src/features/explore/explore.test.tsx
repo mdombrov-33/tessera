@@ -59,3 +59,51 @@ test("explains that older evidence without an environment is excluded", async ()
 	expect(view.getByText(/Older evidence without an environment/)).toBeTruthy();
 	vi.unstubAllGlobals();
 });
+
+test.each([
+	[403, "You do not have access to this capture."],
+	[404, "This capture is unavailable in this environment."],
+	[500, "Could not load capture."],
+])("capture status %i has an accurate message", async (status, message) => {
+	cleanup();
+	window.history.replaceState({}, "", "/explore?trace=abc&capture=xyz");
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async () => new Response(null, { status })),
+	);
+	const { Explore } = await import("./explore");
+	render(
+		<QueryClientProvider
+			client={
+				new QueryClient({ defaultOptions: { queries: { retry: false } } })
+			}
+		>
+			<Explore />
+		</QueryClientProvider>,
+	);
+	expect(await screen.findByText(message)).toBeTruthy();
+	vi.unstubAllGlobals();
+});
+
+test("capture network failure is reported as a load error", async () => {
+	cleanup();
+	window.history.replaceState({}, "", "/explore?trace=abc&capture=xyz");
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async () => {
+			throw new TypeError("network failed");
+		}),
+	);
+	const { Explore } = await import("./explore");
+	render(
+		<QueryClientProvider
+			client={
+				new QueryClient({ defaultOptions: { queries: { retry: false } } })
+			}
+		>
+			<Explore />
+		</QueryClientProvider>,
+	);
+	expect(await screen.findByText("Could not load capture.")).toBeTruthy();
+	vi.unstubAllGlobals();
+});

@@ -14,7 +14,9 @@ def mount_frontend(app: FastAPI, frontend_dist: Path) -> None:
     app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
 
     @app.get("/", include_in_schema=False)
-    @app.get("/projects/{project_id}/environments/{environment_id}/explore", include_in_schema=False)
+    @app.get(
+        "/projects/{project_id}/environments/{environment_id}/explore", include_in_schema=False
+    )
     @app.get("/projects/{project_id}/environments/{environment_id}", include_in_schema=False)
     def workbench() -> FileResponse:
         return FileResponse(index)

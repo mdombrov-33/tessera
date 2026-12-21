@@ -5,9 +5,11 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -621,7 +623,8 @@ def test_capture_rejects_over_limit_and_handles_erased_reference(identity_databa
         with identity_database.begin() as connection:
             connection.execute(
                 text(
-                    "DELETE FROM evidence_spans WHERE project_id = :project AND trace_id = 'trace' AND id = 'first'"
+                    "DELETE FROM evidence_spans WHERE project_id = :project "
+                    "AND trace_id = 'trace' AND id = 'first'"
                 ),
                 {"project": owner.project_id},
             )
@@ -678,22 +681,28 @@ def test_capture_and_ingestion_are_transactionally_consistent(identity_database:
             )
             barrier = Barrier(2)
 
-            def capture():
+            def capture(barrier: Barrier = barrier, trace_id: str = trace_id) -> Response:
                 barrier.wait()
-                return client.post(
-                    base + f"/evidence/traces/{trace_id}/captures",
-                    json={"environment_id": owner.environment_id},
+                return cast(
+                    Response,
+                    client.post(
+                        base + f"/evidence/traces/{trace_id}/captures",
+                        json={"environment_id": owner.environment_id},
+                    ),
                 )
 
-            def update():
+            def update(barrier: Barrier = barrier, trace_id: str = trace_id) -> Response:
                 barrier.wait()
-                return client.post(
-                    ingest,
-                    headers=headers,
-                    json={
-                        "traces": [{"id": trace_id, "revision": 2, "outcome": "succeeded"}],
-                        "spans": [{"id": "new", "trace_id": trace_id, "name": "new"}],
-                    },
+                return cast(
+                    Response,
+                    client.post(
+                        ingest,
+                        headers=headers,
+                        json={
+                            "traces": [{"id": trace_id, "revision": 2, "outcome": "succeeded"}],
+                            "spans": [{"id": "new", "trace_id": trace_id, "name": "new"}],
+                        },
+                    ),
                 )
 
             with ThreadPoolExecutor(max_workers=2) as pool:

@@ -20,8 +20,8 @@ from tessera_backend.api.middleware.security import (
     register_personal_origin,
     register_shared_origin,
 )
-from tessera_backend.domains.evidence.otlp import OtlpService
 from tessera_backend.domains.evidence.captures import CaptureService
+from tessera_backend.domains.evidence.otlp import OtlpService
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.evidence.snapshots import SnapshotService
 from tessera_backend.domains.identity.credentials import IngestionCredentialService

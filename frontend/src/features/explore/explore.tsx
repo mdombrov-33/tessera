@@ -9,7 +9,10 @@ import { SpanTimeline } from "./span-timeline";
 import { SpanTree } from "./span-tree";
 import { TraceLookup } from "./trace-lookup";
 
-const api = createClient<paths>({ baseUrl: window.location.origin });
+const api = createClient<paths>({
+	baseUrl: window.location.origin,
+	fetch: (request) => globalThis.fetch(request),
+});
 
 export function Explore() {
 	const { projectId, environmentId } = useParams({ strict: false }) as {
@@ -130,25 +133,35 @@ export function Explore() {
 		enabled: !!traceId && !!captureId,
 		retry: false,
 		queryFn: async () => {
-			const { data, response } = await api.GET(
-				"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}",
-				{
-					params: {
-						path: {
-							project_id: projectId,
-							trace_id: traceId ?? "",
-							capture_id: captureId ?? "",
-						},
-						query: {
-							environment_id: environmentId,
-							after: spanAfter ?? undefined,
-							selected: spanId ?? undefined,
+			const { data, response } = await api
+				.GET(
+					"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}",
+					{
+						params: {
+							path: {
+								project_id: projectId,
+								trace_id: traceId ?? "",
+								capture_id: captureId ?? "",
+							},
+							query: {
+								environment_id: environmentId,
+								after: spanAfter ?? undefined,
+								selected: spanId ?? undefined,
+							},
 						},
 					},
-				},
-			);
+				)
+				.catch(() => {
+					throw new Error("Could not load capture.");
+				});
 			if (!response.ok || !data)
-				throw new Error("This capture is unavailable in this environment.");
+				throw new Error(
+					response.status === 403
+						? "You do not have access to this capture."
+						: response.status === 404
+							? "This capture is unavailable in this environment."
+							: "Could not load capture.",
+				);
 			return data;
 		},
 	});
