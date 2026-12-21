@@ -74,13 +74,19 @@ export function ExplorerLayout({
 				>
 					Reset layout
 				</button>
-				<a className="underline" href="#trace-details">
+				<a
+					className="hidden underline min-[901px]:inline"
+					href="#trace-details"
+				>
 					Skip to trace details
 				</a>
 			</div>
 			<div className="mt-4 flex gap-4 text-sm min-[901px]:hidden">
 				<button
 					type="button"
+					className={
+						mobilePanel === "traces" ? "font-bold underline" : "underline"
+					}
 					aria-pressed={mobilePanel === "traces"}
 					onClick={() => setMobilePanel("traces")}
 				>
@@ -88,6 +94,9 @@ export function ExplorerLayout({
 				</button>
 				<button
 					type="button"
+					className={
+						mobilePanel === "details" ? "font-bold underline" : "underline"
+					}
 					aria-pressed={mobilePanel === "details"}
 					onClick={() => setMobilePanel("details")}
 				>
