@@ -106,6 +106,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Capture */
+        post: operations["create_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Capture */
+        get: operations["read_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures__capture_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/evidence/ingest": {
         parameters: {
             query?: never;
@@ -375,6 +409,11 @@ export interface components {
             /** Reason */
             reason?: ("not_captured" | "redacted" | "deleted") | null;
         };
+        /** CreateCapture */
+        CreateCapture: {
+            /** Environment Id */
+            environment_id: string;
+        };
         /** CreateSnapshot */
         CreateSnapshot: {
             target: components["schemas"]["Reference"];
@@ -416,6 +455,14 @@ export interface components {
             /** Version Id */
             version_id: string;
             availability: components["schemas"]["Availability"];
+        };
+        /** ExplorerCapture */
+        ExplorerCapture: {
+            /** Id */
+            id: string;
+            trace: components["schemas"]["IngestTrace"];
+            /** Spans */
+            spans: components["schemas"]["IngestSpan"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -798,6 +845,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCapture"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerCapture"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures__capture_id__get: {
+        parameters: {
+            query: {
+                environment_id: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerCapture"];
                 };
             };
             /** @description Validation Error */

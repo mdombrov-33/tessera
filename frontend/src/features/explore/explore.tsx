@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
 import type { paths } from "@/api/schema";
+import { getIdentity } from "@/features/identity/identity-api";
 import { ExplorerLayout } from "./layout";
 import { SpanDiagnostics } from "./span-diagnostics";
 import { SpanTimeline } from "./span-timeline";
@@ -18,6 +19,7 @@ export function Explore() {
 	const url = new URL(window.location.href);
 	const traceId = url.searchParams.get("trace");
 	const spanId = url.searchParams.get("span");
+	const captureId = url.searchParams.get("capture");
 	const after = url.searchParams.get("after");
 	const spanAfter = url.searchParams.get("spanAfter");
 	const query = { environment_id: environmentId, limit: 50, after };
@@ -40,7 +42,7 @@ export function Explore() {
 	});
 	const spans = useQuery({
 		queryKey: ["spans", projectId, environmentId, traceId, spanAfter],
-		enabled: !!traceId,
+		enabled: !!traceId && !captureId,
 		retry: false,
 		queryFn: async () => {
 			const { data, response } = await api.GET(
@@ -63,7 +65,7 @@ export function Explore() {
 	});
 	const currentTrace = useQuery({
 		queryKey: ["trace", projectId, environmentId, traceId],
-		enabled: !!traceId,
+		enabled: !!traceId && !captureId,
 		retry: false,
 		queryFn: async () => {
 			const { data, response } = await api.GET(
@@ -88,7 +90,7 @@ export function Explore() {
 	});
 	const currentSpan = useQuery({
 		queryKey: ["span", projectId, environmentId, traceId, spanId],
-		enabled: !!traceId && !!spanId,
+		enabled: !!traceId && !!spanId && !captureId,
 		retry: false,
 		queryFn: async () => {
 			const { data, response } = await api.GET(
@@ -115,6 +117,48 @@ export function Explore() {
 			return data;
 		},
 	});
+	const capture = useQuery({
+		queryKey: ["capture", projectId, environmentId, traceId, captureId],
+		enabled: !!traceId && !!captureId,
+		retry: false,
+		queryFn: async () => {
+			const { data, response } = await api.GET(
+				"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}",
+				{
+					params: {
+						path: {
+							project_id: projectId,
+							trace_id: traceId ?? "",
+							capture_id: captureId ?? "",
+						},
+						query: { environment_id: environmentId },
+					},
+				},
+			);
+			if (!response.ok || !data)
+				throw new Error("This capture is unavailable in this environment.");
+			return data;
+		},
+	});
+	async function createCapture() {
+		const identity = await getIdentity();
+		const csrf = "csrf_token" in identity ? identity.csrf_token : undefined;
+		const { data, response } = await api.POST(
+			"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures",
+			{
+				params: { path: { project_id: projectId, trace_id: traceId ?? "" } },
+				body: { environment_id: environmentId },
+				headers: csrf ? { "X-CSRF-Token": csrf } : {},
+			},
+		);
+		if (!response.ok || !data) {
+			window.alert(
+				"Could not capture this trace. Captures are limited to 1000 operations.",
+			);
+			return;
+		}
+		window.location.href = link({ capture: data.id, spanAfter: null });
+	}
 	function link(changes: Record<string, string | null>) {
 		const next = new URLSearchParams(url.search);
 		for (const [key, value] of Object.entries(changes))
@@ -122,7 +166,11 @@ export function Explore() {
 		const search = next.toString();
 		return `${url.pathname}${search ? `?${search}` : ""}`;
 	}
-	const selected = currentSpan.data;
+	const selected = captureId
+		? capture.data?.spans.find((span) => span.id === spanId)
+		: currentSpan.data;
+	const shownTrace = captureId ? capture.data?.trace : currentTrace.data;
+	const shownSpans = captureId ? capture.data?.spans : spans.data;
 	return (
 		<main id="main-content" tabIndex={-1} className="p-5 min-[601px]:p-9">
 			<header className="border-b border-rule pb-6">
@@ -143,6 +191,7 @@ export function Explore() {
 							onOpen={(id) => {
 								window.location.href = link({
 									trace: id,
+									capture: null,
 									span: null,
 									spanAfter: null,
 								});
@@ -160,6 +209,7 @@ export function Explore() {
 										className="font-mono text-sm break-all underline"
 										href={link({
 											trace: trace.id,
+											capture: null,
 											span: null,
 											spanAfter: null,
 										})}
@@ -205,49 +255,76 @@ export function Explore() {
 						{traceId && (
 							<>
 								<p className="mt-3 font-mono text-xs break-all">{traceId}</p>
-								{currentTrace.isPending && <p role="status">Loading trace…</p>}
-								{currentTrace.isError && (
+								{!captureId && currentTrace.isPending && (
+									<p role="status">Loading trace…</p>
+								)}
+								{!captureId && currentTrace.isError && (
 									<p role="alert">{currentTrace.error.message}</p>
 								)}
-								{currentTrace.data && (
+								{shownTrace && (
 									<dl className="mt-3 text-sm">
 										<dt>Execution</dt>
-										<dd>{currentTrace.data.outcome}</dd>
+										<dd>{shownTrace.outcome}</dd>
 										<dt>Started</dt>
-										<dd>{currentTrace.data.started_at ?? "Unavailable"}</dd>
+										<dd>{shownTrace.started_at ?? "Unavailable"}</dd>
 										<dt>Ended</dt>
-										<dd>{currentTrace.data.ended_at ?? "Unavailable"}</dd>
+										<dd>{shownTrace.ended_at ?? "Unavailable"}</dd>
 									</dl>
 								)}
 								<p className="mt-2 text-xs text-body-muted">
-									Showing current spans. A revision-specific span view is not
-									available yet.
+									{captureId
+										? "Showing captured evidence."
+										: "Showing current evidence."}
 								</p>
-								{spans.isPending && <p role="status">Loading spans…</p>}
-								{spans.isError && <p role="alert">{spans.error.message}</p>}
-								{spans.data && (
+								{!captureId && (
+									<button
+										type="button"
+										className="underline"
+										onClick={createCapture}
+									>
+										Create stable link
+									</button>
+								)}
+								{captureId && (
+									<a className="underline" href={link({ capture: null })}>
+										Show current evidence
+									</a>
+								)}
+								{captureId && capture.isPending && (
+									<p role="status">Loading capture…</p>
+								)}
+								{captureId && capture.isError && (
+									<p role="alert">{capture.error.message}</p>
+								)}
+								{!captureId && spans.isPending && (
+									<p role="status">Loading spans…</p>
+								)}
+								{!captureId && spans.isError && (
+									<p role="alert">{spans.error.message}</p>
+								)}
+								{shownSpans && (
 									<>
 										<h3 className="mt-5 font-bold">Operations</h3>
 										<SpanTree
-											spans={spans.data}
+											spans={shownSpans}
 											selectedId={spanId ?? undefined}
 											onSelect={(id) => {
 												window.location.href = link({ span: id });
 											}}
 										/>
 										<SpanTimeline
-											spans={spans.data}
+											spans={shownSpans}
 											selectedId={spanId ?? undefined}
 											onSelect={(id) => {
 												window.location.href = link({ span: id });
 											}}
 										/>
-										{spans.data.length === 50 && (
+										{!captureId && spans.data?.length === 50 && (
 											<p className="text-sm">
 												Some operations may have parents on another page.
 											</p>
 										)}
-										{spans.data.length === 50 && (
+										{!captureId && spans.data?.length === 50 && (
 											<a
 												className="mr-4 underline"
 												href={link({
@@ -258,7 +335,7 @@ export function Explore() {
 												Next operations
 											</a>
 										)}
-										{spanAfter && (
+										{!captureId && spanAfter && (
 											<a
 												className="underline"
 												href={link({ spanAfter: null, span: null })}
@@ -266,11 +343,16 @@ export function Explore() {
 												First operations
 											</a>
 										)}
-										{spanId && currentSpan.isPending && (
+										{!captureId && spanId && currentSpan.isPending && (
 											<p role="status">Loading selected span…</p>
 										)}
-										{spanId && currentSpan.isError && (
+										{!captureId && spanId && currentSpan.isError && (
 											<p role="status">{currentSpan.error.message}</p>
+										)}
+										{captureId && spanId && capture.data && !selected && (
+											<p role="status">
+												The selected span is unavailable in this capture.
+											</p>
 										)}
 										{selected && (
 											<section className="mt-6 border-t border-rule pt-4">

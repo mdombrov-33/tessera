@@ -65,3 +65,14 @@ class StoredOtlpProvenance(Base):
     span_id: Mapped[str] = mapped_column(String(255), primary_key=True)
     mapping_version: Mapped[str] = mapped_column(String(64), nullable=False)
     diagnostics_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+
+
+class StoredExplorerCapture(Base):
+    __tablename__ = "evidence_explorer_captures"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    environment_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    trace_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    span_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)

@@ -548,3 +548,48 @@ def test_snapshot_racing_ingestion_has_coherent_selection(identity_database: Eng
             ).status_code
             == 200
         )
+
+
+def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={
+                    "traces": [{"id": "trace"}],
+                    "spans": [{"id": "first", "trace_id": "trace", "name": "first"}],
+                },
+            ).status_code
+            == 200
+        )
+        url = base + "/evidence/traces/trace/captures"
+        created = client.post(url, json={"environment_id": owner.environment_id})
+        assert created.status_code == 200
+        capture = created.json()
+        assert [span["id"] for span in capture["spans"]] == ["first"]
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={"spans": [{"id": "later", "trace_id": "trace", "name": "later"}]},
+            ).status_code
+            == 200
+        )
+        read = client.get(
+            url + "/" + capture["id"], params={"environment_id": owner.environment_id}
+        )
+        assert read.status_code == 200
+        assert [span["id"] for span in read.json()["spans"]] == ["first"]
+        assert (
+            client.get(url + "/" + capture["id"], params={"environment_id": "other"}).status_code
+            == 404
+        )

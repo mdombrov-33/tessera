@@ -13,6 +13,7 @@ from tessera_backend.api.evidence.schemas import (
     IngestResponse,
     ingestion_request_schema,
 )
+from tessera_backend.domains.evidence.captures import CaptureService, CreateCapture, ExplorerCapture
 from tessera_backend.domains.evidence.contracts import EvaluationSnapshot
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
 from tessera_backend.domains.evidence.service import EvidenceService
@@ -24,7 +25,10 @@ Cursor = Annotated[str | None, Query(pattern=r"^[^\x00]*$")]
 
 
 def evidence_router(
-    evidence: EvidenceService, snapshots: SnapshotService, browser: BrowserSession
+    evidence: EvidenceService,
+    snapshots: SnapshotService,
+    browser: BrowserSession,
+    captures: CaptureService,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -39,6 +43,26 @@ def evidence_router(
         project_id: ResourceId, snapshot_id: ResourceId, request: Request
     ) -> EvaluationSnapshot:
         return snapshots.read(browser.actor(request), project_id, snapshot_id)
+
+    @router.post("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures")
+    def create_capture(
+        project_id: ResourceId, trace_id: ResourceId, body: CreateCapture, request: Request
+    ) -> ExplorerCapture:
+        return captures.create(
+            browser.require_csrf(request), project_id, trace_id, body.environment_id
+        )
+
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}")
+    def read_capture(
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        capture_id: ResourceId,
+        request: Request,
+        environment_id: str,
+    ) -> ExplorerCapture:
+        return captures.read(
+            browser.actor(request), project_id, trace_id, capture_id, environment_id
+        )
 
     @router.post(INGEST_PATH, openapi_extra=ingestion_request_schema())
     async def ingest_evidence(project_id: ResourceId, request: Request) -> IngestResponse:
