@@ -181,6 +181,10 @@ export function Explore() {
 				<p className="mt-2 text-sm text-body-muted">
 					Inspect evidence captured in this environment.
 				</p>
+				<p className="mt-2 text-sm text-body-muted">
+					Older evidence without an environment is not shown here and cannot yet
+					be inspected in Explore.
+				</p>
 			</header>
 			<ExplorerLayout
 				hasSelection={!!traceId}

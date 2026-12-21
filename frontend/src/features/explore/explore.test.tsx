@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -34,5 +34,30 @@ test("a server failure loading a selected trace is not reported as missing evide
 	expect(
 		screen.queryByText("This trace is unavailable in this environment."),
 	).toBeNull();
+	vi.unstubAllGlobals();
+});
+
+test("explains that older evidence without an environment is excluded", async () => {
+	cleanup();
+	window.history.replaceState({}, "", "/explore");
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(
+			async () =>
+				new Response(JSON.stringify([]), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
+		),
+	);
+	const { Explore } = await import("./explore");
+	const view = render(
+		<QueryClientProvider client={new QueryClient()}>
+			<Explore />
+		</QueryClientProvider>,
+	);
+	expect(
+		view.getByText(/Older evidence without an environment/),
+	).toBeTruthy();
 	vi.unstubAllGlobals();
 });
