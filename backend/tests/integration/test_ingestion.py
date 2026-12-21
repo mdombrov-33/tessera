@@ -593,3 +593,95 @@ def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
             client.get(url + "/" + capture["id"], params={"environment_id": "other"}).status_code
             == 404
         )
+
+
+def test_capture_rejects_over_limit_and_handles_erased_reference(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={
+                    "traces": [{"id": "trace"}],
+                    "spans": [{"id": "first", "trace_id": "trace", "name": "first"}],
+                },
+            ).status_code
+            == 200
+        )
+        url = base + "/evidence/traces/trace/captures"
+        capture = client.post(url, json={"environment_id": owner.environment_id}).json()
+        with identity_database.begin() as connection:
+            connection.execute(
+                text(
+                    "DELETE FROM evidence_spans WHERE project_id = :project AND trace_id = 'trace' AND id = 'first'"
+                ),
+                {"project": owner.project_id},
+            )
+        assert (
+            client.get(
+                url + "/" + capture["id"], params={"environment_id": owner.environment_id}
+            ).status_code
+            == 404
+        )
+        for offset in range(0, 1001, 100):
+            spans = [
+                {"id": f"span-{n:04}", "trace_id": "trace", "name": "operation"}
+                for n in range(offset, min(offset + 100, 1001))
+            ]
+            assert client.post(ingest, headers=headers, json={"spans": spans}).status_code == 200
+        assert client.post(url, json={"environment_id": owner.environment_id}).status_code == 422
+
+
+def test_capture_and_ingestion_are_transactionally_consistent(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        for i in range(5):
+            trace_id = f"race-{i}"
+            assert (
+                client.post(
+                    ingest, headers=headers, json={"traces": [{"id": trace_id}]}
+                ).status_code
+                == 200
+            )
+            barrier = Barrier(2)
+
+            def capture():
+                barrier.wait()
+                return client.post(
+                    base + f"/evidence/traces/{trace_id}/captures",
+                    json={"environment_id": owner.environment_id},
+                )
+
+            def update():
+                barrier.wait()
+                return client.post(
+                    ingest,
+                    headers=headers,
+                    json={
+                        "traces": [{"id": trace_id, "revision": 2, "outcome": "succeeded"}],
+                        "spans": [{"id": "new", "trace_id": trace_id, "name": "new"}],
+                    },
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                a = pool.submit(capture)
+                b = pool.submit(update)
+                captured, updated = a.result(), b.result()
+            assert captured.status_code == updated.status_code == 200
+            data = captured.json()
+            assert (data["trace"]["revision"], len(data["spans"])) in [(1, 0), (2, 1)]
