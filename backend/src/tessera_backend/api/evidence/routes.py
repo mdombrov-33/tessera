@@ -1,6 +1,6 @@
 """HTTP adapter for native evidence ingestion and reads."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import ValidationError
@@ -58,10 +58,13 @@ def evidence_router(
         trace_id: ResourceId,
         capture_id: ResourceId,
         request: Request,
-        environment_id: str,
+        environment_id: str | None = None,
+        unscoped: bool = False,
         after: str | None = None,
         selected: str | None = None,
     ) -> ExplorerCapture:
+        if unscoped == (environment_id is not None):
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return captures.read(
             browser.actor(request),
             project_id,
@@ -103,8 +106,39 @@ def evidence_router(
         limit: int = 50,
         after: Cursor = None,
         environment_id: str | None = None,
+        unscoped: bool = False,
+        session_id: str | None = None,
+        id_prefix: str | None = None,
+        outcome: Literal["unknown", "running", "succeeded", "failed", "cancelled"] | None = None,
     ) -> list[IngestTrace]:
-        return evidence.read(browser.actor(request), project_id, limit, after, environment_id)
+        if unscoped and environment_id is not None:
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
+        return evidence.read(
+            browser.actor(request),
+            project_id,
+            limit,
+            after,
+            environment_id,
+            unscoped,
+            session_id,
+            id_prefix,
+            outcome,
+        )
+
+    @router.get("/api/v1/projects/{project_id}/evidence/sessions")
+    def list_sessions(
+        project_id: ResourceId,
+        request: Request,
+        limit: int = 50,
+        after: Cursor = None,
+        environment_id: str | None = None,
+        unscoped: bool = False,
+    ) -> list[str]:
+        if unscoped == (environment_id is not None):
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
+        return evidence.sessions(
+            browser.actor(request), project_id, limit, after, environment_id, unscoped
+        )
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}")
     def get_current_trace(
@@ -112,8 +146,13 @@ def evidence_router(
         trace_id: ResourceId,
         request: Request,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> IngestTrace:
-        return evidence.current_trace(browser.actor(request), project_id, trace_id, environment_id)
+        if unscoped and environment_id is not None:
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
+        return evidence.current_trace(
+            browser.actor(request), project_id, trace_id, environment_id, unscoped
+        )
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}")
     def get_current_span(
@@ -122,9 +161,12 @@ def evidence_router(
         span_id: ResourceId,
         request: Request,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> IngestSpan:
+        if unscoped and environment_id is not None:
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.current_span(
-            browser.actor(request), project_id, trace_id, span_id, environment_id
+            browser.actor(request), project_id, trace_id, span_id, environment_id, unscoped
         )
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/revisions/{revision}")
@@ -162,9 +204,12 @@ def evidence_router(
         limit: int = 50,
         after: Cursor = None,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> list[IngestSpan]:
+        if unscoped and environment_id is not None:
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.spans(
-            browser.actor(request), project_id, trace_id, limit, after, environment_id
+            browser.actor(request), project_id, trace_id, limit, after, environment_id, unscoped
         )
 
     return router

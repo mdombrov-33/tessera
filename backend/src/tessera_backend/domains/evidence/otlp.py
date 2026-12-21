@@ -79,10 +79,11 @@ class OtlpService:
         trace_id: str,
         span_id: str,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> dict[str, object] | None:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
-            if environment_id is not None:
+            if environment_id is not None or unscoped:
                 from tessera_backend.domains.evidence.models import StoredTrace
 
                 trace = session.get(StoredTrace, (project_id, trace_id))

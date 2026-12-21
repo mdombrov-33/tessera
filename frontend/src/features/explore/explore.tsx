@@ -25,9 +25,56 @@ export function Explore() {
 	const captureId = url.searchParams.get("capture");
 	const after = url.searchParams.get("after");
 	const spanAfter = url.searchParams.get("spanAfter");
-	const query = { environment_id: environmentId, limit: 50, after };
+	const unscoped = url.searchParams.get("scope") === "unscoped";
+	const sessionId = url.searchParams.get("session");
+	const sessionAfter = url.searchParams.get("sessionAfter");
+	const prefix = url.searchParams.get("prefix") ?? "";
+	const outcome = url.searchParams.get("outcome") ?? "";
+	const scope = unscoped
+		? { unscoped: true }
+		: { environment_id: environmentId };
+	const query = {
+		...scope,
+		limit: 50,
+		after,
+		session_id: sessionId,
+		id_prefix: prefix || undefined,
+		outcome: (outcome || undefined) as
+			| "unknown"
+			| "running"
+			| "succeeded"
+			| "failed"
+			| "cancelled"
+			| undefined,
+	};
+	const sessions = useQuery({
+		queryKey: ["sessions", projectId, environmentId, unscoped, sessionAfter],
+		retry: false,
+		queryFn: async () => {
+			const { data, response } = await api.GET(
+				"/api/v1/projects/{project_id}/evidence/sessions",
+				{
+					params: {
+						path: { project_id: projectId },
+						query: { ...scope, limit: 50, after: sessionAfter },
+					},
+				},
+			);
+			if (!response.ok || !data) throw new Error("Could not load sessions.");
+			return data;
+		},
+	});
 	const traces = useQuery({
-		queryKey: ["traces", projectId, environmentId, after],
+		queryKey: [
+			"traces",
+			projectId,
+			environmentId,
+			unscoped,
+			after,
+			sessionId,
+			prefix,
+			outcome,
+		],
 		retry: false,
 		queryFn: async () => {
 			const { data, response } = await api.GET(
@@ -44,7 +91,7 @@ export function Explore() {
 		},
 	});
 	const spans = useQuery({
-		queryKey: ["spans", projectId, environmentId, traceId, spanAfter],
+		queryKey: ["spans", projectId, environmentId, unscoped, traceId, spanAfter],
 		enabled: !!traceId && !captureId,
 		retry: false,
 		queryFn: async () => {
@@ -67,7 +114,7 @@ export function Explore() {
 		},
 	});
 	const currentTrace = useQuery({
-		queryKey: ["trace", projectId, environmentId, traceId],
+		queryKey: ["trace", projectId, environmentId, unscoped, traceId],
 		enabled: !!traceId && !captureId,
 		retry: false,
 		queryFn: async () => {
@@ -76,7 +123,7 @@ export function Explore() {
 				{
 					params: {
 						path: { project_id: projectId, trace_id: traceId ?? "" },
-						query: { environment_id: environmentId },
+						query: scope,
 					},
 				},
 			);
@@ -92,7 +139,7 @@ export function Explore() {
 		},
 	});
 	const currentSpan = useQuery({
-		queryKey: ["span", projectId, environmentId, traceId, spanId],
+		queryKey: ["span", projectId, environmentId, unscoped, traceId, spanId],
 		enabled: !!traceId && !!spanId && !captureId,
 		retry: false,
 		queryFn: async () => {
@@ -105,7 +152,7 @@ export function Explore() {
 							trace_id: traceId ?? "",
 							span_id: spanId ?? "",
 						},
-						query: { environment_id: environmentId },
+						query: scope,
 					},
 				},
 			);
@@ -125,6 +172,7 @@ export function Explore() {
 			"capture",
 			projectId,
 			environmentId,
+			unscoped,
 			traceId,
 			captureId,
 			spanAfter,
@@ -144,7 +192,7 @@ export function Explore() {
 								capture_id: captureId ?? "",
 							},
 							query: {
-								environment_id: environmentId,
+								...scope,
 								after: spanAfter ?? undefined,
 								selected: spanId ?? undefined,
 							},
@@ -172,7 +220,7 @@ export function Explore() {
 			"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures",
 			{
 				params: { path: { project_id: projectId, trace_id: traceId ?? "" } },
-				body: { environment_id: environmentId },
+				body: { ...scope, unscoped },
 				headers: csrf ? { "X-CSRF-Token": csrf } : {},
 			},
 		);
@@ -195,6 +243,8 @@ export function Explore() {
 		: currentSpan.data;
 	const shownTrace = captureId ? capture.data?.trace : currentTrace.data;
 	const shownSpans = captureId ? capture.data?.spans : spans.data;
+	const sessionMismatch =
+		!!sessionId && !!shownTrace && shownTrace.session_id !== sessionId;
 	return (
 		<main id="main-content" tabIndex={-1} className="p-5 min-[601px]:p-9">
 			<header className="border-b border-rule pb-6">
@@ -203,22 +253,126 @@ export function Explore() {
 					Explore traces
 				</h1>
 				<p className="mt-2 text-sm text-body-muted">
-					Inspect evidence captured in this environment.
+					{unscoped
+						? "Inspecting unscoped evidence: its environment is unknown."
+						: "Inspect evidence captured in this environment."}
 				</p>
 				<p className="mt-2 text-sm text-body-muted">
-					Older evidence without an environment is not shown here and cannot yet
-					be inspected in Explore.
+					Older evidence without an environment is available separately as
+					unscoped evidence.
 				</p>
+				<a
+					className="underline"
+					href={link({
+						scope: unscoped ? null : "unscoped",
+						trace: null,
+						span: null,
+						capture: null,
+						after: null,
+						spanAfter: null,
+						session: null,
+						sessionAfter: null,
+					})}
+				>
+					{unscoped ? "Show this environment" : "Show unscoped evidence"}
+				</a>
 			</header>
 			<ExplorerLayout
 				hasSelection={!!traceId}
 				traces={
 					<section aria-label="Traces">
+						<h2 className="font-bold">Sessions</h2>
+						{sessions.isPending && <p role="status">Loading sessions…</p>}
+						{sessions.isError && <p role="alert">{sessions.error.message}</p>}
+						{sessions.data?.length === 0 && (
+							<p className="text-sm">No recorded sessions on this page.</p>
+						)}
+						<ul
+							className="max-h-48 overflow-y-auto border-b border-rule"
+							aria-label="Recorded sessions"
+						>
+							{sessions.data?.map((id) => (
+								<li key={id}>
+									<a
+										className="underline break-all"
+										href={link({
+											session: id,
+											after: null,
+											trace: null,
+											span: null,
+											capture: null,
+											spanAfter: null,
+										})}
+									>
+										{id}
+									</a>
+								</li>
+							))}
+						</ul>
+						{sessions.data?.length === 50 && (
+							<a
+								className="underline mr-4"
+								href={link({ sessionAfter: sessions.data[49] })}
+							>
+								Next sessions
+							</a>
+						)}
+						{sessionAfter && (
+							<a className="underline" href={link({ sessionAfter: null })}>
+								First sessions
+							</a>
+						)}
+						{sessionId && (
+							<p className="mt-2 text-sm">
+								Session: {sessionId} ·{" "}
+								<a
+									className="underline"
+									href={link({ session: null, after: null })}
+								>
+									Show all traces
+								</a>
+							</p>
+						)}
 						<h2 className="font-bold">Traces</h2>
+						<form action={url.pathname} method="get" className="mt-3">
+							{unscoped && (
+								<input type="hidden" name="scope" value="unscoped" />
+							)}
+							{sessionId && (
+								<input type="hidden" name="session" value={sessionId} />
+							)}
+							<label className="block text-sm">
+								Trace ID starts with{" "}
+								<input
+									className="block border border-rule w-full"
+									name="prefix"
+									defaultValue={prefix}
+								/>
+							</label>
+							<label className="block text-sm">
+								Execution status{" "}
+								<select
+									className="block border border-rule"
+									name="outcome"
+									defaultValue={outcome}
+								>
+									<option value="">Any</option>
+									<option value="unknown">Unknown</option>
+									<option value="running">Running</option>
+									<option value="succeeded">Succeeded</option>
+									<option value="failed">Failed</option>
+									<option value="cancelled">Cancelled</option>
+								</select>
+							</label>
+							<button className="underline" type="submit">
+								Apply filters
+							</button>
+						</form>
 						<TraceLookup
 							onOpen={(id) => {
 								window.location.href = link({
 									trace: id,
+									session: null,
 									capture: null,
 									span: null,
 									spanAfter: null,
@@ -228,7 +382,11 @@ export function Explore() {
 						{traces.isPending && <p role="status">Loading traces…</p>}
 						{traces.isError && <p role="alert">{traces.error.message}</p>}
 						{traces.data?.length === 0 && (
-							<p className="mt-4 text-sm">No traces in this environment yet.</p>
+							<p className="mt-4 text-sm">
+								{sessionId
+									? "No matching traces. This session may be unavailable in the selected scope."
+									: "No matching traces in the selected scope."}
+							</p>
 						)}
 						<ul>
 							{traces.data?.map((trace) => (
@@ -246,6 +404,11 @@ export function Explore() {
 									</a>
 									<p className="text-xs text-body-muted">
 										Execution: {trace.outcome}
+									</p>
+									<p className="text-xs text-body-muted">
+										{trace.session_id
+											? `Session: ${trace.session_id}`
+											: "No recorded session"}
 									</p>
 								</li>
 							))}
@@ -289,10 +452,31 @@ export function Explore() {
 								{!captureId && currentTrace.isError && (
 									<p role="alert">{currentTrace.error.message}</p>
 								)}
-								{shownTrace && (
+								{sessionMismatch && (
+									<p role="alert">
+										This trace is unavailable in the selected session.
+									</p>
+								)}
+								{shownTrace && !sessionMismatch && (
 									<dl className="mt-3 text-sm">
 										<dt>Execution</dt>
 										<dd>{shownTrace.outcome}</dd>
+										<dt>Session</dt>
+										<dd>
+											{shownTrace.session_id ? (
+												<a
+													className="underline break-all"
+													href={link({
+														session: shownTrace.session_id,
+														after: null,
+													})}
+												>
+													{shownTrace.session_id}
+												</a>
+											) : (
+												"No recorded session"
+											)}
+										</dd>
 										<dt>Started</dt>
 										<dd>{shownTrace.started_at ?? "Unavailable"}</dd>
 										<dt>Ended</dt>
@@ -304,7 +488,7 @@ export function Explore() {
 										? "Showing captured evidence."
 										: "Showing current evidence."}
 								</p>
-								{!captureId && (
+								{!captureId && !sessionMismatch && (
 									<button
 										type="button"
 										className="underline"
@@ -330,7 +514,7 @@ export function Explore() {
 								{!captureId && spans.isError && (
 									<p role="alert">{spans.error.message}</p>
 								)}
-								{shownSpans && (
+								{shownSpans && shownTrace && !sessionMismatch && (
 									<>
 										<h3 className="mt-5 font-bold">Operations</h3>
 										<SpanTree
@@ -400,6 +584,7 @@ export function Explore() {
 												<SpanDiagnostics
 													projectId={projectId}
 													environmentId={environmentId}
+													unscoped={unscoped}
 													traceId={traceId}
 													spanId={selected.id}
 												/>

@@ -1,7 +1,10 @@
 import json
 import os
+import socket
 import subprocess
 import sys
+import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -21,6 +24,221 @@ from tessera_backend.domains.evidence.models import StoredTrace
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.identity.credentials import IngestionCredentialService
 from tessera_backend.domains.identity.service import IdentityService
+
+
+@pytest.mark.skipif(
+    os.environ.get("TESSERA_EXPLORE_BROWSER_TEST") != "1",
+    reason="Set TESSERA_EXPLORE_BROWSER_TEST=1 with built frontend, Node and Chrome",
+)
+def test_real_explorer_browser(identity_database: Engine) -> None:
+    root = Path(__file__).resolve().parents[3]
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        scoped = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        legacy = client.post(base + "/ingestion-credentials").json()["token"]
+        traces = [
+            {"id": f"trace-{i:03}", "session_id": "recorded" if i < 2 else f"session-{i:03}"}
+            for i in range(55)
+        ]
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers={"Authorization": "Bearer " + scoped},
+                json={
+                    "traces": traces,
+                    "spans": [{"id": "operation", "trace_id": "trace-000", "name": "work"}],
+                },
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers={"Authorization": "Bearer " + legacy},
+                json={"traces": [{"id": "old"}]},
+            ).status_code
+            == 200
+        )
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = os.environ | {
+        "TESSERA_DATABASE_URL": identity_database.url.render_as_string(hide_password=False).replace(
+            "postgresql+psycopg://", "postgresql://"
+        ),
+        "TESSERA_FRONTEND_DIST": str(root / "frontend/dist"),
+        "PYTHONPATH": str(root / "backend/src"),
+    }
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "tessera_backend.api.app:create_configured_app",
+            "--factory",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--no-access-log",
+        ],
+        cwd=root / "backend",
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        origin = f"http://127.0.0.1:{port}"
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(origin + "/health/live", timeout=1).close()
+                break
+            except OSError:
+                if process.poll() is not None:
+                    raise RuntimeError("Browser test server stopped") from None
+                time.sleep(0.1)
+        subprocess.run(
+            [
+                "node",
+                str(root / "frontend/tests/explore-real.cjs"),
+                origin,
+                owner.project_id,
+                owner.environment_id,
+                scoped,
+            ],
+            cwd=root / "frontend",
+            check=True,
+            timeout=90,
+        )
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def test_native_session_identity_is_recorded_and_cannot_be_reassigned(
+    identity_database: Engine,
+) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(base + "/ingestion-credentials").json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        url = base + "/evidence/ingest"
+        trace = {"id": "trace", "session_id": "session-a", "outcome": "running"}
+        assert client.post(url, json={"traces": [trace]}, headers=headers).status_code == 200
+        assert client.post(url, json={"traces": [trace]}, headers=headers).status_code == 200
+        assert client.get(base + "/evidence/traces/trace").json()["session_id"] == "session-a"
+        changed = {**trace, "revision": 2, "session_id": "session-b"}
+        assert client.post(url, json={"traces": [changed]}, headers=headers).status_code == 409
+        assert (
+            client.get(base + "/evidence/traces/trace/revisions/1").json()["session_id"]
+            == "session-a"
+        )
+
+
+def test_explorer_filters_and_sessions_apply_before_pagination(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        scoped = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        legacy = client.post(base + "/ingestion-credentials").json()["token"]
+
+        def ingest(token: str, traces: list[dict[str, str]]) -> None:
+            assert (
+                client.post(
+                    base + "/evidence/ingest",
+                    headers={"Authorization": "Bearer " + token},
+                    json={"traces": traces},
+                ).status_code
+                == 200
+            )
+
+        ingest(
+            scoped,
+            [
+                {"id": "a", "session_id": "s1"},
+                {"id": "b"},
+                {"id": "c", "session_id": "s1"},
+                {"id": "d", "session_id": "s2"},
+            ],
+        )
+        ingest(legacy, [{"id": "old", "session_id": "s1"}])
+        params = {"environment_id": owner.environment_id, "session_id": "s1", "limit": 1}
+        url = base + "/evidence/traces"
+        assert [t["id"] for t in client.get(url, params=params).json()] == ["a"]
+        assert [t["id"] for t in client.get(url, params={**params, "after": "a"}).json()] == ["c"]
+        assert client.get(
+            base + "/evidence/sessions", params={"environment_id": owner.environment_id}
+        ).json() == ["s1", "s2"]
+        assert [
+            t["id"]
+            for t in client.get(
+                url,
+                params={
+                    "environment_id": owner.environment_id,
+                    "id_prefix": "c",
+                    "outcome": "unknown",
+                },
+            ).json()
+        ] == ["c"]
+        assert (
+            client.get(
+                url, params={"environment_id": owner.environment_id, "id_prefix": "%"}
+            ).json()
+            == []
+        )
+        assert [t["id"] for t in client.get(url, params={"unscoped": "true"}).json()] == ["old"]
+        assert client.get(url + "/a", params={"unscoped": "true"}).status_code == 404
+        assert client.get(url + "/a/spans", params={"unscoped": "true"}).status_code == 404
+        assert (
+            client.get(url + "/old", params={"environment_id": owner.environment_id}).status_code
+            == 404
+        )
+
+
+def test_unscoped_capture_keeps_selected_evidence(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(base + "/ingestion-credentials").json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers=headers,
+                json={
+                    "traces": [{"id": "old"}],
+                    "spans": [{"id": "first", "trace_id": "old", "name": "work"}],
+                },
+            ).status_code
+            == 200
+        )
+        traces = base + "/evidence/traces/old"
+        assert client.get(traces + "/spans", params={"unscoped": True}).json()[0]["id"] == "first"
+        capture = client.post(traces + "/captures", json={"unscoped": True})
+        assert capture.status_code == 200
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers=headers,
+                json={"spans": [{"id": "later", "trace_id": "old", "name": "work"}]},
+            ).status_code
+            == 200
+        )
+        url = traces + "/captures/" + capture.json()["id"]
+        assert [s["id"] for s in client.get(url, params={"unscoped": True}).json()["spans"]] == [
+            "first"
+        ]
+        assert client.get(url, params={"environment_id": owner.environment_id}).status_code == 404
 
 
 def test_environment_bound_credential_isolates_trace_evidence(identity_database: Engine) -> None:
@@ -155,7 +373,7 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
         )
         credential = client.post(base + "/ingestion-credentials", headers=browser_headers).json()
         token = {"Authorization": "Bearer " + credential["token"]}
-        batch = {"traces": [{"id": "t"}]}
+        batch = {"traces": [{"id": "t", "session_id": "conversation"}]}
         # Machine requests have no Origin, but must present a key for their own project.
         assert client.post(base + "/evidence/ingest", json=batch, headers=token).status_code == 200
         assert (
@@ -189,6 +407,21 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
             "X-CSRF-Token": login.json()["csrf_token"],
         }
         assert anonymous.get(base + "/evidence/traces").status_code == 200
+        assert anonymous.get(base + "/evidence/sessions", params={"unscoped": True}).json() == [
+            "conversation"
+        ]
+        assert (
+            anonymous.get(
+                f"/api/v1/projects/{other}/evidence/sessions", params={"unscoped": True}
+            ).status_code
+            == 404
+        )
+        assert [
+            trace["id"]
+            for trace in anonymous.get(
+                base + "/evidence/traces", params={"unscoped": True, "session_id": "conversation"}
+            ).json()
+        ] == ["t"]
         assert anonymous.get(base + "/evidence/traces/t/revisions/1").status_code == 200
         selection = {
             "target": {"project_id": owner.project_id, "kind": "trace", "id": "t"},
@@ -567,7 +800,7 @@ def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
                 ingest,
                 headers=headers,
                 json={
-                    "traces": [{"id": "trace"}],
+                    "traces": [{"id": "trace", "session_id": "session"}],
                     "spans": [{"id": "first", "trace_id": "trace", "name": "first"}],
                 },
             ).status_code
@@ -582,7 +815,10 @@ def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
             client.post(
                 ingest,
                 headers=headers,
-                json={"spans": [{"id": "later", "trace_id": "trace", "name": "later"}]},
+                json={
+                    "traces": [{"id": "trace-later", "session_id": "session"}],
+                    "spans": [{"id": "later", "trace_id": "trace", "name": "later"}],
+                },
             ).status_code
             == 200
         )
@@ -591,6 +827,13 @@ def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
         )
         assert read.status_code == 200
         assert [span["id"] for span in read.json()["spans"]] == ["first"]
+        assert [
+            trace["id"]
+            for trace in client.get(
+                base + "/evidence/traces",
+                params={"environment_id": owner.environment_id, "session_id": "session"},
+            ).json()
+        ] == ["trace", "trace-later"]
         assert (
             client.get(url + "/" + capture["id"], params={"environment_id": "other"}).status_code
             == 404

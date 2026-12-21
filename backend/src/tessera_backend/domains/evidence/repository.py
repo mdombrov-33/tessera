@@ -66,17 +66,53 @@ class EvidenceRepository:
         )
 
     def traces(
-        self, project_id: str, limit: int, after: str | None, environment_id: str | None = None
+        self,
+        project_id: str,
+        limit: int,
+        after: str | None,
+        environment_id: str | None = None,
+        unscoped: bool = False,
+        session_id: str | None = None,
+        id_prefix: str | None = None,
+        outcome: str | None = None,
     ) -> list[IngestTrace]:
         query = select(StoredTrace).where(StoredTrace.project_id == project_id)
-        if environment_id is not None:
+        if unscoped:
+            query = query.where(StoredTrace.environment_id.is_(None))
+        elif environment_id is not None:
             query = query.where(StoredTrace.environment_id == environment_id)
+        if session_id is not None:
+            query = query.where(StoredTrace.metadata_json["session_id"].as_string() == session_id)
+        if id_prefix:
+            query = query.where(StoredTrace.id.startswith(id_prefix, autoescape=True))
+        if outcome:
+            query = query.where(StoredTrace.metadata_json["outcome"].as_string() == outcome)
         if after:
             query = query.where(StoredTrace.id > after)
         return [
             IngestTrace.model_validate(row.metadata_json)
             for row in self.session.scalars(query.order_by(StoredTrace.id).limit(limit))
         ]
+
+    def sessions(
+        self,
+        project_id: str,
+        limit: int,
+        after: str | None,
+        environment_id: str | None,
+        unscoped: bool,
+    ) -> list[str]:
+        session_id = StoredTrace.metadata_json["session_id"].as_string()
+        query = select(session_id).where(
+            StoredTrace.project_id == project_id, session_id.is_not(None)
+        )
+        if unscoped:
+            query = query.where(StoredTrace.environment_id.is_(None))
+        else:
+            query = query.where(StoredTrace.environment_id == environment_id)
+        if after:
+            query = query.where(session_id > after)
+        return list(self.session.scalars(query.distinct().order_by(session_id).limit(limit)))
 
     def spans(
         self, project_id: str, trace_id: str, limit: int, after: str | None

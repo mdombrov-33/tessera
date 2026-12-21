@@ -7,16 +7,25 @@ const api = createClient<paths>({ baseUrl: window.location.origin });
 export function SpanDiagnostics({
 	projectId,
 	environmentId,
+	unscoped = false,
 	traceId,
 	spanId,
 }: {
 	projectId: string;
 	environmentId: string;
+	unscoped?: boolean;
 	traceId: string;
 	spanId: string;
 }) {
 	const query = useQuery({
-		queryKey: ["span-diagnostics", projectId, environmentId, traceId, spanId],
+		queryKey: [
+			"span-diagnostics",
+			projectId,
+			environmentId,
+			unscoped,
+			traceId,
+			spanId,
+		],
 		retry: false,
 		queryFn: async () => {
 			const { data, response } = await api.GET(
@@ -24,7 +33,9 @@ export function SpanDiagnostics({
 				{
 					params: {
 						path: { project_id: projectId, trace_id: traceId, span_id: spanId },
-						query: { environment_id: environmentId },
+						query: unscoped
+							? { unscoped: true }
+							: { environment_id: environmentId },
 					},
 				},
 			);

@@ -37,7 +37,7 @@ test("a server failure loading a selected trace is not reported as missing evide
 	vi.unstubAllGlobals();
 });
 
-test("explains that older evidence without an environment is excluded", async () => {
+test("explains where to find older evidence without an environment", async () => {
 	cleanup();
 	window.history.replaceState({}, "", "/explore");
 	vi.stubGlobal(
@@ -56,7 +56,7 @@ test("explains that older evidence without an environment is excluded", async ()
 			<Explore />
 		</QueryClientProvider>,
 	);
-	expect(view.getByText(/Older evidence without an environment/)).toBeTruthy();
+	expect(view.getByText(/available separately as unscoped evidence/)).toBeTruthy();
 	vi.unstubAllGlobals();
 });
 
