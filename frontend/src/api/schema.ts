@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/evidence/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sessions */
+        get: operations["list_sessions_api_v1_projects__project_id__evidence_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/evidence/traces/{trace_id}": {
         parameters: {
             query?: never;
@@ -412,7 +429,12 @@ export interface components {
         /** CreateCapture */
         CreateCapture: {
             /** Environment Id */
-            environment_id: string;
+            environment_id?: string | null;
+            /**
+             * Unscoped
+             * @default false
+             */
+            unscoped: boolean;
         };
         /** CreateSnapshot */
         CreateSnapshot: {
@@ -508,6 +530,8 @@ export interface components {
         IngestTrace: {
             /** Id */
             id: string;
+            /** Session Id */
+            session_id?: string | null;
             /**
              * Revision
              * @default 1
@@ -897,8 +921,9 @@ export interface operations {
     };
     read_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures__capture_id__get: {
         parameters: {
-            query: {
-                environment_id: string;
+            query?: {
+                environment_id?: string | null;
+                unscoped?: boolean;
                 after?: string | null;
                 selected?: string | null;
             };
@@ -951,6 +976,8 @@ export interface operations {
                     traces?: {
                         /** Id */
                         id: string;
+                        /** Session Id */
+                        session_id?: string | null;
                         /**
                          * Revision
                          * @default 1
@@ -1017,6 +1044,10 @@ export interface operations {
                 limit?: number;
                 after?: string | null;
                 environment_id?: string | null;
+                unscoped?: boolean;
+                session_id?: string | null;
+                id_prefix?: string | null;
+                outcome?: ("unknown" | "running" | "succeeded" | "failed" | "cancelled") | null;
             };
             header?: never;
             path: {
@@ -1046,10 +1077,47 @@ export interface operations {
             };
         };
     };
+    list_sessions_api_v1_projects__project_id__evidence_sessions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                after?: string | null;
+                environment_id?: string | null;
+                unscoped?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_current_trace_api_v1_projects__project_id__evidence_traces__trace_id__get: {
         parameters: {
             query?: {
                 environment_id?: string | null;
+                unscoped?: boolean;
             };
             header?: never;
             path: {
@@ -1084,6 +1152,7 @@ export interface operations {
         parameters: {
             query?: {
                 environment_id?: string | null;
+                unscoped?: boolean;
             };
             header?: never;
             path: {
@@ -1192,6 +1261,7 @@ export interface operations {
                 limit?: number;
                 after?: string | null;
                 environment_id?: string | null;
+                unscoped?: boolean;
             };
             header?: never;
             path: {
@@ -1261,6 +1331,7 @@ export interface operations {
         parameters: {
             query?: {
                 environment_id?: string | null;
+                unscoped?: boolean;
             };
             header?: never;
             path: {

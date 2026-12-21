@@ -1,8 +1,9 @@
 """Explicit immutable selections of current explorer evidence."""
 
 import uuid
+from typing import Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from sqlalchemy import insert, literal, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -20,7 +21,14 @@ from tessera_backend.domains.identity.projects import lock_project_for_write, re
 
 
 class CreateCapture(BaseModel):
-    environment_id: str
+    environment_id: str | None = None
+    unscoped: bool = False
+
+    @model_validator(mode="after")
+    def check_scope(self) -> Self:
+        if self.unscoped == (self.environment_id is not None):
+            raise ValueError("Choose one evidence scope")
+        return self
 
 
 class ExplorerCapture(BaseModel):
@@ -69,7 +77,9 @@ class CaptureService:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
 
-    def create(self, actor: str, project: str, trace_id: str, environment: str) -> ExplorerCapture:
+    def create(
+        self, actor: str, project: str, trace_id: str, environment: str | None
+    ) -> ExplorerCapture:
         with Session(self.engine) as session, session.begin():
             require_project_access(session, actor, project)
             if not lock_project_for_write(session, project):
@@ -107,7 +117,7 @@ class CaptureService:
         project: str,
         trace_id: str,
         capture_id: str,
-        environment: str,
+        environment: str | None,
         after: str | None = None,
         selected: str | None = None,
     ) -> ExplorerCapture:

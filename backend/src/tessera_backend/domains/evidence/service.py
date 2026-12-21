@@ -52,12 +52,35 @@ class EvidenceService:
         limit: int,
         after: str | None,
         environment_id: str | None = None,
+        unscoped: bool = False,
+        session_id: str | None = None,
+        id_prefix: str | None = None,
+        outcome: str | None = None,
     ) -> list[IngestTrace]:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
             if not 1 <= limit <= 100:
                 raise InvalidEvidenceLimit("Invalid limit")
-            return EvidenceRepository(session).traces(project_id, limit, after, environment_id)
+            return EvidenceRepository(session).traces(
+                project_id, limit, after, environment_id, unscoped, session_id, id_prefix, outcome
+            )
+
+    def sessions(
+        self,
+        actor_id: str,
+        project_id: str,
+        limit: int,
+        after: str | None,
+        environment_id: str | None,
+        unscoped: bool,
+    ) -> list[str]:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            if not 1 <= limit <= 100:
+                raise InvalidEvidenceLimit("Invalid limit")
+            return EvidenceRepository(session).sessions(
+                project_id, limit, after, environment_id, unscoped
+            )
 
     def spans(
         self,
@@ -67,20 +90,26 @@ class EvidenceService:
         limit: int,
         after: str | None,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> list[IngestSpan]:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
-            self._require_environment(session, project_id, trace_id, environment_id)
+            self._require_environment(session, project_id, trace_id, environment_id, unscoped)
             if not 1 <= limit <= 100:
                 raise InvalidEvidenceLimit("Invalid limit")
             return EvidenceRepository(session).spans(project_id, trace_id, limit, after)
 
     def current_trace(
-        self, actor_id: str, project_id: str, trace_id: str, environment_id: str | None = None
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> IngestTrace:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
-            self._require_environment(session, project_id, trace_id, environment_id)
+            self._require_environment(session, project_id, trace_id, environment_id, unscoped)
             result = EvidenceRepository(session).trace(project_id, trace_id)
             if result is None:
                 raise EvidenceNotFound("Trace not found")
@@ -93,10 +122,11 @@ class EvidenceService:
         trace_id: str,
         span_id: str,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> IngestSpan:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
-            self._require_environment(session, project_id, trace_id, environment_id)
+            self._require_environment(session, project_id, trace_id, environment_id, unscoped)
             result = EvidenceRepository(session).span(project_id, trace_id, span_id)
             if result is None:
                 raise EvidenceNotFound("Span not found")
@@ -120,9 +150,13 @@ class EvidenceService:
 
     @staticmethod
     def _require_environment(
-        session: Session, project_id: str, trace_id: str, environment_id: str | None
+        session: Session,
+        project_id: str,
+        trace_id: str,
+        environment_id: str | None,
+        unscoped: bool = False,
     ) -> None:
-        if environment_id is not None:
+        if environment_id is not None or unscoped:
             trace = session.get(StoredTrace, (project_id, trace_id))
             if trace is None or trace.environment_id != environment_id:
                 raise EvidenceNotFound("Trace not found")

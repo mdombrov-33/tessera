@@ -113,9 +113,12 @@ def otlp_router(service: OtlpService, browser: BrowserSession) -> APIRouter:
         span_id: str,
         request: Request,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> OtlpDiagnostics:
+        if unscoped and environment_id is not None:
+            raise HTTPException(status_code=422, detail="Choose one evidence scope")
         result = service.diagnostics(
-            browser.actor(request), project_id, trace_id, span_id, environment_id
+            browser.actor(request), project_id, trace_id, span_id, environment_id, unscoped
         )
         if result is None:
             raise HTTPException(status_code=404, detail="Diagnostics not found")
