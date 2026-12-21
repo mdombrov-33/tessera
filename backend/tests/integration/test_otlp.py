@@ -19,6 +19,48 @@ from tessera_backend.domains.identity.credentials import IngestionCredentialServ
 from tessera_backend.domains.identity.service import IdentityService
 
 
+def test_otlp_environment_binding_rejects_unscoped_replay(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        scoped = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        legacy = client.post(base + "/ingestion-credentials").json()["token"]
+        payload = ExportTraceServiceRequest()
+        payload.resource_spans.add().scope_spans.add().spans.add(
+            trace_id=b"e" * 16, span_id=b"s" * 8
+        )
+
+        def export(token: str) -> ExportTraceServiceResponse:
+            response = client.post(
+                base + "/otlp/v1/traces",
+                content=payload.SerializeToString(),
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Content-Type": "application/x-protobuf",
+                },
+            )
+            assert response.status_code == 200
+            return ExportTraceServiceResponse.FromString(response.content)
+
+        assert not export(scoped).HasField("partial_success")
+        assert export(legacy).partial_success.rejected_spans == 1
+        traces = client.get(
+            base + "/evidence/traces", params={"environment_id": owner.environment_id}
+        ).json()
+        assert [trace["id"] for trace in traces] == [(b"e" * 16).hex()]
+        diagnostics = (
+            base + f"/evidence/traces/{(b'e' * 16).hex()}/spans/{(b's' * 8).hex()}/diagnostics"
+        )
+        assert (
+            client.get(diagnostics, params={"environment_id": owner.environment_id}).status_code
+            == 200
+        )
+        assert client.get(diagnostics, params={"environment_id": "different"}).status_code == 404
+
+
 def test_otlp_export_retry_diagnostics_and_privacy(
     identity_database: Engine, capsys: pytest.CaptureFixture[str]
 ) -> None:

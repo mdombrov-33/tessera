@@ -4,6 +4,7 @@ import {
 	createRouter,
 } from "@tanstack/react-router";
 import { WorkbenchShell } from "@/components/layout/workbench-shell";
+import { Explore } from "@/features/explore/explore";
 import { ProjectOverview } from "@/features/workbench/project-overview";
 
 const rootRoute = createRootRoute({ component: WorkbenchShell });
@@ -17,8 +18,13 @@ const scopeRoute = createRoute({
 	path: "/projects/$projectId/environments/$environmentId",
 	component: ProjectOverview,
 });
+const exploreRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/projects/$projectId/environments/$environmentId/explore",
+	component: Explore,
+});
 export const router = createRouter({
-	routeTree: rootRoute.addChildren([indexRoute, scopeRoute]),
+	routeTree: rootRoute.addChildren([indexRoute, scopeRoute, exploreRoute]),
 	defaultNotFoundComponent: () => (
 		<main id="main-content" className="p-10">
 			<h1 className="font-editorial text-4xl font-bold">Page not found</h1>

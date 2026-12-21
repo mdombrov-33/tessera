@@ -108,9 +108,15 @@ def otlp_router(service: OtlpService, browser: BrowserSession) -> APIRouter:
         "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}/diagnostics"
     )
     def diagnostics(
-        project_id: str, trace_id: str, span_id: str, request: Request
+        project_id: str,
+        trace_id: str,
+        span_id: str,
+        request: Request,
+        environment_id: str | None = None,
     ) -> OtlpDiagnostics:
-        result = service.diagnostics(browser.actor(request), project_id, trace_id, span_id)
+        result = service.diagnostics(
+            browser.actor(request), project_id, trace_id, span_id, environment_id
+        )
         if result is None:
             raise HTTPException(status_code=404, detail="Diagnostics not found")
         return OtlpDiagnostics.model_validate(result)

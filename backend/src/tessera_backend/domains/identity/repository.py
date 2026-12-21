@@ -251,9 +251,20 @@ class CredentialRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def add(self, credential_id: str, project_id: str, token_hash: str) -> None:
+    def add(
+        self,
+        credential_id: str,
+        project_id: str,
+        token_hash: str,
+        environment_id: str | None = None,
+    ) -> None:
         self.session.add(
-            IngestionCredential(id=credential_id, project_id=project_id, token_hash=token_hash)
+            IngestionCredential(
+                id=credential_id,
+                project_id=project_id,
+                token_hash=token_hash,
+                environment_id=environment_id,
+            )
         )
 
     def exists(self, project_id: str, token_hash: str) -> bool:
@@ -265,6 +276,14 @@ class CredentialRepository:
                 )
             )
             is not None
+        )
+
+    def credential(self, project_id: str, token_hash: str) -> IngestionCredential | None:
+        return self.session.scalar(
+            select(IngestionCredential).where(
+                IngestionCredential.project_id == project_id,
+                IngestionCredential.token_hash == token_hash,
+            )
         )
 
     def delete(self, project_id: str, credential_id: str) -> bool:

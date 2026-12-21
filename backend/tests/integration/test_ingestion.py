@@ -1,12 +1,16 @@
+import json
 import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from test_identity import identity_database as identity_database
@@ -17,6 +21,66 @@ from tessera_backend.domains.evidence.models import StoredTrace
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.identity.credentials import IngestionCredentialService
 from tessera_backend.domains.identity.service import IdentityService
+
+
+def test_environment_bound_credential_isolates_trace_evidence(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        assert (
+            client.post(
+                base + "/ingestion-credentials", json={"environment_id": "not-an-environment"}
+            ).status_code
+            == 404
+        )
+        scoped = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        )
+        assert scoped.status_code == 200
+        legacy = client.post(base + "/ingestion-credentials")
+        scoped_headers = {"Authorization": "Bearer " + scoped.json()["token"]}
+        legacy_headers = {"Authorization": "Bearer " + legacy.json()["token"]}
+        ingest = base + "/evidence/ingest"
+        assert (
+            client.post(
+                ingest, json={"traces": [{"id": "scoped"}]}, headers=scoped_headers
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                ingest, json={"traces": [{"id": "old"}]}, headers=legacy_headers
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                ingest, json={"traces": [{"id": "scoped"}]}, headers=legacy_headers
+            ).status_code
+            == 409
+        )
+        assert (
+            client.get(
+                base + "/evidence/traces/scoped", params={"environment_id": owner.environment_id}
+            ).json()["id"]
+            == "scoped"
+        )
+        assert (
+            client.get(
+                base + "/evidence/traces/old", params={"environment_id": owner.environment_id}
+            ).status_code
+            == 404
+        )
+        traces = client.get(
+            base + "/evidence/traces", params={"environment_id": owner.environment_id}
+        )
+        assert [item["id"] for item in traces.json()] == ["scoped"]
+        missing = client.get(
+            base + "/evidence/traces/old/revisions/1",
+            params={"environment_id": owner.environment_id},
+        )
+        assert missing.status_code == 404
 
 
 def test_ingestion_http_flow(identity_database: Engine) -> None:
@@ -57,6 +121,8 @@ def test_ingestion_http_flow(identity_database: Engine) -> None:
             ).status_code
             == 200
         )
+        assert client.get(base + "/evidence/traces/trace/spans/child").json()["name"] == "work"
+        assert client.get(base + "/evidence/traces/trace/spans/absent").status_code == 404
         assert len(client.get(base + "/evidence/traces/trace/spans").json()) == 2
         assert client.delete(base + "/ingestion-credentials/" + credential["id"]).status_code == 200
         assert client.post(ingest, json=batch, headers=headers).status_code == 401
@@ -336,16 +402,14 @@ def test_upgrade_keeps_only_previously_available_revisions(identity_database: En
     )
     owner = IdentityService(identity_database).personal_owner()
     with Session(identity_database) as session, session.begin():
-        session.add_all(
-            [
-                StoredTrace(project_id=owner.project_id, id="old", metadata_json={"id": "old"}),
-                StoredTrace(
-                    project_id=owner.project_id,
-                    id="updated",
-                    metadata_json={"id": "updated", "revision": 3, "outcome": "failed"},
+        for trace in ({"id": "old"}, {"id": "updated", "revision": 3, "outcome": "failed"}):
+            session.execute(
+                text(
+                    "INSERT INTO evidence_traces (project_id, id, metadata_json) "
+                    "VALUES (:project, :id, CAST(:data AS JSON))"
                 ),
-            ]
-        )
+                {"project": owner.project_id, "id": trace["id"], "data": json.dumps(trace)},
+            )
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=backend, env=env, check=True
     )
@@ -486,3 +550,165 @@ def test_snapshot_racing_ingestion_has_coherent_selection(identity_database: Eng
             ).status_code
             == 200
         )
+
+
+def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={
+                    "traces": [{"id": "trace"}],
+                    "spans": [{"id": "first", "trace_id": "trace", "name": "first"}],
+                },
+            ).status_code
+            == 200
+        )
+        url = base + "/evidence/traces/trace/captures"
+        created = client.post(url, json={"environment_id": owner.environment_id})
+        assert created.status_code == 200
+        capture = created.json()
+        assert [span["id"] for span in capture["spans"]] == ["first"]
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={"spans": [{"id": "later", "trace_id": "trace", "name": "later"}]},
+            ).status_code
+            == 200
+        )
+        read = client.get(
+            url + "/" + capture["id"], params={"environment_id": owner.environment_id}
+        )
+        assert read.status_code == 200
+        assert [span["id"] for span in read.json()["spans"]] == ["first"]
+        assert (
+            client.get(url + "/" + capture["id"], params={"environment_id": "other"}).status_code
+            == 404
+        )
+
+
+def test_capture_rejects_over_limit_and_handles_erased_reference(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        assert (
+            client.post(
+                ingest,
+                headers=headers,
+                json={
+                    "traces": [{"id": "trace"}],
+                    "spans": [{"id": "first", "trace_id": "trace", "name": "first"}],
+                },
+            ).status_code
+            == 200
+        )
+        url = base + "/evidence/traces/trace/captures"
+        capture = client.post(url, json={"environment_id": owner.environment_id}).json()
+        with identity_database.begin() as connection:
+            connection.execute(
+                text(
+                    "DELETE FROM evidence_spans WHERE project_id = :project "
+                    "AND trace_id = 'trace' AND id = 'first'"
+                ),
+                {"project": owner.project_id},
+            )
+        assert (
+            client.get(
+                url + "/" + capture["id"], params={"environment_id": owner.environment_id}
+            ).status_code
+            == 404
+        )
+        for offset in range(0, 1001, 100):
+            spans = [
+                {"id": f"span-{n:04}", "trace_id": "trace", "name": "operation"}
+                for n in range(offset, min(offset + 100, 1001))
+            ]
+            assert client.post(ingest, headers=headers, json={"spans": spans}).status_code == 200
+        large = client.post(url, json={"environment_id": owner.environment_id})
+        assert large.status_code == 200
+        assert len(large.json()["spans"]) <= 50
+        second = client.get(
+            url + "/" + large.json()["id"],
+            params={"environment_id": owner.environment_id, "after": "span-0049"},
+        )
+        assert second.status_code == 200
+        assert second.json()["spans"][0]["id"] == "span-0050"
+        selected = client.get(
+            url + "/" + large.json()["id"],
+            params={"environment_id": owner.environment_id, "selected": "span-1000"},
+        )
+        assert selected.json()["selected_span"]["id"] == "span-1000"
+        absent = client.get(
+            url + "/" + large.json()["id"],
+            params={"environment_id": owner.environment_id, "selected": "missing"},
+        )
+        assert absent.json()["selected_span"] is None
+
+
+def test_capture_and_ingestion_are_transactionally_consistent(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        for i in range(5):
+            trace_id = f"race-{i}"
+            assert (
+                client.post(
+                    ingest, headers=headers, json={"traces": [{"id": trace_id}]}
+                ).status_code
+                == 200
+            )
+            barrier = Barrier(2)
+
+            def capture(barrier: Barrier = barrier, trace_id: str = trace_id) -> Response:
+                barrier.wait()
+                return cast(
+                    Response,
+                    client.post(
+                        base + f"/evidence/traces/{trace_id}/captures",
+                        json={"environment_id": owner.environment_id},
+                    ),
+                )
+
+            def update(barrier: Barrier = barrier, trace_id: str = trace_id) -> Response:
+                barrier.wait()
+                return cast(
+                    Response,
+                    client.post(
+                        ingest,
+                        headers=headers,
+                        json={
+                            "traces": [{"id": trace_id, "revision": 2, "outcome": "succeeded"}],
+                            "spans": [{"id": "new", "trace_id": trace_id, "name": "new"}],
+                        },
+                    ),
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                a = pool.submit(capture)
+                b = pool.submit(update)
+                captured, updated = a.result(), b.result()
+            assert captured.status_code == updated.status_code == 200
+            data = captured.json()
+            assert (data["trace"]["revision"], len(data["spans"])) in [(1, 0), (2, 1)]

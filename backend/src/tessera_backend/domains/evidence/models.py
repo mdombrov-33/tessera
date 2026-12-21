@@ -11,6 +11,7 @@ class StoredTrace(Base):
 
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    environment_id: Mapped[str | None] = mapped_column(ForeignKey("environments.id"), nullable=True)
     metadata_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
 
 
@@ -64,3 +65,29 @@ class StoredOtlpProvenance(Base):
     span_id: Mapped[str] = mapped_column(String(255), primary_key=True)
     mapping_version: Mapped[str] = mapped_column(String(64), nullable=False)
     diagnostics_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+
+
+class StoredExplorerCapture(Base):
+    __tablename__ = "evidence_explorer_captures"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    environment_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    trace_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    span_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+
+class StoredExplorerCaptureSpan(Base):
+    __tablename__ = "evidence_explorer_capture_spans"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "capture_id"],
+            ["evidence_explorer_captures.project_id", "evidence_explorer_captures.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    project_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    capture_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    span_id: Mapped[str] = mapped_column(String(255), primary_key=True)

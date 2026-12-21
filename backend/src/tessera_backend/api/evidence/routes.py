@@ -13,6 +13,7 @@ from tessera_backend.api.evidence.schemas import (
     IngestResponse,
     ingestion_request_schema,
 )
+from tessera_backend.domains.evidence.captures import CaptureService, CreateCapture, ExplorerCapture
 from tessera_backend.domains.evidence.contracts import EvaluationSnapshot
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
 from tessera_backend.domains.evidence.service import EvidenceService
@@ -24,7 +25,10 @@ Cursor = Annotated[str | None, Query(pattern=r"^[^\x00]*$")]
 
 
 def evidence_router(
-    evidence: EvidenceService, snapshots: SnapshotService, browser: BrowserSession
+    evidence: EvidenceService,
+    snapshots: SnapshotService,
+    browser: BrowserSession,
+    captures: CaptureService,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -39,6 +43,34 @@ def evidence_router(
         project_id: ResourceId, snapshot_id: ResourceId, request: Request
     ) -> EvaluationSnapshot:
         return snapshots.read(browser.actor(request), project_id, snapshot_id)
+
+    @router.post("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures")
+    def create_capture(
+        project_id: ResourceId, trace_id: ResourceId, body: CreateCapture, request: Request
+    ) -> ExplorerCapture:
+        return captures.create(
+            browser.require_csrf(request), project_id, trace_id, body.environment_id
+        )
+
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}")
+    def read_capture(
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        capture_id: ResourceId,
+        request: Request,
+        environment_id: str,
+        after: str | None = None,
+        selected: str | None = None,
+    ) -> ExplorerCapture:
+        return captures.read(
+            browser.actor(request),
+            project_id,
+            trace_id,
+            capture_id,
+            environment_id,
+            after,
+            selected,
+        )
 
     @router.post(INGEST_PATH, openapi_extra=ingestion_request_schema())
     async def ingest_evidence(project_id: ResourceId, request: Request) -> IngestResponse:
@@ -66,15 +98,46 @@ def evidence_router(
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces")
     def list_traces(
-        project_id: ResourceId, request: Request, limit: int = 50, after: Cursor = None
+        project_id: ResourceId,
+        request: Request,
+        limit: int = 50,
+        after: Cursor = None,
+        environment_id: str | None = None,
     ) -> list[IngestTrace]:
-        return evidence.read(browser.actor(request), project_id, limit, after)
+        return evidence.read(browser.actor(request), project_id, limit, after, environment_id)
+
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}")
+    def get_current_trace(
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        request: Request,
+        environment_id: str | None = None,
+    ) -> IngestTrace:
+        return evidence.current_trace(browser.actor(request), project_id, trace_id, environment_id)
+
+    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}")
+    def get_current_span(
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        span_id: ResourceId,
+        request: Request,
+        environment_id: str | None = None,
+    ) -> IngestSpan:
+        return evidence.current_span(
+            browser.actor(request), project_id, trace_id, span_id, environment_id
+        )
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/revisions/{revision}")
     def get_trace_revision(
-        project_id: ResourceId, trace_id: ResourceId, revision: int, request: Request
+        project_id: ResourceId,
+        trace_id: ResourceId,
+        revision: int,
+        request: Request,
+        environment_id: str | None = None,
     ) -> IngestTrace:
-        return evidence.trace_revision(browser.actor(request), project_id, trace_id, revision)
+        return evidence.trace_revision(
+            browser.actor(request), project_id, trace_id, revision, environment_id
+        )
 
     @router.get(
         "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}/versions/{version}"
@@ -85,8 +148,11 @@ def evidence_router(
         span_id: ResourceId,
         version: str,
         request: Request,
+        environment_id: str | None = None,
     ) -> IngestSpan:
-        return evidence.span_version(browser.actor(request), project_id, trace_id, span_id, version)
+        return evidence.span_version(
+            browser.actor(request), project_id, trace_id, span_id, version, environment_id
+        )
 
     @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans")
     def list_spans(
@@ -95,7 +161,10 @@ def evidence_router(
         request: Request,
         limit: int = 50,
         after: Cursor = None,
+        environment_id: str | None = None,
     ) -> list[IngestSpan]:
-        return evidence.spans(browser.actor(request), project_id, trace_id, limit, after)
+        return evidence.spans(
+            browser.actor(request), project_id, trace_id, limit, after, environment_id
+        )
 
     return router

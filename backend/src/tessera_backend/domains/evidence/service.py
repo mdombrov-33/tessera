@@ -9,6 +9,7 @@ from tessera_backend.domains.evidence.errors import (
     InvalidEvidenceLimit,
 )
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
+from tessera_backend.domains.evidence.models import StoredTrace
 from tessera_backend.domains.evidence.repository import EvidenceRepository
 from tessera_backend.domains.evidence.trace_revisions import should_store_trace_revision
 from tessera_backend.domains.identity.credentials import authorize_ingestion
@@ -21,13 +22,19 @@ class EvidenceService:
 
     def ingest(self, project_id: str, token: str, batch: IngestBatch) -> None:
         with Session(self._engine) as session, session.begin():
-            authorize_ingestion(session, project_id, token)
+            environment_id = authorize_ingestion(session, project_id, token)
             repo = EvidenceRepository(session)
             for trace in batch.traces:
+                stored = session.get(StoredTrace, (project_id, trace.id))
+                if stored is not None and stored.environment_id != environment_id:
+                    raise EvidenceConflict("conflicting environment")
                 if should_store_trace_revision(repo.trace(project_id, trace.id), trace):
-                    repo.save_revision(project_id, trace)
+                    repo.save_revision(project_id, trace, environment_id)
             session.flush()
             for span in batch.spans:
+                stored = session.get(StoredTrace, (project_id, span.trace_id))
+                if stored is not None and stored.environment_id != environment_id:
+                    raise EvidenceConflict("conflicting environment")
                 if repo.trace(project_id, span.trace_id) is None:
                     raise EvidenceConflict("trace does not exist")
                 existing = repo.span(project_id, span.trace_id, span.id)
@@ -39,38 +46,99 @@ class EvidenceService:
                     repo.add_span(project_id, span)
 
     def read(
-        self, actor_id: str, project_id: str, limit: int, after: str | None
+        self,
+        actor_id: str,
+        project_id: str,
+        limit: int,
+        after: str | None,
+        environment_id: str | None = None,
     ) -> list[IngestTrace]:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
             if not 1 <= limit <= 100:
                 raise InvalidEvidenceLimit("Invalid limit")
-            return EvidenceRepository(session).traces(project_id, limit, after)
+            return EvidenceRepository(session).traces(project_id, limit, after, environment_id)
 
     def spans(
-        self, actor_id: str, project_id: str, trace_id: str, limit: int, after: str | None
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        limit: int,
+        after: str | None,
+        environment_id: str | None = None,
     ) -> list[IngestSpan]:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
             if not 1 <= limit <= 100:
                 raise InvalidEvidenceLimit("Invalid limit")
             return EvidenceRepository(session).spans(project_id, trace_id, limit, after)
 
-    def trace_revision(
-        self, actor_id: str, project_id: str, trace_id: str, revision: int
+    def current_trace(
+        self, actor_id: str, project_id: str, trace_id: str, environment_id: str | None = None
     ) -> IngestTrace:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
+            result = EvidenceRepository(session).trace(project_id, trace_id)
+            if result is None:
+                raise EvidenceNotFound("Trace not found")
+            return result
+
+    def current_span(
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        span_id: str,
+        environment_id: str | None = None,
+    ) -> IngestSpan:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
+            result = EvidenceRepository(session).span(project_id, trace_id, span_id)
+            if result is None:
+                raise EvidenceNotFound("Span not found")
+            return result
+
+    def trace_revision(
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        revision: int,
+        environment_id: str | None = None,
+    ) -> IngestTrace:
+        with Session(self._engine) as session:
+            require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
             result = EvidenceRepository(session).trace_revision(project_id, trace_id, revision)
             if result is None:
                 raise EvidenceNotFound("Trace revision not found")
             return result
 
+    @staticmethod
+    def _require_environment(
+        session: Session, project_id: str, trace_id: str, environment_id: str | None
+    ) -> None:
+        if environment_id is not None:
+            trace = session.get(StoredTrace, (project_id, trace_id))
+            if trace is None or trace.environment_id != environment_id:
+                raise EvidenceNotFound("Trace not found")
+
     def span_version(
-        self, actor_id: str, project_id: str, trace_id: str, span_id: str, version: str
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        span_id: str,
+        version: str,
+        environment_id: str | None = None,
     ) -> IngestSpan:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
+            self._require_environment(session, project_id, trace_id, environment_id)
             result = EvidenceRepository(session).span_version(
                 project_id, trace_id, span_id, version
             )

@@ -20,6 +20,7 @@ from tessera_backend.api.middleware.security import (
     register_personal_origin,
     register_shared_origin,
 )
+from tessera_backend.domains.evidence.captures import CaptureService
 from tessera_backend.domains.evidence.otlp import OtlpService
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.evidence.snapshots import SnapshotService
@@ -78,7 +79,10 @@ def create_app(
         app.include_router(identity_router(identity, sessions, credentials, browser, mode))
         app.include_router(
             evidence_router(
-                EvidenceService(identity_engine), SnapshotService(identity_engine), browser
+                EvidenceService(identity_engine),
+                SnapshotService(identity_engine),
+                browser,
+                CaptureService(identity_engine),
             )
         )
         app.include_router(otlp_router(OtlpService(identity_engine), browser))

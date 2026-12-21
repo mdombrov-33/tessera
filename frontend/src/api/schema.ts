@@ -106,6 +106,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Capture */
+        post: operations["create_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures/{capture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Capture */
+        get: operations["read_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures__capture_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/evidence/ingest": {
         parameters: {
             query?: never;
@@ -132,6 +166,40 @@ export interface paths {
         };
         /** List Traces */
         get: operations["list_traces_api_v1_projects__project_id__evidence_traces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Trace */
+        get: operations["get_current_trace_api_v1_projects__project_id__evidence_traces__trace_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Span */
+        get: operations["get_current_span_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -341,6 +409,11 @@ export interface components {
             /** Reason */
             reason?: ("not_captured" | "redacted" | "deleted") | null;
         };
+        /** CreateCapture */
+        CreateCapture: {
+            /** Environment Id */
+            environment_id: string;
+        };
         /** CreateSnapshot */
         CreateSnapshot: {
             target: components["schemas"]["Reference"];
@@ -382,6 +455,15 @@ export interface components {
             /** Version Id */
             version_id: string;
             availability: components["schemas"]["Availability"];
+        };
+        /** ExplorerCapture */
+        ExplorerCapture: {
+            /** Id */
+            id: string;
+            trace: components["schemas"]["IngestTrace"];
+            /** Spans */
+            spans: components["schemas"]["IngestSpan"][];
+            selected_span?: components["schemas"]["IngestSpan"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -441,6 +523,11 @@ export interface components {
             started_at?: string | null;
             /** Ended At */
             ended_at?: string | null;
+        };
+        /** IngestionCredentialRequest */
+        IngestionCredentialRequest: {
+            /** Environment Id */
+            environment_id?: string | null;
         };
         /** IngestionCredentialResponse */
         IngestionCredentialResponse: {
@@ -647,7 +734,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IngestionCredentialRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -768,6 +859,79 @@ export interface operations {
             };
         };
     };
+    create_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCapture"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerCapture"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_capture_api_v1_projects__project_id__evidence_traces__trace_id__captures__capture_id__get: {
+        parameters: {
+            query: {
+                environment_id: string;
+                after?: string | null;
+                selected?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerCapture"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_evidence_api_v1_projects__project_id__evidence_ingest_post: {
         parameters: {
             query?: never;
@@ -852,6 +1016,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 after?: string | null;
+                environment_id?: string | null;
             };
             header?: never;
             path: {
@@ -881,9 +1046,80 @@ export interface operations {
             };
         };
     };
+    get_current_trace_api_v1_projects__project_id__evidence_traces__trace_id__get: {
+        parameters: {
+            query?: {
+                environment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestTrace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_span_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__get: {
+        parameters: {
+            query?: {
+                environment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                trace_id: string;
+                span_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestSpan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_trace_revision_api_v1_projects__project_id__evidence_traces__trace_id__revisions__revision__get: {
         parameters: {
-            query?: never;
+            query?: {
+                environment_id?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -916,7 +1152,9 @@ export interface operations {
     };
     get_span_version_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__versions__version__get: {
         parameters: {
-            query?: never;
+            query?: {
+                environment_id?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -953,6 +1191,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 after?: string | null;
+                environment_id?: string | null;
             };
             header?: never;
             path: {
@@ -1020,7 +1259,9 @@ export interface operations {
     };
     diagnostics_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__diagnostics_get: {
         parameters: {
-            query?: never;
+            query?: {
+                environment_id?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;
