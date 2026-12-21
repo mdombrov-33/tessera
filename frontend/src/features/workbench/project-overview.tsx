@@ -228,8 +228,8 @@ export function ProjectOverview() {
 						Built for the work ahead
 					</h2>
 					<p className={stateText}>
-						More workspaces for analysis, evaluation and improvement will
-						become available as their capabilities are implemented.
+						More workspaces for analysis, evaluation and improvement will become
+						available as their capabilities are implemented.
 					</p>
 				</section>
 			</div>
