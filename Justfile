@@ -69,10 +69,19 @@ dev-backend:
 infra:
     docker compose -f compose.dev.yaml up -d --wait
 
+stop-test-db:
+    docker compose -f compose.dev.yaml stop postgres-test
+
 migrate:
     cd backend && TESSERA_ENV_FILE=${TESSERA_ENV_FILE:-{{quote(justfile_directory() / ".env")}}} uv run --locked alembic upgrade head
 
 test-integration:
-    test -n "${TESSERA_TEST_DATABASE_URL:-}"
-    cd backend && TESSERA_DATABASE_URL="$TESSERA_TEST_DATABASE_URL" uv run --locked alembic upgrade head
-    cd backend && uv run --locked pytest -v tests/integration
+    #!/usr/bin/env bash
+    set -eu
+    if [ -z "${TESSERA_TEST_DATABASE_URL:-}" ]; then
+        docker compose -f compose.dev.yaml up -d --wait postgres-test
+        export TESSERA_TEST_DATABASE_URL=postgresql://tessera_test:tessera_test@127.0.0.1:55433/tessera_test
+    fi
+    cd backend
+    TESSERA_DATABASE_URL="$TESSERA_TEST_DATABASE_URL" uv run --locked alembic upgrade head
+    uv run --locked pytest -v tests/integration

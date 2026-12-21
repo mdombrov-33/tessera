@@ -15,5 +15,22 @@ services:
       timeout: 3s
       retries: 30
 
+  postgres-test:
+    profiles: [test]
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: tessera_test
+      POSTGRES_PASSWORD: tessera_test
+      POSTGRES_DB: tessera_test
+    ports:
+      - "127.0.0.1:55433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera_test -d tessera_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   tessera-dev-postgres:
