@@ -52,18 +52,24 @@ Start the local PostgreSQL 17/pgvector service with `just infra`
 infrastructure, not the application deployment configuration. It binds only
 to loopback on port 55432 and uses disposable development credentials.
 
-Create a separate test database once:
-`docker compose -f compose.dev.yaml exec postgres createdb -U tessera tessera_test`.
-Run migrations and integration tests against that database with:
+Run the integration suite with:
 
 ```sh
-export TESSERA_TEST_DATABASE_URL=postgresql://tessera:tessera_dev@127.0.0.1:55432/tessera_test
 just test-integration
 ```
 
-The integration command upgrades the configured database. The migration test
-also creates and drops uniquely named temporary databases, so the test user
-needs `CREATEDB`. Use a disposable test database and server, never production.
+By default this starts a separate `postgres-test` Compose service on loopback
+port 55433, waits for it to become healthy, and migrates its test database.
+Its storage is temporary: stopping the container discards its data. Stop it
+with `just stop-test-db`. `just infra`
+starts only the development database; the test service is in the `test` profile.
+
+To use another disposable PostgreSQL server, set `TESSERA_TEST_DATABASE_URL`
+before running `just test-integration`; the command then uses that server
+without starting the Compose test service. The integration command upgrades
+the configured database. The migration test also creates and drops uniquely
+named temporary databases, so the test user needs `CREATEDB`. Use a disposable
+test database and server, never production.
 Tests requiring PostgreSQL are skipped
 when the test URL is absent; `just check` alone does not verify them.
 For an application database, set `TESSERA_DATABASE_URL` and run `just migrate`.
@@ -76,7 +82,7 @@ From `frontend`, use `bun install --frozen-lockfile`, `bun run lint`, `bun run t
 
 To serve the compiled workbench from the configured Python application, build the frontend and set `TESSERA_FRONTEND_DIST` to the absolute path of `frontend/dist` before starting the backend. Startup fails if the configured directory lacks `index.html` or `assets`. The server exposes the current workbench routes, favicon and assets on the same origin as the API; unknown routes and missing assets remain 404s. This is a serving mechanism, not a packaged deployment image. Without the variable, the backend remains API-only.
 
-For the shared-mode HTTPS browser smoke, set `TESSERA_TEST_DATABASE_URL` as described above and run `just test-e2e-shared`. It requires Bun, Google Chrome, OpenSSL and a disposable PostgreSQL server whose test user can create databases. The command builds the frontend, creates and migrates a temporary database, starts a local HTTPS server with a temporary self-signed certificate, exercises real sign-in, authorization, project selection, reload and sign-out, then stops the server and drops its temporary database. Chrome is configured to accept that test certificate only for this smoke.
+For the shared-mode HTTPS browser smoke, start the test service with `docker compose -f compose.dev.yaml up -d --wait postgres-test`, export `TESSERA_TEST_DATABASE_URL=postgresql://tessera_test:tessera_test@127.0.0.1:55433/tessera_test`, and run `just test-e2e-shared`. Alternatively, set the URL to another disposable PostgreSQL server. It requires Bun, Google Chrome, OpenSSL and a disposable PostgreSQL server whose test user can create databases. The command builds the frontend, creates and migrates a temporary database, starts a local HTTPS server with a temporary self-signed certificate, exercises real sign-in, authorization, project selection, reload and sign-out, then stops the server and drops its temporary database. Chrome is configured to accept that test certificate only for this smoke.
 
 For the Caddy-backed local installation, build the local image with `docker build -t tessera:local .`, then run `python3 scripts/smoke_compose_local_auth.py` from the repository root. It requires Docker Compose, Go, Node, installed frontend dependencies and Google Chrome. It creates and removes a uniquely named disposable Compose project and volume. The Python client verifies HTTPS against the disposable installation CA. The smoke also recreates services with direct Compose and checks CA persistence. Chrome exercises the workbench with test-only certificate bypass. User trust stores are untouched.
 
