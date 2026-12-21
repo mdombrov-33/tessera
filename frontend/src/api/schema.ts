@@ -1138,7 +1138,9 @@ export interface operations {
     };
     diagnostics_api_v1_projects__project_id__evidence_traces__trace_id__spans__span_id__diagnostics_get: {
         parameters: {
-            query?: never;
+            query?: {
+                environment_id?: string | null;
+            };
             header?: never;
             path: {
                 project_id: string;

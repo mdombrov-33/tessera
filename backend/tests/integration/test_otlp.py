@@ -51,6 +51,14 @@ def test_otlp_environment_binding_rejects_unscoped_replay(identity_database: Eng
             base + "/evidence/traces", params={"environment_id": owner.environment_id}
         ).json()
         assert [trace["id"] for trace in traces] == [(b"e" * 16).hex()]
+        diagnostics = (
+            base + f"/evidence/traces/{(b'e' * 16).hex()}/spans/{(b's' * 8).hex()}/diagnostics"
+        )
+        assert (
+            client.get(diagnostics, params={"environment_id": owner.environment_id}).status_code
+            == 200
+        )
+        assert client.get(diagnostics, params={"environment_id": "different"}).status_code == 404
 
 
 def test_otlp_export_retry_diagnostics_and_privacy(

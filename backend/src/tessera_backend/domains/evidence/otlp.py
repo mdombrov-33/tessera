@@ -73,10 +73,21 @@ class OtlpService:
         return rejected
 
     def diagnostics(
-        self, actor_id: str, project_id: str, trace_id: str, span_id: str
+        self,
+        actor_id: str,
+        project_id: str,
+        trace_id: str,
+        span_id: str,
+        environment_id: str | None = None,
     ) -> dict[str, object] | None:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
+            if environment_id is not None:
+                from tessera_backend.domains.evidence.models import StoredTrace
+
+                trace = session.get(StoredTrace, (project_id, trace_id))
+                if trace is None or trace.environment_id != environment_id:
+                    return None
             row = session.get(StoredOtlpProvenance, (project_id, trace_id, span_id))
             if row is None:
                 return None
