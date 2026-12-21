@@ -214,8 +214,8 @@ export function ProjectOverview() {
 						<div>
 							<h2 className={stateTitle}>A place to begin</h2>
 							<p className={stateText}>
-								Evaluation work starts with evidence. Trace collection and
-								investigation are not available in this foundation yet.
+								Evaluation work starts with evidence. Open Explore to inspect
+								captured traces in this environment.
 							</p>
 							<span className="mt-[23px] inline-block text-xs font-bold text-[#4b5628]">
 								More workspaces are coming
@@ -228,8 +228,8 @@ export function ProjectOverview() {
 						Built for the work ahead
 					</h2>
 					<p className={stateText}>
-						Explore, analyze, evaluate and improve will come together here as
-						their capabilities are implemented.
+						More workspaces for analysis, evaluation and improvement will
+						become available as their capabilities are implemented.
 					</p>
 				</section>
 			</div>
