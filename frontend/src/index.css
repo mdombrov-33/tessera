@@ -35,3 +35,12 @@
 	--color-accent-foreground: #24251f;
 	--color-input: #c8c3b7;
 }
+
+@media (min-width: 901px) {
+	.explorer-layout {
+		grid-template-columns: minmax(0, var(--trace-width)) minmax(0, 1fr);
+	}
+	.explorer-layout[data-traces-right="true"] {
+		grid-template-columns: minmax(0, 1fr) minmax(0, var(--trace-width));
+	}
+}
