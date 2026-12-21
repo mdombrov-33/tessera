@@ -3,6 +3,8 @@ import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
 import type { paths } from "@/api/schema";
 import { ExplorerLayout } from "./layout";
+import { SpanDiagnostics } from "./span-diagnostics";
+import { SpanTimeline } from "./span-timeline";
 import { SpanTree } from "./span-tree";
 import { TraceLookup } from "./trace-lookup";
 
@@ -233,6 +235,13 @@ export function Explore() {
 												window.location.href = link({ span: id });
 											}}
 										/>
+										<SpanTimeline
+											spans={spans.data}
+											selectedId={spanId ?? undefined}
+											onSelect={(id) => {
+												window.location.href = link({ span: id });
+											}}
+										/>
 										{spans.data.length === 50 && (
 											<p className="text-sm">
 												Some operations may have parents on another page.
@@ -278,6 +287,12 @@ export function Explore() {
 													<dt className="mt-2">Ended</dt>
 													<dd>{selected.ended_at ?? "Unavailable"}</dd>
 												</dl>
+												<SpanDiagnostics
+													projectId={projectId}
+													environmentId={environmentId}
+													traceId={traceId}
+													spanId={selected.id}
+												/>
 											</section>
 										)}
 									</>
