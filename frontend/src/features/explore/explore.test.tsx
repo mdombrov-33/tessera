@@ -56,8 +56,6 @@ test("explains that older evidence without an environment is excluded", async ()
 			<Explore />
 		</QueryClientProvider>,
 	);
-	expect(
-		view.getByText(/Older evidence without an environment/),
-	).toBeTruthy();
+	expect(view.getByText(/Older evidence without an environment/)).toBeTruthy();
 	vi.unstubAllGlobals();
 });

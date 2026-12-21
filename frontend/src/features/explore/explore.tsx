@@ -118,7 +118,15 @@ export function Explore() {
 		},
 	});
 	const capture = useQuery({
-		queryKey: ["capture", projectId, environmentId, traceId, captureId],
+		queryKey: [
+			"capture",
+			projectId,
+			environmentId,
+			traceId,
+			captureId,
+			spanAfter,
+			spanId,
+		],
 		enabled: !!traceId && !!captureId,
 		retry: false,
 		queryFn: async () => {
@@ -131,7 +139,11 @@ export function Explore() {
 							trace_id: traceId ?? "",
 							capture_id: captureId ?? "",
 						},
-						query: { environment_id: environmentId },
+						query: {
+							environment_id: environmentId,
+							after: spanAfter ?? undefined,
+							selected: spanId ?? undefined,
+						},
 					},
 				},
 			);
@@ -152,9 +164,7 @@ export function Explore() {
 			},
 		);
 		if (!response.ok || !data) {
-			window.alert(
-				"Could not capture this trace. Captures are limited to 1000 operations.",
-			);
+			window.alert("Could not capture this trace.");
 			return;
 		}
 		window.location.href = link({ capture: data.id, spanAfter: null });
@@ -167,7 +177,8 @@ export function Explore() {
 		return `${url.pathname}${search ? `?${search}` : ""}`;
 	}
 	const selected = captureId
-		? capture.data?.spans.find((span) => span.id === spanId)
+		? (capture.data?.selected_span ??
+			capture.data?.spans.find((span) => span.id === spanId))
 		: currentSpan.data;
 	const shownTrace = captureId ? capture.data?.trace : currentTrace.data;
 	const shownSpans = captureId ? capture.data?.spans : spans.data;
@@ -323,23 +334,23 @@ export function Explore() {
 												window.location.href = link({ span: id });
 											}}
 										/>
-										{!captureId && spans.data?.length === 50 && (
+										{shownSpans?.length === 50 && (
 											<p className="text-sm">
 												Some operations may have parents on another page.
 											</p>
 										)}
-										{!captureId && spans.data?.length === 50 && (
+										{shownSpans?.length === 50 && (
 											<a
 												className="mr-4 underline"
 												href={link({
-													spanAfter: spans.data[49].id,
+													spanAfter: shownSpans[49].id,
 													span: null,
 												})}
 											>
 												Next operations
 											</a>
 										)}
-										{!captureId && spanAfter && (
+										{spanAfter && (
 											<a
 												className="underline"
 												href={link({ spanAfter: null, span: null })}

@@ -637,7 +637,25 @@ def test_capture_rejects_over_limit_and_handles_erased_reference(identity_databa
                 for n in range(offset, min(offset + 100, 1001))
             ]
             assert client.post(ingest, headers=headers, json={"spans": spans}).status_code == 200
-        assert client.post(url, json={"environment_id": owner.environment_id}).status_code == 422
+        large = client.post(url, json={"environment_id": owner.environment_id})
+        assert large.status_code == 200
+        assert len(large.json()["spans"]) <= 50
+        second = client.get(
+            url + "/" + large.json()["id"],
+            params={"environment_id": owner.environment_id, "after": "span-0049"},
+        )
+        assert second.status_code == 200
+        assert second.json()["spans"][0]["id"] == "span-0050"
+        selected = client.get(
+            url + "/" + large.json()["id"],
+            params={"environment_id": owner.environment_id, "selected": "span-1000"},
+        )
+        assert selected.json()["selected_span"]["id"] == "span-1000"
+        absent = client.get(
+            url + "/" + large.json()["id"],
+            params={"environment_id": owner.environment_id, "selected": "missing"},
+        )
+        assert absent.json()["selected_span"] is None
 
 
 def test_capture_and_ingestion_are_transactionally_consistent(identity_database: Engine) -> None:

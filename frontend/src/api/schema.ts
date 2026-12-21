@@ -463,6 +463,7 @@ export interface components {
             trace: components["schemas"]["IngestTrace"];
             /** Spans */
             spans: components["schemas"]["IngestSpan"][];
+            selected_span?: components["schemas"]["IngestSpan"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -898,6 +899,8 @@ export interface operations {
         parameters: {
             query: {
                 environment_id: string;
+                after?: string | null;
+                selected?: string | null;
             };
             header?: never;
             path: {

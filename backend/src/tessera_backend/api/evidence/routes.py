@@ -59,9 +59,17 @@ def evidence_router(
         capture_id: ResourceId,
         request: Request,
         environment_id: str,
+        after: str | None = None,
+        selected: str | None = None,
     ) -> ExplorerCapture:
         return captures.read(
-            browser.actor(request), project_id, trace_id, capture_id, environment_id
+            browser.actor(request),
+            project_id,
+            trace_id,
+            capture_id,
+            environment_id,
+            after,
+            selected,
         )
 
     @router.post(INGEST_PATH, openapi_extra=ingestion_request_schema())

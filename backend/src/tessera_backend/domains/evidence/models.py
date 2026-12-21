@@ -76,3 +76,18 @@ class StoredExplorerCapture(Base):
     environment_id: Mapped[str] = mapped_column(String(36), nullable=False)
     trace_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     span_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+
+class StoredExplorerCaptureSpan(Base):
+    __tablename__ = "evidence_explorer_capture_spans"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "capture_id"],
+            ["evidence_explorer_captures.project_id", "evidence_explorer_captures.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    project_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    capture_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    span_id: Mapped[str] = mapped_column(String(255), primary_key=True)

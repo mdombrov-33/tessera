@@ -3,12 +3,18 @@
 import uuid
 
 from pydantic import BaseModel
+from sqlalchemy import insert, literal, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from tessera_backend.domains.evidence.errors import EvidenceNotFound, InvalidEvidenceLimit
+from tessera_backend.domains.evidence.errors import EvidenceNotFound
 from tessera_backend.domains.evidence.ingestion_contract import IngestSpan, IngestTrace
-from tessera_backend.domains.evidence.models import StoredExplorerCapture, StoredTrace
+from tessera_backend.domains.evidence.models import (
+    StoredExplorerCapture,
+    StoredExplorerCaptureSpan,
+    StoredSpan,
+    StoredTrace,
+)
 from tessera_backend.domains.evidence.repository import EvidenceRepository
 from tessera_backend.domains.identity.projects import lock_project_for_write, require_project_access
 
@@ -21,19 +27,41 @@ class ExplorerCapture(BaseModel):
     id: str
     trace: IngestTrace
     spans: list[IngestSpan]
+    selected_span: IngestSpan | None = None
 
 
-def _resolve(session: Session, capture: StoredExplorerCapture) -> ExplorerCapture:
+def _resolve(
+    session: Session,
+    capture: StoredExplorerCapture,
+    after: str | None = None,
+    selected: str | None = None,
+) -> ExplorerCapture:
     repo = EvidenceRepository(session)
     trace = repo.trace_revision(capture.project_id, capture.trace_id, capture.trace_revision)
+    query = select(StoredExplorerCaptureSpan.span_id).where(
+        StoredExplorerCaptureSpan.project_id == capture.project_id,
+        StoredExplorerCaptureSpan.capture_id == capture.id,
+    )
+    if after:
+        query = query.where(StoredExplorerCaptureSpan.span_id > after)
+    ids = list(session.scalars(query.order_by(StoredExplorerCaptureSpan.span_id).limit(50)))
     spans = [
-        repo.span_version(capture.project_id, capture.trace_id, span_id, "1")
-        for span_id in capture.span_ids
+        repo.span_version(capture.project_id, capture.trace_id, span_id, "1") for span_id in ids
     ]
+    selected_span = None
+    if selected and session.get(
+        StoredExplorerCaptureSpan, (capture.project_id, capture.id, selected)
+    ):
+        selected_span = repo.span_version(capture.project_id, capture.trace_id, selected, "1")
+        if selected_span is None:
+            raise EvidenceNotFound("Capture evidence unavailable")
     if trace is None or any(span is None for span in spans):
         raise EvidenceNotFound("Capture evidence unavailable")
     return ExplorerCapture(
-        id=capture.id, trace=trace, spans=[span for span in spans if span is not None]
+        id=capture.id,
+        trace=trace,
+        spans=[span for span in spans if span is not None],
+        selected_span=selected_span,
     )
 
 
@@ -53,22 +81,35 @@ class CaptureService:
             trace = repo.trace(project, trace_id)
             if trace is None:
                 raise EvidenceNotFound("Trace not found")
-            spans = repo.spans(project, trace_id, 1001, None)
-            if len(spans) > 1000:
-                raise InvalidEvidenceLimit("Capture exceeds 1000 spans")
             capture = StoredExplorerCapture(
                 project_id=project,
                 id=str(uuid.uuid4()),
                 trace_id=trace_id,
                 environment_id=environment,
                 trace_revision=trace.revision,
-                span_ids=[span.id for span in spans],
+                span_ids=[],
             )
             session.add(capture)
+            session.flush()
+            session.execute(
+                insert(StoredExplorerCaptureSpan).from_select(
+                    ["project_id", "capture_id", "span_id"],
+                    select(StoredSpan.project_id, literal(capture.id), StoredSpan.id).where(
+                        StoredSpan.project_id == project, StoredSpan.trace_id == trace_id
+                    ),
+                )
+            )
             return _resolve(session, capture)
 
     def read(
-        self, actor: str, project: str, trace_id: str, capture_id: str, environment: str
+        self,
+        actor: str,
+        project: str,
+        trace_id: str,
+        capture_id: str,
+        environment: str,
+        after: str | None = None,
+        selected: str | None = None,
     ) -> ExplorerCapture:
         with Session(self.engine) as session:
             require_project_access(session, actor, project)
@@ -82,4 +123,4 @@ class CaptureService:
                 or trace.environment_id != environment
             ):
                 raise EvidenceNotFound("Capture not found")
-            return _resolve(session, capture)
+            return _resolve(session, capture, after, selected)
