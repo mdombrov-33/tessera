@@ -1188,6 +1188,7 @@ export interface operations {
         parameters: {
             query?: {
                 environment_id?: string | null;
+                unscoped?: boolean;
             };
             header?: never;
             path: {
@@ -1223,6 +1224,7 @@ export interface operations {
         parameters: {
             query?: {
                 environment_id?: string | null;
+                unscoped?: boolean;
             };
             header?: never;
             path: {

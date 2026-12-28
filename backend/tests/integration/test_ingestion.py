@@ -132,11 +132,18 @@ def test_native_session_identity_is_recorded_and_cannot_be_reassigned(
         trace = {"id": "trace", "session_id": "session-a", "outcome": "running"}
         assert client.post(url, json={"traces": [trace]}, headers=headers).status_code == 200
         assert client.post(url, json={"traces": [trace]}, headers=headers).status_code == 200
-        assert client.get(base + "/evidence/traces/trace").json()["session_id"] == "session-a"
+        assert (
+            client.get(base + "/evidence/traces/trace", params={"unscoped": True}).json()[
+                "session_id"
+            ]
+            == "session-a"
+        )
         changed = {**trace, "revision": 2, "session_id": "session-b"}
         assert client.post(url, json={"traces": [changed]}, headers=headers).status_code == 409
         assert (
-            client.get(base + "/evidence/traces/trace/revisions/1").json()["session_id"]
+            client.get(
+                base + "/evidence/traces/trace/revisions/1", params={"unscoped": True}
+            ).json()["session_id"]
             == "session-a"
         )
 
@@ -318,7 +325,10 @@ def test_ingestion_http_flow(identity_database: Engine) -> None:
         assert client.post(ingest, content=b"x" * 262145, headers=headers).status_code == 413
         conflicting_batch = {"traces": [{"id": "new"}, {"id": "trace", "outcome": "failed"}]}
         assert client.post(ingest, json=conflicting_batch, headers=headers).status_code == 409
-        assert [item["id"] for item in client.get(base + "/evidence/traces").json()] == ["trace"]
+        assert [
+            item["id"]
+            for item in client.get(base + "/evidence/traces", params={"unscoped": True}).json()
+        ] == ["trace"]
         assert (
             client.post(
                 ingest, json={"traces": [{"id": "trace", "outcome": "failed"}]}, headers=headers
@@ -339,9 +349,22 @@ def test_ingestion_http_flow(identity_database: Engine) -> None:
             ).status_code
             == 200
         )
-        assert client.get(base + "/evidence/traces/trace/spans/child").json()["name"] == "work"
-        assert client.get(base + "/evidence/traces/trace/spans/absent").status_code == 404
-        assert len(client.get(base + "/evidence/traces/trace/spans").json()) == 2
+        assert (
+            client.get(
+                base + "/evidence/traces/trace/spans/child", params={"unscoped": True}
+            ).json()["name"]
+            == "work"
+        )
+        assert (
+            client.get(
+                base + "/evidence/traces/trace/spans/absent", params={"unscoped": True}
+            ).status_code
+            == 404
+        )
+        assert (
+            len(client.get(base + "/evidence/traces/trace/spans", params={"unscoped": True}).json())
+            == 2
+        )
         assert client.delete(base + "/ingestion-credentials/" + credential["id"]).status_code == 200
         assert client.post(ingest, json=batch, headers=headers).status_code == 401
 
@@ -391,9 +414,14 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
             == 403
         )
     with TestClient(app, base_url="https://example.test") as anonymous:
-        assert anonymous.get(base + "/evidence/traces").status_code == 401
         assert (
-            anonymous.get(base + "/evidence/traces/t/revisions/1", headers=token).status_code == 401
+            anonymous.get(base + "/evidence/traces", params={"unscoped": True}).status_code == 401
+        )
+        assert (
+            anonymous.get(
+                base + "/evidence/traces/t/revisions/1", headers=token, params={"unscoped": True}
+            ).status_code
+            == 401
         )
         assert anonymous.get(base + "/evidence/snapshots/missing", headers=token).status_code == 401
         assert anonymous.post(base + "/evidence/ingest", json=batch).status_code == 401
@@ -406,7 +434,9 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
             "Origin": "https://example.test",
             "X-CSRF-Token": login.json()["csrf_token"],
         }
-        assert anonymous.get(base + "/evidence/traces").status_code == 200
+        assert (
+            anonymous.get(base + "/evidence/traces", params={"unscoped": True}).status_code == 200
+        )
         assert anonymous.get(base + "/evidence/sessions", params={"unscoped": True}).json() == [
             "conversation"
         ]
@@ -422,7 +452,12 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
                 base + "/evidence/traces", params={"unscoped": True, "session_id": "conversation"}
             ).json()
         ] == ["t"]
-        assert anonymous.get(base + "/evidence/traces/t/revisions/1").status_code == 200
+        assert (
+            anonymous.get(
+                base + "/evidence/traces/t/revisions/1", params={"unscoped": True}
+            ).status_code
+            == 200
+        )
         selection = {
             "target": {"project_id": owner.project_id, "kind": "trace", "id": "t"},
             "evidence": [
@@ -447,10 +482,17 @@ def test_shared_authentication_and_project_isolation(identity_database: Engine) 
             == 404
         )
         assert (
-            anonymous.get(f"/api/v1/projects/{other}/evidence/traces/t/revisions/1").status_code
+            anonymous.get(
+                f"/api/v1/projects/{other}/evidence/traces/t/revisions/1", params={"unscoped": True}
+            ).status_code
             == 404
         )
-        assert anonymous.get(f"/api/v1/projects/{other}/evidence/traces").status_code == 404
+        assert (
+            anonymous.get(
+                f"/api/v1/projects/{other}/evidence/traces", params={"unscoped": True}
+            ).status_code
+            == 404
+        )
         assert (
             anonymous.post(base + "/ingestion-credentials", headers=member_headers).status_code
             == 404
@@ -539,9 +581,9 @@ def test_trace_lifecycle_updates_and_conflicts_are_atomic(identity_database: Eng
         assert client.post(url, json={"traces": [finished]}, headers=headers).status_code == 200
         assert client.post(url, json={"traces": [finished]}, headers=headers).status_code == 200
         revisions = base + "/evidence/traces/t/revisions/"
-        assert client.get(revisions + "1").json()["outcome"] == "running"
-        assert client.get(revisions + "2").json()["outcome"] == "failed"
-        assert client.get(revisions + "3").status_code == 404
+        assert client.get(revisions + "1", params={"unscoped": True}).json()["outcome"] == "running"
+        assert client.get(revisions + "2", params={"unscoped": True}).json()["outcome"] == "failed"
+        assert client.get(revisions + "3", params={"unscoped": True}).status_code == 404
         assert client.post(url, json={"traces": [running]}, headers=headers).status_code == 409
         changed_terminal = {**finished, "revision": 3, "outcome": "succeeded"}
         assert (
@@ -550,7 +592,7 @@ def test_trace_lifecycle_updates_and_conflicts_are_atomic(identity_database: Eng
             ).status_code
             == 409
         )
-        traces = client.get(base + "/evidence/traces").json()
+        traces = client.get(base + "/evidence/traces", params={"unscoped": True}).json()
         assert len(traces) == 1
         assert traces[0]["outcome"] == "failed"
         assert traces[0]["revision"] == 2
@@ -649,9 +691,16 @@ def test_upgrade_keeps_only_previously_available_revisions(identity_database: En
     app = create_app(identity_engine=identity_database, mode="personal")
     with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
         base = f"/api/v1/projects/{owner.project_id}/evidence/traces"
-        assert client.get(base + "/old/revisions/1").json()["revision"] == 1
-        assert client.get(base + "/updated/revisions/3").json()["outcome"] == "failed"
-        assert client.get(base + "/updated/revisions/1").status_code == 404
+        assert (
+            client.get(base + "/old/revisions/1", params={"unscoped": True}).json()["revision"] == 1
+        )
+        assert (
+            client.get(base + "/updated/revisions/3", params={"unscoped": True}).json()["outcome"]
+            == "failed"
+        )
+        assert (
+            client.get(base + "/updated/revisions/1", params={"unscoped": True}).status_code == 404
+        )
 
 
 def test_snapshots_keep_explicit_evidence_after_later_ingestion(identity_database: Engine) -> None:
@@ -696,9 +745,16 @@ def test_snapshots_keep_explicit_evidence_after_later_ingestion(identity_databas
             == 200
         )
         assert client.get(base + "/evidence/snapshots/" + snapshot["id"]).json() == snapshot
-        assert client.get(base + "/evidence/traces/t/revisions/1").json()["outcome"] == "running"
         assert (
-            client.get(base + "/evidence/traces/t/spans/child/versions/1").json()["parent_id"]
+            client.get(base + "/evidence/traces/t/revisions/1", params={"unscoped": True}).json()[
+                "outcome"
+            ]
+            == "running"
+        )
+        assert (
+            client.get(
+                base + "/evidence/traces/t/spans/child/versions/1", params={"unscoped": True}
+            ).json()["parent_id"]
             == "parent"
         )
         body = {"target": trace, "evidence": [{"target": trace, "version_id": "2"}]}
@@ -955,3 +1011,71 @@ def test_capture_and_ingestion_are_transactionally_consistent(identity_database:
             assert captured.status_code == updated.status_code == 200
             data = captured.json()
             assert (data["trace"]["revision"], len(data["spans"])) in [(1, 0), (2, 1)]
+
+
+def test_trace_reads_require_exactly_one_scope(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(base + "/ingestion-credentials").json()["token"]
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers={"Authorization": "Bearer " + token},
+                json={
+                    "traces": [{"id": "old"}],
+                    "spans": [{"id": "op", "trace_id": "old", "name": "work"}],
+                },
+            ).status_code
+            == 200
+        )
+        scoped_token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers={"Authorization": "Bearer " + scoped_token},
+                json={
+                    "traces": [{"id": "new"}],
+                    "spans": [{"id": "op", "trace_id": "new", "name": "work"}],
+                },
+            ).status_code
+            == 200
+        )
+        traces = base + "/evidence/traces"
+        assert [t["id"] for t in client.get(traces, params={"unscoped": True}).json()] == ["old"]
+        assert [
+            t["id"]
+            for t in client.get(traces, params={"environment_id": owner.environment_id}).json()
+        ] == ["new"]
+        for suffix in ("", "/spans", "/spans/op", "/revisions/1", "/spans/op/versions/1"):
+            path = traces + "/new" + suffix
+            assert (
+                client.get(path, params={"environment_id": owner.environment_id}).status_code == 200
+            )
+            assert client.get(path, params={"unscoped": True}).status_code == 404
+        paths = [
+            traces,
+            traces + "/old",
+            traces + "/old/spans",
+            traces + "/old/spans/op",
+            traces + "/old/revisions/1",
+            traces + "/old/spans/op/versions/1",
+            traces + "/old/spans/op/diagnostics",
+        ]
+        for path in paths:
+            assert client.get(path).status_code == 422, path
+            assert (
+                client.get(
+                    path, params={"unscoped": True, "environment_id": owner.environment_id}
+                ).status_code
+                == 422
+            ), path
+        for path in paths[:-1]:
+            assert client.get(path, params={"unscoped": True}).status_code == 200, path
+        for path in paths[1:]:
+            assert (
+                client.get(path, params={"environment_id": owner.environment_id}).status_code == 404
+            ), path
