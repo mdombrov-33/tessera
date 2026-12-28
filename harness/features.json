@@ -430,7 +430,7 @@
       "id": "TRC-003",
       "milestone": "M02",
       "title": "OTLP normalization and diagnostic profiles",
-      "status": "in-progress",
+      "status": "verified",
       "depends_on": [
         "TRC-002"
       ],
@@ -446,13 +446,24 @@
         "Protocol conformance fixtures",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "OTLP protobuf, ingestion and migration integration checks",
+          "command": "backend/.venv/bin/pytest -q backend/tests/integration/test_otlp.py backend/tests/integration/test_ingestion.py backend/tests/integration/test_migrations.py",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/TRC-003.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/TRC-003.md"
+      }
     },
     {
       "id": "TRC-004",
       "milestone": "M02",
       "title": "Trace/session exploration and docking",
-      "status": "in-progress",
+      "status": "blocked",
       "depends_on": [
         "TRC-003",
         "FND-004"
@@ -470,7 +481,15 @@
         "Playwright, large-list and screenshot review",
         "Targeted verification commands to be defined in approved active plan"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "PostgreSQL integration and manual Chrome explorer review",
+          "command": "just test-integration; manual Chrome review",
+          "outcome": "passed",
+          "reference": "harness/plans/active/TRC-004.md"
+        }
+      ],
+      "blocker": "Session and unscoped exploration are implemented in draft PR #51; a scope fix awaits merge, required verification is incomplete, and human review is outstanding."
     },
     {
       "id": "TRC-005",

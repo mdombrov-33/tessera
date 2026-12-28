@@ -1,4 +1,4 @@
-# OTLP trace ingestion (in progress)
+# OTLP trace ingestion
 
 The development receiver accepts OTLP/HTTP binary protobuf at
 `/api/v1/projects/{project_id}/otlp/v1/traces` with an `Authorization: Bearer <project-ingestion-token>` header. Exporters must use the project-specific URL. Do not put real credentials in configuration checked into Git. Identity and gzip encodings are supported; both encoded and decoded bodies are limited to 256 KiB and a request may contain at most 100 spans. OTLP JSON, gRPC, logs and metrics are not supported.
@@ -15,4 +15,4 @@ The only interpreted attribute is `gen_ai.operation.name`: `chat`, `generate_con
 
 Authenticated project members can inspect a span at `/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans/{span_id}/diagnostics`. The response includes the mapping version, status and kind codes, observed and unobserved capabilities, and excluded categories. Identical retained metadata can be retried. Identity conflicts are reported as rejected spans in an OTLP partial-success response; exporters must not retry a partial-success response. A trace already owned by native ingestion is not silently adopted by OTLP.
 
-This feature is under development: compatibility, privacy, protocol and migration verification is not yet complete. Consult the [active plan](../../harness/plans/active/TRC-003.md) for its status.
+The initial receiver has been verified with protobuf integration fixtures. Broader compatibility review and a smoke test with an independently configured exporter remain follow-up work; see the [completed plan](../../harness/plans/completed/TRC-003.md) for evidence and limitations.
