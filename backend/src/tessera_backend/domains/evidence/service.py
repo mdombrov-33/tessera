@@ -139,10 +139,11 @@ class EvidenceService:
         trace_id: str,
         revision: int,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> IngestTrace:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
-            self._require_environment(session, project_id, trace_id, environment_id)
+            self._require_environment(session, project_id, trace_id, environment_id, unscoped)
             result = EvidenceRepository(session).trace_revision(project_id, trace_id, revision)
             if result is None:
                 raise EvidenceNotFound("Trace revision not found")
@@ -169,10 +170,11 @@ class EvidenceService:
         span_id: str,
         version: str,
         environment_id: str | None = None,
+        unscoped: bool = False,
     ) -> IngestSpan:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
-            self._require_environment(session, project_id, trace_id, environment_id)
+            self._require_environment(session, project_id, trace_id, environment_id, unscoped)
             result = EvidenceRepository(session).span_version(
                 project_id, trace_id, span_id, version
             )
