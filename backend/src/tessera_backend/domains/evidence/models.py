@@ -73,7 +73,7 @@ class StoredExplorerCapture(Base):
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     trace_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    environment_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    environment_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     trace_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     span_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
 

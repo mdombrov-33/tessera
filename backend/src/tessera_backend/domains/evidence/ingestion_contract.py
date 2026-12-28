@@ -13,6 +13,7 @@ StoredIdentifier = Annotated[Identifier, Field(pattern=r"^[^\s\x00](?:[^\n\x00]*
 
 class IngestTrace(Contract):
     id: StoredIdentifier
+    session_id: StoredIdentifier | None = None
     revision: int = Field(default=1, ge=1, le=MAX_TRACE_REVISION, strict=True)
     outcome: Literal["unknown", "running", "succeeded", "failed", "cancelled"] = "unknown"
     started_at: AwareDatetime | None = None

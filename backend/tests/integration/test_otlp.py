@@ -94,11 +94,14 @@ def test_otlp_export_retry_diagnostics_and_privacy(
         )
         assert response.status_code == 200
         trace_id, span_id = span.trace_id.hex(), span.span_id.hex()
-        records = client.get(base + f"/evidence/traces/{trace_id}/spans").json()
+        records = client.get(
+            base + f"/evidence/traces/{trace_id}/spans", params={"unscoped": True}
+        ).json()
         assert len(records) == 1
         assert "secret" not in str(records)
         diagnostics = client.get(
-            base + f"/evidence/traces/{trace_id}/spans/{span_id}/diagnostics"
+            base + f"/evidence/traces/{trace_id}/spans/{span_id}/diagnostics",
+            params={"unscoped": True},
         ).json()
         assert diagnostics["mapping_version"] == "otlp-traces-v1"
         assert diagnostics["observed_capabilities"] == ["generation"]
@@ -137,7 +140,8 @@ def test_otlp_export_retry_diagnostics_and_privacy(
         )
         assert (
             client.get(
-                f"/api/v1/projects/{other}/evidence/traces/{trace_id}/spans/{span_id}/diagnostics"
+                f"/api/v1/projects/{other}/evidence/traces/{trace_id}/spans/{span_id}/diagnostics",
+                params={"unscoped": True},
             ).status_code
             == 404
         )
@@ -211,7 +215,14 @@ def test_otlp_concurrent_retries_and_native_identity_collision(identity_database
             not ExportTraceServiceResponse.FromString(response.content).HasField("partial_success")
             for response in responses
         )
-        assert len(client.get(base + f"/evidence/traces/{(b'a' * 16).hex()}/spans").json()) == 1
+        assert (
+            len(
+                client.get(
+                    base + f"/evidence/traces/{(b'a' * 16).hex()}/spans", params={"unscoped": True}
+                ).json()
+            )
+            == 1
+        )
 
         native_trace = (b"n" * 16).hex()
         assert (
@@ -230,7 +241,12 @@ def test_otlp_concurrent_retries_and_native_identity_collision(identity_database
             ExportTraceServiceResponse.FromString(response.content).partial_success.rejected_spans
             == 1
         )
-        assert client.get(base + f"/evidence/traces/{native_trace}/spans").json() == []
+        assert (
+            client.get(
+                base + f"/evidence/traces/{native_trace}/spans", params={"unscoped": True}
+            ).json()
+            == []
+        )
 
 
 def test_shared_otlp_requires_scoped_credential_and_member_session(
@@ -259,7 +275,9 @@ def test_shared_otlp_requires_scoped_credential_and_member_session(
             ).status_code
             == 200
         )
-        assert client.get(diagnostics, headers=headers).status_code == 401
+        assert (
+            client.get(diagnostics, headers=headers, params={"unscoped": True}).status_code == 401
+        )
         assert (
             client.post(
                 "/identity/login",
@@ -268,4 +286,4 @@ def test_shared_otlp_requires_scoped_credential_and_member_session(
             ).status_code
             == 200
         )
-        assert client.get(diagnostics).status_code == 200
+        assert client.get(diagnostics, params={"unscoped": True}).status_code == 200

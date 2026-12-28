@@ -18,6 +18,8 @@ def should_store_trace_revision(previous: IngestTrace | None, incoming: IngestTr
 
 
 def _valid_trace_update(previous: IngestTrace, incoming: IngestTrace) -> bool:
+    if incoming.session_id != previous.session_id:
+        return False
     if incoming.revision != previous.revision + 1:
         return False
     if previous.outcome in {"succeeded", "failed", "cancelled"}:
