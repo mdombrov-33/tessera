@@ -56,7 +56,9 @@ test("explains where to find older evidence without an environment", async () =>
 			<Explore />
 		</QueryClientProvider>,
 	);
-	expect(view.getByText(/available separately as unscoped evidence/)).toBeTruthy();
+	expect(
+		view.getByText(/available separately as unscoped evidence/),
+	).toBeTruthy();
 	vi.unstubAllGlobals();
 });
 
