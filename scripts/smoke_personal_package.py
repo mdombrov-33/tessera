@@ -105,12 +105,16 @@ def install_windows(assets, home):
                 command,
             ],
             env=env,
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
             timeout=90,
         )
-        if not result.stdout.splitlines()[-1].startswith("tessera version "):
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+        if not result.stdout or not result.stdout.splitlines()[-1].startswith(
+            "tessera version "
+        ):
             raise RuntimeError("PowerShell could not resolve tessera")
     return home / "Tessera/bin/tessera.exe"
 

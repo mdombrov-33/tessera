@@ -2,7 +2,8 @@ param([string]$LocalAssets)
 $ErrorActionPreference = 'Stop'
 $version = '@VERSION@'
 if ($version -notmatch '^v\d+\.\d+\.\d+-alpha\.\d+$') { throw 'Use the installer from a Tessera release.' }
-if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
+$architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+if ($architecture -ne 'AMD64') {
     throw 'The standalone Windows installer currently supports x64.'
 }
 $base = "https://github.com/mdombrov-33/tessera/releases/download/$version"
@@ -33,7 +34,7 @@ try {
         [IO.File]::Move($candidate, $target)
     }
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if (($userPath -split ';') -notcontains $bin) {
+    if (!$LocalAssets -and ($userPath -split ';') -notcontains $bin) {
         [Environment]::SetEnvironmentVariable('Path', "$bin;$userPath", 'User')
     }
     if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$bin;$env:Path" }
