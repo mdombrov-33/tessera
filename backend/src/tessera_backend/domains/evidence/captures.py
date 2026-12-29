@@ -38,6 +38,41 @@ class ExplorerCapture(BaseModel):
     selected_span: IngestSpan | None = None
 
 
+def create_locked_capture(
+    session: Session, project: str, trace_id: str, environment: str | None
+) -> str:
+    """Capture evidence inside the caller's authorized, project-locked transaction.
+
+    The caller must hold the project write lock until the transaction ends. This
+    lets another domain commit its own selection and its evidence atomically.
+    """
+    stored = session.get(StoredTrace, (project, trace_id))
+    if stored is None or stored.environment_id != environment:
+        raise EvidenceNotFound("Trace not found")
+    trace = EvidenceRepository(session).trace(project, trace_id)
+    if trace is None:
+        raise EvidenceNotFound("Trace not found")
+    capture = StoredExplorerCapture(
+        project_id=project,
+        id=str(uuid.uuid4()),
+        trace_id=trace_id,
+        environment_id=environment,
+        trace_revision=trace.revision,
+        span_ids=[],
+    )
+    session.add(capture)
+    session.flush()
+    session.execute(
+        insert(StoredExplorerCaptureSpan).from_select(
+            ["project_id", "capture_id", "span_id"],
+            select(StoredSpan.project_id, literal(capture.id), StoredSpan.id).where(
+                StoredSpan.project_id == project, StoredSpan.trace_id == trace_id
+            ),
+        )
+    )
+    return capture.id
+
+
 def _resolve(
     session: Session,
     capture: StoredExplorerCapture,
@@ -84,31 +119,9 @@ class CaptureService:
             require_project_access(session, actor, project)
             if not lock_project_for_write(session, project):
                 raise EvidenceNotFound("Trace not found")
-            stored = session.get(StoredTrace, (project, trace_id))
-            if stored is None or stored.environment_id != environment:
-                raise EvidenceNotFound("Trace not found")
-            repo = EvidenceRepository(session)
-            trace = repo.trace(project, trace_id)
-            if trace is None:
-                raise EvidenceNotFound("Trace not found")
-            capture = StoredExplorerCapture(
-                project_id=project,
-                id=str(uuid.uuid4()),
-                trace_id=trace_id,
-                environment_id=environment,
-                trace_revision=trace.revision,
-                span_ids=[],
-            )
-            session.add(capture)
-            session.flush()
-            session.execute(
-                insert(StoredExplorerCaptureSpan).from_select(
-                    ["project_id", "capture_id", "span_id"],
-                    select(StoredSpan.project_id, literal(capture.id), StoredSpan.id).where(
-                        StoredSpan.project_id == project, StoredSpan.trace_id == trace_id
-                    ),
-                )
-            )
+            capture_id = create_locked_capture(session, project, trace_id, environment)
+            capture = session.get(StoredExplorerCapture, (project, capture_id))
+            assert capture is not None
             return _resolve(session, capture)
 
     def read(

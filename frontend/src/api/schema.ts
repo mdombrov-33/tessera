@@ -72,6 +72,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/analysis/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Studies */
+        get: operations["list_studies_api_v1_projects__project_id__analysis_studies_get"];
+        put?: never;
+        /** Create Study */
+        post: operations["create_study_api_v1_projects__project_id__analysis_studies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis/studies/{study_id}/cohorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cohorts */
+        get: operations["list_cohorts_api_v1_projects__project_id__analysis_studies__study_id__cohorts_get"];
+        put?: never;
+        /** Create Cohort */
+        post: operations["create_cohort_api_v1_projects__project_id__analysis_studies__study_id__cohorts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis/studies/{study_id}/cohorts/{cohort_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Cohort */
+        get: operations["read_cohort_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis/studies/{study_id}/cohorts/{cohort_id}/additions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Members */
+        post: operations["add_members_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__additions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/evidence/snapshots": {
         parameters: {
             query?: never;
@@ -416,6 +486,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddCohortMembers */
+        AddCohortMembers: {
+            /** Reason */
+            reason: string;
+            /** Trace Ids */
+            trace_ids: string[];
+        };
         /** Availability */
         Availability: {
             /**
@@ -425,6 +502,72 @@ export interface components {
             state: "available" | "unavailable" | "unknown";
             /** Reason */
             reason?: ("not_captured" | "redacted" | "deleted") | null;
+        };
+        /** CohortAdditionResult */
+        CohortAdditionResult: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Trace Ids */
+            trace_ids: string[];
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** CohortMemberResult */
+        CohortMemberResult: {
+            /** Trace Id */
+            trace_id: string;
+            /** Capture Id */
+            capture_id: string;
+        };
+        /** CohortResult */
+        CohortResult: {
+            /** Id */
+            id: string;
+            /** Study Id */
+            study_id: string;
+            /** Purpose */
+            purpose: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            selection: components["schemas"]["CreateCohort"];
+            /**
+             * Frame Size
+             * @description Number of matching retained traces at initial selection.
+             */
+            frame_size: number;
+            /**
+             * Inclusion Probability
+             * @description Probability for the initial random selection only; later manual additions have unknown probability.
+             */
+            inclusion_probability: number | null;
+            /**
+             * Sampling Frame
+             * @default retained_matching_traces
+             * @constant
+             */
+            sampling_frame: "retained_matching_traces";
+            /**
+             * Population Representativeness
+             * @default not_established
+             * @constant
+             */
+            population_representativeness: "not_established";
+            /** Members */
+            members: components["schemas"]["CohortMemberResult"][];
+            /** Additions */
+            additions?: components["schemas"]["CohortAdditionResult"][];
         };
         /** CreateCapture */
         CreateCapture: {
@@ -436,11 +579,50 @@ export interface components {
              */
             unscoped: boolean;
         };
+        /** CreateCohort */
+        CreateCohort: {
+            /** Purpose */
+            purpose: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "discovery" | "measurement";
+            /** Environment Id */
+            environment_id?: string | null;
+            /**
+             * Unscoped
+             * @default false
+             */
+            unscoped: boolean;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "manual" | "random";
+            /** Trace Ids */
+            trace_ids?: string[];
+            /** Sample Size */
+            sample_size?: number | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Id Prefix */
+            id_prefix?: string | null;
+            /** Outcome */
+            outcome?: ("unknown" | "running" | "succeeded" | "failed" | "cancelled") | null;
+        };
         /** CreateSnapshot */
         CreateSnapshot: {
             target: components["schemas"]["Reference"];
             /** Evidence */
             evidence: components["schemas"]["SnapshotSelection"][];
+        };
+        /** CreateStudy */
+        CreateStudy: {
+            /** Name */
+            name: string;
+            /** Purpose */
+            purpose: string;
         };
         /** CredentialRevokedResponse */
         CredentialRevokedResponse: {
@@ -618,6 +800,22 @@ export interface components {
             target: components["schemas"]["Reference"];
             /** Version Id */
             version_id: string;
+        };
+        /** StudyResult */
+        StudyResult: {
+            /** Name */
+            name: string;
+            /** Purpose */
+            purpose: string;
+            /** Id */
+            id: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -803,6 +1001,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CredentialRevokedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_studies_api_v1_projects__project_id__analysis_studies_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_study_api_v1_projects__project_id__analysis_studies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStudy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cohorts_api_v1_projects__project_id__analysis_studies__study_id__cohorts_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CohortResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_cohort_api_v1_projects__project_id__analysis_studies__study_id__cohorts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCohort"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CohortResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_cohort_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CohortResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_members_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__additions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCohortMembers"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CohortResult"];
                 };
             };
             /** @description Validation Error */

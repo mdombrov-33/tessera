@@ -19,11 +19,41 @@ from sqlalchemy.orm import Session
 from test_identity import identity_database as identity_database
 
 from tessera_backend.api.app import create_app
+from tessera_backend.domains.evidence.captures import create_locked_capture
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
-from tessera_backend.domains.evidence.models import StoredTrace
+from tessera_backend.domains.evidence.models import StoredExplorerCapture, StoredTrace
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.identity.credentials import IngestionCredentialService
+from tessera_backend.domains.identity.projects import lock_project_for_write, require_project_access
 from tessera_backend.domains.identity.service import IdentityService
+
+
+def test_transaction_aware_capture_rolls_back_with_caller(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers={"Authorization": "Bearer " + token},
+                json={"traces": [{"id": "selected"}]},
+            ).status_code
+            == 200
+        )
+    with Session(identity_database) as session:
+        require_project_access(session, owner.actor_id, owner.project_id)
+        assert lock_project_for_write(session, owner.project_id)
+        capture_id = create_locked_capture(
+            session, owner.project_id, "selected", owner.environment_id
+        )
+        assert session.get(StoredExplorerCapture, (owner.project_id, capture_id)) is not None
+        session.rollback()
+    with Session(identity_database) as session:
+        assert session.get(StoredExplorerCapture, (owner.project_id, capture_id)) is None
 
 
 @pytest.mark.skipif(
