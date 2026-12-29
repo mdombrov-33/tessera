@@ -17,6 +17,7 @@ from tessera_backend.domains.evidence.models import (
     StoredTrace,
 )
 from tessera_backend.domains.evidence.repository import EvidenceRepository
+from tessera_backend.domains.evidence.scope import has_evidence_scope
 from tessera_backend.domains.identity.projects import lock_project_for_write, require_project_access
 
 
@@ -26,7 +27,7 @@ class CreateCapture(BaseModel):
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:
-        if self.unscoped == (self.environment_id is not None):
+        if not has_evidence_scope(self.environment_id, self.unscoped):
             raise ValueError("Choose one evidence scope")
         return self
 

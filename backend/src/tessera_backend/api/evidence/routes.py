@@ -16,6 +16,7 @@ from tessera_backend.api.evidence.schemas import (
 from tessera_backend.domains.evidence.captures import CaptureService, CreateCapture, ExplorerCapture
 from tessera_backend.domains.evidence.contracts import EvaluationSnapshot
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
+from tessera_backend.domains.evidence.scope import has_evidence_scope
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.evidence.snapshot_contract import CreateSnapshot
 from tessera_backend.domains.evidence.snapshots import SnapshotService
@@ -63,7 +64,7 @@ def evidence_router(
         after: str | None = None,
         selected: str | None = None,
     ) -> ExplorerCapture:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return captures.read(
             browser.actor(request),
@@ -111,7 +112,7 @@ def evidence_router(
         id_prefix: str | None = None,
         outcome: Literal["unknown", "running", "succeeded", "failed", "cancelled"] | None = None,
     ) -> list[IngestTrace]:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.read(
             browser.actor(request),
@@ -134,7 +135,7 @@ def evidence_router(
         environment_id: str | None = None,
         unscoped: bool = False,
     ) -> list[str]:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.sessions(
             browser.actor(request), project_id, limit, after, environment_id, unscoped
@@ -148,7 +149,7 @@ def evidence_router(
         environment_id: str | None = None,
         unscoped: bool = False,
     ) -> IngestTrace:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.current_trace(
             browser.actor(request), project_id, trace_id, environment_id, unscoped
@@ -163,7 +164,7 @@ def evidence_router(
         environment_id: str | None = None,
         unscoped: bool = False,
     ) -> IngestSpan:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.current_span(
             browser.actor(request), project_id, trace_id, span_id, environment_id, unscoped
@@ -178,7 +179,7 @@ def evidence_router(
         environment_id: str | None = None,
         unscoped: bool = False,
     ) -> IngestTrace:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.trace_revision(
             browser.actor(request), project_id, trace_id, revision, environment_id, unscoped
@@ -196,7 +197,7 @@ def evidence_router(
         environment_id: str | None = None,
         unscoped: bool = False,
     ) -> IngestSpan:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.span_version(
             browser.actor(request), project_id, trace_id, span_id, version, environment_id, unscoped
@@ -212,7 +213,7 @@ def evidence_router(
         environment_id: str | None = None,
         unscoped: bool = False,
     ) -> list[IngestSpan]:
-        if unscoped == (environment_id is not None):
+        if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.spans(
             browser.actor(request), project_id, trace_id, limit, after, environment_id, unscoped

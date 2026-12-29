@@ -59,6 +59,7 @@ Use these terms consistently in code, schemas, docs and issue descriptions. Term
 - **Evidence anchor / chunk:** source-level passage, field or region reference and a retrieval unit derived from source content; not necessarily one-to-one.
 - **Evidence anchor:** reference to relevant captured execution content or a selected portion of it.
 - **Evidence requirement / sufficiency:** reference expectation for necessary or alternative facts and whether its mandatory conditions are met.
+- **Evidence scope:** one environment within a project or an explicit selection of unscoped evidence whose environment is unknown.
 - **Example lineage / example family:** provenance linking source and derived cases, and grouping of related examples for isolation and analysis.
 - **Execution fixture / fault injection:** controlled test state and behavior, including simulated failure conditions; not production service state.
 - **Execution mode:** passive, endpoint invocation, SDK-based external execution, or historical evaluation, distinguished by whether and where application execution occurs.

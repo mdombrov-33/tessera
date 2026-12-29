@@ -6,6 +6,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tessera_backend.domains.evidence.ingestion_contract import StoredIdentifier
+from tessera_backend.domains.evidence.scope import has_evidence_scope
 
 
 class AnalysisContract(BaseModel):
@@ -48,7 +49,7 @@ class CreateCohort(AnalysisContract):
 
     @model_validator(mode="after")
     def check_selection(self) -> Self:
-        if self.unscoped == (self.environment_id is not None):
+        if not has_evidence_scope(self.environment_id, self.unscoped):
             raise ValueError("Choose one evidence scope")
         if self.method == "stratified":
             if self.per_outcome is None or self.outcome is not None:
