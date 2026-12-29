@@ -24,12 +24,16 @@ func upCommand() *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 12*time.Minute)
 			defer cancel()
-			fmt.Fprintln(cmd.OutOrStdout(), "Tessera / Starting the local installation")
+			out := cmd.OutOrStdout()
+			heading(out, "Start local installation")
+			field(out, "Installation", path)
+			fmt.Fprintln(out, "Checking installation and starting services…")
 			url, err := installation.Up(ctx, path)
 			if err != nil {
-				return fmt.Errorf("startup stopped: %w", err)
+				return fmt.Errorf("startup stopped: %w\nCheck with tessera doctor --installation-dir %s", err, quote(path))
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "\nWorkbench is ready\n\nInstallation  %s\nOpen          %s\n", path, url)
+			fmt.Fprintln(out, "\nWorkbench ready")
+			field(out, "Open", url)
 			return nil
 		},
 	}

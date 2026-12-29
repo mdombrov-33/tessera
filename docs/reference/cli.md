@@ -2,9 +2,11 @@
 
 Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/http, oapi-codegen, slog, native tests/Testify and GoReleaser. Native macOS ARM64 and AMD64 distributions; Linux and Windows archives. No Python/Node runtime requirement. No parallel evaluation engine and no complete terminal replacement for the browser workbench.
 
-The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. Both describe targets, not an implemented CLI.
+The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. These are design targets. The command behavior below describes the current CLI.
 
 `tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds select their matching registry image by digest and download it when needed. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
+
+Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. Choose **Edit choices** to revise the workspace and re-enter credentials, or **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
 
 During interactive setup, Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. If trust fails or is skipped, the service can keep running. Rerun `init` with the same paths to retry. Non-interactive setup leaves user trust unchanged.
 
@@ -18,7 +20,7 @@ Use `tessera status` to check service state and find the configured workbench UR
 
 Use `tessera doctor` to check setup files, Docker and Compose, the installation's application image, Compose configuration and observable service and port state. A stopped installation can pass its checks if the configuration is valid and its port is free. A failure or an unknown check includes guidance. Neither command starts services or changes installation files.
 
-Both commands accept `--installation-dir` for custom installations and `--json` for scripts. The default directory is `~/.tessera`.
+Human diagnostics group failures first, followed by unknown results and successful checks. JSON retains the original check order. Both commands accept `--installation-dir` for custom installations and `--json` for scripts. The default directory is `~/.tessera`.
 
 | Command | JSON fields | Exit status |
 | --- | --- | --- |
