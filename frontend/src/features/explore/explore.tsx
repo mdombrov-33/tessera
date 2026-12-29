@@ -1,14 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
+import { useContext, useState } from "react";
 import type { paths } from "@/api/schema";
+import { LocalLink, Navigation, useDesktopPreview } from "@/app/navigation";
+import { CaptureMark, TraceMark } from "@/components/layout/marks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Pending } from "@/components/ui/pending";
 import { getIdentity } from "@/features/identity/identity-api";
-import { ExplorerLayout } from "./layout";
+import { ExplorerLayout, ShowTrace } from "./layout";
 import { SpanDiagnostics } from "./span-diagnostics";
 import { SpanTimeline } from "./span-timeline";
-import { SpanTree } from "./span-tree";
+
 import { TraceLookup } from "./trace-lookup";
 
 const api = createClient<paths>({
@@ -21,7 +25,11 @@ export function Explore() {
 		projectId: string;
 		environmentId: string;
 	};
+	const { go, search } = useContext(Navigation);
 	const url = new URL(window.location.href);
+	if (search !== undefined) url.search = search;
+	const [saving, save] = useState(false);
+	const [failed, fail] = useState<string>();
 	const traceId = url.searchParams.get("trace");
 	const spanId = url.searchParams.get("span");
 	const captureId = url.searchParams.get("capture");
@@ -92,6 +100,7 @@ export function Explore() {
 			return data;
 		},
 	});
+	useDesktopPreview("trace", traces.data?.[0]?.id);
 	const spans = useQuery({
 		queryKey: ["spans", projectId, environmentId, unscoped, traceId, spanAfter],
 		enabled: !!traceId && !captureId,
@@ -216,21 +225,31 @@ export function Explore() {
 		},
 	});
 	async function createCapture() {
-		const identity = await getIdentity();
-		const csrf = "csrf_token" in identity ? identity.csrf_token : undefined;
-		const { data, response } = await api.POST(
-			"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures",
-			{
-				params: { path: { project_id: projectId, trace_id: traceId ?? "" } },
-				body: { ...scope, unscoped },
-				headers: csrf ? { "X-CSRF-Token": csrf } : {},
-			},
-		);
-		if (!response.ok || !data) {
-			window.alert("Could not capture this trace.");
-			return;
+		const origin = window.location.href;
+		save(true);
+		fail(undefined);
+		try {
+			const identity = await getIdentity();
+			const csrf = "csrf_token" in identity ? identity.csrf_token : undefined;
+			const { data, response } = await api.POST(
+				"/api/v1/projects/{project_id}/evidence/traces/{trace_id}/captures",
+				{
+					params: { path: { project_id: projectId, trace_id: traceId ?? "" } },
+					body: { ...scope, unscoped },
+					headers: csrf ? { "X-CSRF-Token": csrf } : {},
+				},
+			);
+			if (!response.ok || !data) {
+				fail(origin);
+				return;
+			}
+			if (origin === window.location.href)
+				go(link({ capture: data.id, spanAfter: null }));
+		} catch {
+			fail(origin);
+		} finally {
+			save(false);
 		}
-		window.location.href = link({ capture: data.id, spanAfter: null });
 	}
 	function link(changes: Record<string, string | null>) {
 		const next = new URLSearchParams(url.search);
@@ -242,33 +261,39 @@ export function Explore() {
 	const selected = captureId
 		? (capture.data?.selected_span ??
 			capture.data?.spans.find((span) => span.id === spanId))
-		: currentSpan.data;
-	const shownTrace = captureId ? capture.data?.trace : currentTrace.data;
-	const shownSpans = captureId ? capture.data?.spans : spans.data;
+		: currentSpan.isError
+			? undefined
+			: currentSpan.data;
+	const shownTrace = captureId
+		? capture.isError
+			? undefined
+			: capture.data?.trace
+		: currentTrace.isError
+			? undefined
+			: currentTrace.data;
+	const shownSpans = captureId
+		? capture.data?.spans
+		: spans.isError
+			? undefined
+			: spans.data;
 	const sessionMismatch =
 		!!sessionId && !!shownTrace && shownTrace.session_id !== sessionId;
 	return (
 		<main
 			id="main-content"
 			tabIndex={-1}
-			className="p-5 min-[601px]:p-7 min-[901px]:flex min-[901px]:h-full min-[901px]:min-h-0 min-[901px]:flex-col"
+			className="relative flex flex-col min-h-0 h-full"
 		>
-			<header className="shrink-0 border-b border-rule pb-4">
-				<p className="text-sm text-body-muted">Workspace / Explore</p>
-				<h1 className="mt-2 font-editorial text-3xl font-bold">
-					Explore traces
-				</h1>
-				<p className="mt-2 text-sm text-body-muted">
+			<header className="flex shrink-0 items-center gap-3 border-b border-rule px-5 min-h-12 py-2 text-xs">
+				<h1 className="text-base font-semibold">Explore traces</h1>
+				<span className={unscoped ? "text-body-muted" : "sr-only"}>
 					{unscoped
 						? "Inspecting unscoped evidence: its environment is unknown."
-						: "Inspect evidence captured in this environment."}
-				</p>
-				<p className="mt-1 text-xs text-body-muted">
-					Older evidence without an environment is available separately as
-					unscoped evidence.
-				</p>
-				<a
-					className="mt-2 inline-block text-xs text-body-muted underline underline-offset-2 hover:text-ink"
+						: "Older evidence without an environment is available separately as unscoped evidence."}
+				</span>
+				<LocalLink
+					title="Older evidence without an environment is listed separately."
+					className="ml-auto text-body-muted mr-0 min-[901px]:mr-24"
 					href={link({
 						scope: unscoped ? null : "unscoped",
 						trace: null,
@@ -281,17 +306,22 @@ export function Explore() {
 					})}
 				>
 					{unscoped ? "Show this environment" : "Show unscoped evidence"}
-				</a>
+				</LocalLink>
 			</header>
 			<ExplorerLayout
 				hasSelection={!!traceId}
+				selection={traceId}
 				traces={
 					<section aria-label="Traces">
-						<details open className="border-b border-rule pb-3">
-							<summary className="cursor-pointer text-sm font-semibold">
+						<h2 className="sr-only">Traces</h2>
+						<details
+							open={!!sessionId || !!sessionAfter}
+							className="border-b border-rule pb-3"
+						>
+							<summary className="cursor-pointer text-sm font-medium">
 								Sessions {sessions.data ? `(${sessions.data.length})` : ""}
 							</summary>
-							{sessions.isPending && <p role="status">Loading sessions…</p>}
+							{sessions.isPending && <Pending label="Loading sessions…" />}
 							{sessions.isError && <p role="alert">{sessions.error.message}</p>}
 							{sessions.data?.length === 0 && (
 								<p className="mt-2 text-sm text-body-muted">
@@ -302,55 +332,75 @@ export function Explore() {
 								className="mt-3 flex max-h-32 flex-wrap gap-2 overflow-y-auto text-sm"
 								aria-label="Recorded sessions"
 							>
-								{sessions.data?.map((id) => (
-									<li key={id}>
-										<a
-											className="inline-block rounded-sm bg-[#e9e9dd] px-2.5 py-1 text-xs font-medium break-all text-[#3f4b28] hover:bg-[#dce3bc] focus-visible:outline-2 focus-visible:outline-focus"
-											href={link({
-												session: id,
-												after: null,
-												trace: null,
-												span: null,
-												capture: null,
-												spanAfter: null,
-											})}
-										>
-											{id}
-										</a>
-									</li>
-								))}
+								{!sessions.isError &&
+									sessions.data?.map((id) => (
+										<li key={id}>
+											<LocalLink
+												className="inline-block rounded-sm bg-muted px-2.5 py-1 text-xs font-medium break-all text-ink hover:bg-selection focus-visible:outline-2 focus-visible:outline-focus"
+												href={link({
+													session: id,
+													after: null,
+													trace: null,
+													span: null,
+													capture: null,
+													spanAfter: null,
+												})}
+											>
+												{id}
+											</LocalLink>
+										</li>
+									))}
 							</ul>
 							{sessions.data?.length === 50 && (
-								<a
+								<LocalLink
 									className="underline mr-4"
 									href={link({ sessionAfter: sessions.data[49] })}
 								>
 									Next sessions
-								</a>
+								</LocalLink>
 							)}
 							{sessionAfter && (
-								<a className="underline" href={link({ sessionAfter: null })}>
+								<LocalLink
+									className="underline"
+									href={link({ sessionAfter: null })}
+								>
 									First sessions
-								</a>
+								</LocalLink>
 							)}
 							{sessionId && (
 								<p className="mt-2 text-sm">
 									Session: {sessionId} ·{" "}
-									<a
+									<LocalLink
 										className="underline"
 										href={link({ session: null, after: null })}
 									>
 										Show all traces
-									</a>
+									</LocalLink>
 								</p>
 							)}
 						</details>
-						<h2 className="mt-4 font-editorial text-xl font-bold">Traces</h2>
-						<details className="mt-2 border-b border-rule pb-3">
-							<summary className="cursor-pointer text-xs font-semibold text-body-muted">
+
+						<details className="mt-3 border-b border-rule pb-3">
+							<summary className="cursor-pointer text-sm font-medium">
 								Filter or find a trace
 							</summary>
 							<form
+								key={`${prefix}:${outcome}`}
+								onSubmit={(event) => {
+									event.preventDefault();
+									const form = new FormData(event.currentTarget);
+									go(
+										link({
+											prefix: String(form.get("prefix")) || null,
+											outcome: String(form.get("outcome")) || null,
+											trace: null,
+											capture: null,
+											span: null,
+											after: null,
+											spanAfter: null,
+										}),
+									);
+								}}
 								action={url.pathname}
 								method="get"
 								className="mt-3 grid grid-cols-2 items-end gap-2"
@@ -368,7 +418,7 @@ export function Explore() {
 									Trace ID starts with{" "}
 									<Input
 										id="trace-prefix"
-										className="mt-1.5 h-9 rounded-sm bg-white"
+										className="mt-1.5 h-9 rounded-sm bg-inset"
 										name="prefix"
 										defaultValue={prefix}
 									/>
@@ -376,7 +426,7 @@ export function Explore() {
 								<label className="block text-xs font-medium text-body-muted">
 									Execution status{" "}
 									<select
-										className="mt-1.5 block h-9 w-full rounded-sm border border-rule bg-white px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-focus"
+										className="mt-1.5 block h-9 w-full rounded-sm border border-rule bg-inset px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-focus"
 										name="outcome"
 										defaultValue={outcome}
 									>
@@ -398,18 +448,27 @@ export function Explore() {
 							</form>
 							<TraceLookup
 								onOpen={(id) => {
-									window.location.href = link({
-										trace: id,
-										session: null,
-										capture: null,
-										span: null,
-										spanAfter: null,
-									});
+									go(
+										link({
+											trace: id,
+											session: null,
+											capture: null,
+											span: null,
+											spanAfter: null,
+										}),
+									);
 								}}
 							/>
 						</details>
-						{traces.isPending && <p role="status">Loading traces…</p>}
-						{traces.isError && <p role="alert">{traces.error.message}</p>}
+						{traces.isPending && <Pending label="Loading traces…" />}
+						{traces.isError && (
+							<p role="alert">
+								{traces.error.message}{" "}
+								<button type="button" onClick={() => traces.refetch()}>
+									Retry
+								</button>
+							</p>
+						)}
 						{traces.data?.length === 0 && (
 							<p className="mt-4 text-sm">
 								{sessionId
@@ -417,74 +476,116 @@ export function Explore() {
 									: "No matching traces in the selected scope."}
 							</p>
 						)}
-						<ul className="mt-2">
-							{traces.data?.map((trace) => (
-								<li
-									key={trace.id}
-									className={`border-b border-rule px-2 py-3 ${traceId === trace.id ? "border-l-2 border-l-[#677732] bg-[#e9edcf]" : "hover:bg-[#efeee6]"}`}
-								>
-									<a
-										className="font-mono text-sm font-semibold break-all text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
-										href={link({
-											trace: trace.id,
-											capture: null,
-											span: null,
-											spanAfter: null,
-										})}
-									>
-										{trace.id}
-									</a>
-									<p className="mt-1.5 text-xs text-body-muted">
-										<span
-											className={`mr-2 inline-block rounded-sm px-1.5 py-0.5 font-semibold ${trace.outcome === "failed" ? "bg-[#f2dfd9] text-[#803d2c]" : trace.outcome === "succeeded" ? "bg-[#e5eada] text-[#435533]" : "bg-[#e8e7df] text-[#55554d]"}`}
+						{(prefix || outcome) && (
+							<LocalLink
+								className="mt-3 block text-xs text-primary"
+								href={link({ prefix: null, outcome: null, after: null })}
+							>
+								Clear filters · {prefix} {outcome}
+							</LocalLink>
+						)}
+						<ul className="mt-2 -mx-4">
+							{!traces.isError &&
+								traces.data?.map((trace) => (
+									<li key={trace.id}>
+										<TraceRow
+											className="evidence-row"
+											aria-label={trace.id}
+											aria-current={traceId === trace.id}
+											href={link({
+												trace: trace.id,
+												capture: null,
+												span: null,
+												spanAfter: null,
+											})}
 										>
-											Execution: {trace.outcome}
-										</span>
-										{trace.session_id
-											? `Session: ${trace.session_id}`
-											: "No recorded session"}
-									</p>
-								</li>
-							))}
+											<span className="font-mono text-[13px] font-medium">
+												{trace.id}
+											</span>
+											<span className="flex gap-2 justify-between mt-1 text-xs text-body-muted">
+												<span data-outcome={trace.outcome}>
+													<span className="sr-only">Execution: </span>
+													{trace.outcome}
+												</span>
+												<span>{trace.session_id ?? "No recorded session"}</span>
+											</span>
+										</TraceRow>
+									</li>
+								))}
 						</ul>
 						{traces.data?.length === 50 && (
-							<a
+							<LocalLink
 								className="mt-4 inline-block underline"
 								href={link({
 									after: traces.data[49].id,
+									capture: null,
+									spanAfter: null,
 									trace: null,
 									span: null,
 								})}
 							>
 								Next page
-							</a>
+							</LocalLink>
 						)}
 						{after && (
-							<a
+							<LocalLink
 								className="mt-4 ml-4 inline-block underline"
-								href={link({ after: null, trace: null, span: null })}
+								href={link({
+									after: null,
+									trace: null,
+									span: null,
+									capture: null,
+									spanAfter: null,
+								})}
 							>
 								First page
-							</a>
+							</LocalLink>
 						)}
 					</section>
 				}
 				details={
 					<section aria-label="Trace details">
-						<h2 className="font-editorial text-xl font-bold">Trace details</h2>
+						<h2 className="sr-only">Trace details</h2>
 						{!traceId && (
-							<p className="mt-4 text-sm">
-								Select a trace to inspect its operations.
-							</p>
+							<div className="grid justify-items-center text-center gap-2 mt-[18vh]">
+								<TraceMark size={40} className="text-primary" />
+								<h3 className="text-lg font-medium">Inspect a trace</h3>
+								<p className="text-body-muted">
+									Select a trace to inspect its operations.
+								</p>
+								{traces.data?.[0] && (
+									<LocalLink
+										className="mt-2 text-primary"
+										href={link({
+											trace: traces.data[0].id,
+											span: null,
+											capture: null,
+											spanAfter: null,
+										})}
+									>
+										Open first trace →
+									</LocalLink>
+								)}
+							</div>
 						)}
 						{traceId && (
 							<>
-								<p className="mt-3 font-mono text-xs break-all">{traceId}</p>
+								<p className="font-mono font-medium text-base break-all">
+									{traceId}
+								</p>
 								{!captureId && currentTrace.isPending && (
-									<p role="status">Loading trace…</p>
+									<Pending label="Loading trace…" />
 								)}
 								{!captureId && currentTrace.isError && (
-									<p role="alert">{currentTrace.error.message}</p>
+									<div>
+										<p role="alert">{currentTrace.error.message}</p>
+										<button
+											type="button"
+											onClick={() => currentTrace.refetch()}
+										>
+											Retry
+										</button>
+									</div>
 								)}
 								{sessionMismatch && (
 									<p role="alert">
@@ -492,13 +593,15 @@ export function Explore() {
 									</p>
 								)}
 								{shownTrace && !sessionMismatch && (
-									<dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 border-y border-rule py-4 text-sm [&_dt]:text-body-muted [&_dd]:min-w-0 [&_dd]:break-words">
+									<dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-y border-rule py-3 text-[13px] [&_dt]:text-body-muted [&_dd]:min-w-0 [&_dd]:break-words">
 										<dt>Execution</dt>
-										<dd>{shownTrace.outcome}</dd>
+										<dd data-outcome={shownTrace.outcome}>
+											{shownTrace.outcome}
+										</dd>
 										<dt>Session</dt>
 										<dd>
 											{shownTrace.session_id ? (
-												<a
+												<LocalLink
 													className="underline break-all"
 													href={link({
 														session: shownTrace.session_id,
@@ -506,7 +609,7 @@ export function Explore() {
 													})}
 												>
 													{shownTrace.session_id}
-												</a>
+												</LocalLink>
 											) : (
 												"No recorded session"
 											)}
@@ -517,52 +620,55 @@ export function Explore() {
 										<dd>{shownTrace.ended_at ?? "Unavailable"}</dd>
 									</dl>
 								)}
-								<p className="mt-2 text-xs text-body-muted">
-									{captureId
-										? "Showing captured evidence."
-										: "Showing current evidence."}
-								</p>
-								{!captureId && !sessionMismatch && (
-									<button
-										type="button"
-										className="underline"
-										onClick={createCapture}
-									>
-										Create stable link
-									</button>
-								)}
-								{captureId && (
-									<a className="underline" href={link({ capture: null })}>
-										Show current evidence
-									</a>
+								<div className="my-3 flex justify-between gap-2 items-center">
+									<p className="text-xs text-body-muted">
+										{captureId
+											? "Showing captured evidence."
+											: "Showing current evidence."}
+									</p>
+									{!captureId && shownTrace && !sessionMismatch && (
+										<button
+											type="button"
+											className="flex gap-1.5 items-center rounded-md border border-rule px-3 py-1.5 hover:bg-muted text-xs font-medium"
+											disabled={saving}
+											onClick={createCapture}
+										>
+											<CaptureMark size={15} />
+											{saving ? "Creating…" : "Create stable link"}
+										</button>
+									)}
+									{captureId && (
+										<LocalLink
+											className="flex gap-1.5 items-center rounded-md border border-rule px-3 py-1.5 hover:bg-muted text-xs font-medium"
+											href={link({ capture: null })}
+										>
+											Show current evidence
+										</LocalLink>
+									)}
+								</div>
+								{failed === window.location.href && (
+									<p role="alert">Could not capture this trace. Try again.</p>
 								)}
 								{captureId && capture.isPending && (
-									<p role="status">Loading capture…</p>
+									<Pending label="Loading capture…" />
 								)}
 								{captureId && capture.isError && (
 									<p role="alert">{capture.error.message}</p>
 								)}
 								{!captureId && spans.isPending && (
-									<p role="status">Loading spans…</p>
+									<Pending label="Loading spans…" />
 								)}
 								{!captureId && spans.isError && (
 									<p role="alert">{spans.error.message}</p>
 								)}
 								{shownSpans && shownTrace && !sessionMismatch && (
 									<>
-										<h3 className="mt-5 font-bold">Operations</h3>
-										<SpanTree
-											spans={shownSpans}
-											selectedId={spanId ?? undefined}
-											onSelect={(id) => {
-												window.location.href = link({ span: id });
-											}}
-										/>
+										<h3 className="mt-6 font-semibold">Operations</h3>
 										<SpanTimeline
 											spans={shownSpans}
 											selectedId={spanId ?? undefined}
 											onSelect={(id) => {
-												window.location.href = link({ span: id });
+												go(link({ span: id }));
 											}}
 										/>
 										{shownSpans?.length === 50 && (
@@ -571,7 +677,7 @@ export function Explore() {
 											</p>
 										)}
 										{shownSpans?.length === 50 && (
-											<a
+											<LocalLink
 												className="mr-4 underline"
 												href={link({
 													spanAfter: shownSpans[49].id,
@@ -579,18 +685,18 @@ export function Explore() {
 												})}
 											>
 												Next operations
-											</a>
+											</LocalLink>
 										)}
 										{spanAfter && (
-											<a
+											<LocalLink
 												className="underline"
 												href={link({ spanAfter: null, span: null })}
 											>
 												First operations
-											</a>
+											</LocalLink>
 										)}
 										{!captureId && spanId && currentSpan.isPending && (
-											<p role="status">Loading selected span…</p>
+											<Pending label="Loading selected span…" />
 										)}
 										{!captureId && spanId && currentSpan.isError && (
 											<p role="status">{currentSpan.error.message}</p>
@@ -601,18 +707,21 @@ export function Explore() {
 											</p>
 										)}
 										{selected && (
-											<section className="mt-6 border-t border-rule pt-4">
+											<section
+												key={selected.id}
+												className="inspect mt-6 border-t border-rule pt-4"
+											>
 												<h3 className="font-bold">Selected operation</h3>
-												<dl className="mt-3 text-sm">
+												<dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm [&_dt]:text-body-muted">
 													<dt>Name</dt>
 													<dd>{selected.name}</dd>
-													<dt className="mt-2">Identifier</dt>
+													<dt>Identifier</dt>
 													<dd className="font-mono break-all">{selected.id}</dd>
-													<dt className="mt-2">Type</dt>
+													<dt>Type</dt>
 													<dd>{selected.semantic_type ?? "Unavailable"}</dd>
-													<dt className="mt-2">Started</dt>
+													<dt>Started</dt>
 													<dd>{selected.started_at ?? "Unavailable"}</dd>
-													<dt className="mt-2">Ended</dt>
+													<dt>Ended</dt>
 													<dd>{selected.ended_at ?? "Unavailable"}</dd>
 												</dl>
 												<SpanDiagnostics
@@ -632,5 +741,17 @@ export function Explore() {
 				}
 			/>
 		</main>
+	);
+}
+
+function TraceRow(props: React.ComponentProps<typeof LocalLink>) {
+	const show = useContext(ShowTrace);
+	return (
+		<LocalLink
+			{...props}
+			onClick={(e) => {
+				if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) show();
+			}}
+		/>
 	);
 }

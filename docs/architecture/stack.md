@@ -7,7 +7,7 @@ Accepted technology choices are target architecture, not installed dependencies.
 | Python platform | Python, uv, FastAPI, Uvicorn, Pydantic v2, pydantic-settings, SQLAlchemy 2, Psycopg 3, Alembic, HTTPX, structlog | Procrastinate (durable jobs), NumPy/SciPy/Polars, PyArrow when needed |
 | Identity | PostgreSQL sessions, pwdlib Argon2id, scoped hashed API tokens, cryptography for recoverable secrets | Authlib/OIDC, external secret stores |
 | Persistence | PostgreSQL + pgvector, FTS, JSONB, filesystem artifacts | S3-compatible object store, measured partitioning/ANN |
-| Web | React 19, TypeScript, Vite, Bun, TanStack Router/Query, shadcn/ui customized with Tailwind v4, Dockview | Zustand, TanStack Table/Virtual, ECharts, custom SVG/Canvas, React Flow, CodeMirror 6, React Hook Form/Zod, cmdk, Lucide, Motion |
+| Web | React 19, TypeScript, Vite, Bun, TanStack Router/Query, shadcn/ui customized with Tailwind v4, Dockview | Zustand, TanStack Table/Virtual, ECharts, custom SVG/Canvas, React Flow, CodeMirror 6, React Hook Form/Zod, cmdk, Phosphor and Tessera domain marks, Motion |
 | Contracts | OpenAPI, openapi-typescript/openapi-fetch, oapi-codegen, generated Python transport | Versioned native portable resource schemas |
 | CLI | Go, Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, net/http, slog, GoReleaser | Testify and terminal-specific helpers when needed |
 | SDKs | Python and TypeScript, optional OTLP/OpenTelemetry instrumentation | Optional framework-specific adapters |

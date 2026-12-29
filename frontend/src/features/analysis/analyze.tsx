@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useContext, useState } from "react";
 import type { paths } from "@/api/schema";
+import { LocalLink, Navigation, useDesktopPreview } from "@/app/navigation";
+import { CaptureMark, StudyMark } from "@/components/layout/marks";
+import { Pending } from "@/components/ui/pending";
 import { getIdentity } from "@/features/identity/identity-api";
 
 const api = createClient<paths>({
@@ -10,9 +13,9 @@ const api = createClient<paths>({
 	fetch: (request) => globalThis.fetch(request),
 });
 const input =
-	"w-full rounded-sm border border-rule bg-[#f9f8f4] px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
+	"w-full rounded-sm border border-rule bg-inset px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 const button =
-	"border border-ink bg-ink px-4 py-2 text-sm font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+	"rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:text-primary-foreground hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 async function headers() {
 	const identity = await getIdentity();
@@ -25,9 +28,24 @@ export function Analyze() {
 		projectId: string;
 		environmentId: string;
 	};
-	const [selected, setSelected] = useState("");
-	const [studyAfter, setStudyAfter] = useState<string | undefined>();
-	const [cohortAfter, setCohortAfter] = useState<string | undefined>();
+	const { search, go } = useContext(Navigation);
+	const params = new URLSearchParams(search);
+	const selected = params.get("study") ?? "";
+	const studyAfter = params.get("studiesAfter") ?? undefined;
+	const cohortAfter = params.get("cohortsAfter") ?? undefined;
+	function change(study: string, studiesAfter?: string, cohortsAfter?: string) {
+		const next = new URLSearchParams();
+		if (study) next.set("study", study);
+		if (studiesAfter) next.set("studiesAfter", studiesAfter);
+		if (cohortsAfter) next.set("cohortsAfter", cohortsAfter);
+		go(window.location.pathname + (next.size ? `?${next}` : ""));
+	}
+	function setCohortAfter(after?: string) {
+		change(selected, studyAfter, after);
+	}
+	function setStudyAfter(after?: string) {
+		change("", after);
+	}
 	const [method, setMethod] = useState<"manual" | "random">("manual");
 	const queryClient = useQueryClient();
 	const path = { project_id: projectId };
@@ -43,6 +61,7 @@ export function Analyze() {
 			return data;
 		},
 	});
+	useDesktopPreview("study", studies.data?.[0]?.id);
 	const cohortPath = { project_id: projectId, study_id: selected };
 	const cohorts = useQuery({
 		queryKey: ["cohorts", projectId, selected, cohortAfter],
@@ -67,8 +86,7 @@ export function Analyze() {
 			return data;
 		},
 		onSuccess: (data) => {
-			setSelected(data.id);
-			setCohortAfter(undefined);
+			change(data.id, studyAfter);
 			void queryClient.invalidateQueries({ queryKey: ["studies", projectId] });
 		},
 	});
@@ -128,33 +146,27 @@ export function Analyze() {
 	return (
 		<main
 			id="main-content"
-			className="mx-auto max-w-6xl px-5 py-8 min-[601px]:px-8"
+			tabIndex={-1}
+			className="flex min-h-0 h-full flex-col"
 		>
-			<p className="text-sm text-body-muted">Workspace / Analyze</p>
-			<h1 className="mt-2 font-editorial text-4xl font-bold">
+			<h1 className="border-b border-rule px-5 min-h-12 flex items-center font-semibold text-base">
 				Analysis studies
 			</h1>
-			<p className="mt-3 max-w-2xl text-sm text-body-muted">
-				Collect evidence for an investigation. A cohort keeps the selected trace
-				versions and how they were chosen.
-			</p>
-			<div className="mt-8 grid gap-8 min-[901px]:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.6fr)]">
+			<div className="grid grid-rows-[minmax(0,1fr)] min-h-0 flex-1 min-[901px]:grid-cols-[minmax(260px,30%)_minmax(0,1fr)]">
 				<section
 					aria-labelledby="studies-heading"
-					className="border border-rule bg-[#f7f5ef] p-5"
+					className={`overflow-y-auto p-5 border-r border-rule ${selected ? "max-[900px]:hidden" : ""}`}
 				>
-					<h2
-						id="studies-heading"
-						className="font-editorial text-2xl font-bold"
-					>
+					<h2 id="studies-heading" className="text-base font-semibold">
 						Studies
 					</h2>
-					{studies.isPending && (
-						<p className="mt-4 text-sm">Loading studies…</p>
-					)}
+					{studies.isPending && <Pending label="Loading studies…" />}
 					{studies.isError && (
 						<p role="alert" className="mt-4 text-sm">
-							Could not load studies.
+							Could not load studies.{" "}
+							<button type="button" onClick={() => studies.refetch()}>
+								Retry
+							</button>
 						</p>
 					)}
 					{studies.data?.length === 0 && (
@@ -163,24 +175,24 @@ export function Analyze() {
 						</p>
 					)}
 					<ul className="mt-4 divide-y divide-rule">
-						{studies.data?.map((study) => (
-							<li key={study.id}>
-								<button
-									type="button"
-									onClick={() => {
-										setSelected(study.id);
-										setCohortAfter(undefined);
-									}}
-									aria-pressed={selected === study.id}
-									className={`w-full px-3 py-3 text-left text-sm ${selected === study.id ? "bg-selection font-bold" : "hover:bg-white/50"}`}
-								>
-									<span className="block">{study.name}</span>
-									<span className="block font-normal text-body-muted">
-										{study.purpose}
-									</span>
-								</button>
-							</li>
-						))}
+						{!studies.isError &&
+							studies.data?.map((study) => (
+								<li key={study.id}>
+									<button
+										type="button"
+										onClick={() => {
+											change(study.id, studyAfter);
+										}}
+										aria-pressed={selected === study.id}
+										className={`w-full px-3 py-[var(--row)] text-left text-sm ${selected === study.id ? "bg-selection font-bold" : "hover:bg-muted"}`}
+									>
+										<span className="block">{study.name}</span>
+										<span className="block font-normal text-body-muted">
+											{study.purpose}
+										</span>
+									</button>
+								</li>
+							))}
 					</ul>
 					<div className="mt-3 flex gap-4 text-sm underline">
 						{studyAfter && (
@@ -197,70 +209,90 @@ export function Analyze() {
 							</button>
 						)}
 					</div>
-					<form
-						onSubmit={submitStudy}
-						className="mt-6 space-y-3 border-t border-rule pt-5"
+					<details
+						open={studies.data?.length === 0}
+						className="mt-5 border-t border-rule pt-4 max-w-xl"
 					>
-						<h3 className="font-bold">New study</h3>
-						<label className="block text-sm">
-							Name
-							<input
-								className={`${input} mt-1`}
-								name="name"
-								maxLength={255}
-								required
-							/>
-						</label>
-						<label className="block text-sm">
-							Purpose
-							<input
-								className={`${input} mt-1`}
-								name="purpose"
-								maxLength={2000}
-								required
-							/>
-						</label>
-						<button
-							type="submit"
-							className={button}
-							disabled={createStudy.isPending}
-						>
-							Create study
-						</button>
-						{createStudy.isError && (
-							<p role="alert" className="text-sm">
-								Could not create the study.
-							</p>
-						)}
-					</form>
+						<summary className="text-primary font-medium">New study</summary>
+						<form onSubmit={submitStudy} className="mt-4 space-y-3">
+							<label className="block text-sm">
+								Name
+								<input
+									className={`${input} mt-1`}
+									name="name"
+									maxLength={255}
+									required
+								/>
+							</label>
+							<label className="block text-sm">
+								Purpose
+								<input
+									className={`${input} mt-1`}
+									name="purpose"
+									maxLength={2000}
+									required
+								/>
+							</label>
+							<button
+								type="submit"
+								className={button}
+								disabled={createStudy.isPending}
+							>
+								Create study
+							</button>
+							{createStudy.isError && (
+								<p role="alert" className="text-sm">
+									Could not create the study.
+								</p>
+							)}
+						</form>
+					</details>
 				</section>
 				<section
 					aria-labelledby="cohorts-heading"
-					className="min-h-60 border border-rule bg-[#f7f5ef] p-5"
+					key={selected}
+					className={`overflow-y-auto p-5 min-[901px]:px-8 ${selected ? "" : "max-[900px]:hidden"}`}
 				>
-					<h2
-						id="cohorts-heading"
-						className="font-editorial text-2xl font-bold"
-					>
+					{selected && (
+						<>
+							<button
+								type="button"
+								className="min-[901px]:hidden mb-4 text-primary"
+								onClick={() => change("", studyAfter)}
+							>
+								← Studies
+							</button>
+							<h2 className="text-2xl font-editorial font-semibold">
+								{studies.data?.find((s) => s.id === selected)?.name ?? selected}
+							</h2>
+							<p className="mt-1 mb-6 text-body-muted">
+								{studies.data?.find((s) => s.id === selected)?.purpose}
+							</p>
+						</>
+					)}
+					<h2 id="cohorts-heading" className="text-base font-semibold">
 						Cohorts
 					</h2>
 					{!selected && (
 						<p className="mt-4 text-sm text-body-muted">
-							Select a study to view or create a cohort.
+							<StudyMark size={36} className="text-primary mb-4" />
+							Select a study to view or create a cohort. A cohort keeps trace
+							versions together with how they were chosen.
 						</p>
 					)}
 					{selected && (
 						<>
 							<p className="mt-2 text-sm text-body-muted">
-								Selection is limited to this environment and retained traces. It
+								New cohorts use retained traces from this environment. Selection
 								does not establish population representativeness.
 							</p>
-							{cohorts.isPending && (
-								<p className="mt-4 text-sm">Loading cohorts…</p>
-							)}
+							{cohorts.isPending && <Pending label="Loading cohorts…" />}
 							{cohorts.isError && (
 								<p role="alert" className="mt-4 text-sm">
-									Could not load cohorts.
+									Could not load cohorts.{" "}
+									<button type="button" onClick={() => cohorts.refetch()}>
+										Retry
+									</button>
 								</p>
 							)}
 							{cohorts.data?.length === 0 && (
@@ -269,72 +301,96 @@ export function Analyze() {
 								</p>
 							)}
 							<ul className="mt-4 divide-y divide-rule">
-								{cohorts.data?.map((cohort) => (
-									<li key={cohort.id} className="py-4">
-										<h3 className="font-bold">{cohort.purpose}</h3>
-										<p className="mt-1 text-sm text-body-muted">
-											{cohort.selection.kind} · {cohort.selection.method} ·{" "}
-											{cohort.members.length} traces · initial frame of{" "}
-											{cohort.frame_size} matching retained traces ·{" "}
-											{cohort.selection.unscoped
-												? "unscoped"
-												: `environment ${cohort.selection.environment_id}`}
-										</p>
-										<details className="mt-3 text-sm">
-											<summary className="cursor-pointer font-bold">
-												Selection details
-											</summary>
-											<div className="mt-2 grid gap-1 text-body-muted">
-												<div>
-													Created {new Date(cohort.created_at).toLocaleString()}{" "}
-													by {cohort.created_by}
-												</div>
-												<div>
-													Session: {cohort.selection.session_id || "Any"}
-												</div>
-												<div>
-													Trace ID prefix: {cohort.selection.id_prefix || "Any"}
-												</div>
-												<div>Outcome: {cohort.selection.outcome || "Any"}</div>
-												<div>
-													Initial selection inclusion probability within the
-													matching retained traces:{" "}
-													{cohort.inclusion_probability === null
-														? "Unknown"
-														: `${(cohort.inclusion_probability * 100).toFixed(2)}%`}
-												</div>
-											</div>
-										</details>
-										{cohort.additions?.map((addition) => (
-											<p
-												key={addition.id}
-												className="mt-2 text-sm text-body-muted"
-											>
-												Added {addition.trace_ids.join(", ")} ·{" "}
-												{addition.reason} ·{" "}
-												{new Date(addition.created_at).toLocaleString()} by{" "}
-												{addition.created_by}. Inclusion probability unknown.
+								{!cohorts.isError &&
+									cohorts.data?.map((cohort) => (
+										<li key={cohort.id} className="py-5">
+											<h3 className="font-semibold text-base">
+												{cohort.purpose}
+											</h3>
+											<p className="mt-1 text-sm text-body-muted">
+												{cohort.selection.kind} · {cohort.selection.method} ·{" "}
+												{cohort.members.length} traces · initial frame of{" "}
+												{cohort.frame_size} matching retained traces ·{" "}
+												{cohort.selection.unscoped
+													? "unscoped"
+													: cohort.selection.environment_id === environmentId
+														? "this environment"
+														: `environment ${cohort.selection.environment_id}`}
 											</p>
-										))}
-										<ul className="mt-2 space-y-1">
-											{cohort.members.map((member) => (
-												<li key={member.trace_id}>
-													<a
-														className="font-mono text-sm underline"
-														href={`/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(cohort.selection.environment_id ?? environmentId)}/explore?trace=${encodeURIComponent(member.trace_id)}&capture=${encodeURIComponent(member.capture_id)}${cohort.selection.unscoped ? "&scope=unscoped" : ""}`}
-													>
-														{member.trace_id}
-													</a>
-												</li>
+											<details className="mt-3 text-sm">
+												<summary className="cursor-pointer font-bold">
+													Selection details
+												</summary>
+												<div className="mt-2 grid gap-1 text-body-muted">
+													<div>
+														Environment:{" "}
+														{cohort.selection.environment_id ?? "Unscoped"}
+													</div>
+													<div>
+														Created{" "}
+														{new Date(cohort.created_at).toLocaleString()} by{" "}
+														{cohort.created_by}
+													</div>
+													<div>
+														Session: {cohort.selection.session_id || "Any"}
+													</div>
+													<div>
+														Trace ID prefix:{" "}
+														{cohort.selection.id_prefix || "Any"}
+													</div>
+													<div>
+														Outcome: {cohort.selection.outcome || "Any"}
+													</div>
+													<div>
+														Initial selection inclusion probability within the
+														matching retained traces:{" "}
+														{cohort.inclusion_probability === null
+															? "Unknown"
+															: `${(cohort.inclusion_probability * 100).toFixed(2)}%`}
+													</div>
+												</div>
+											</details>
+											{cohort.additions?.map((addition) => (
+												<p
+													key={addition.id}
+													className="mt-2 text-sm text-body-muted"
+												>
+													Added {addition.trace_ids.join(", ")} ·{" "}
+													{addition.reason} ·{" "}
+													{new Date(addition.created_at).toLocaleString()} by{" "}
+													{addition.created_by}. Inclusion probability unknown.
+												</p>
 											))}
-										</ul>
-										<AddMembers
-											projectId={projectId}
-											studyId={selected}
-											cohortId={cohort.id}
-										/>
-									</li>
-								))}
+											<ul className="mt-4 divide-y divide-rule border-y border-rule">
+												{cohort.members.map((member) => (
+													<li
+														className="flex flex-wrap items-center justify-between gap-2 py-2"
+														key={member.trace_id}
+													>
+														<LocalLink
+															className="flex gap-2 items-center font-mono text-[13px] text-primary hover:underline"
+															href={`/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(cohort.selection.environment_id ?? environmentId)}/explore?trace=${encodeURIComponent(member.trace_id)}&capture=${encodeURIComponent(member.capture_id)}${cohort.selection.unscoped ? "&scope=unscoped" : ""}`}
+														>
+															<CaptureMark size={15} />
+															{member.trace_id}
+														</LocalLink>
+														<span className="text-xs text-body-muted">
+															{cohort.additions?.some((a) =>
+																a.trace_ids.includes(member.trace_id),
+															)
+																? "Targeted addition"
+																: "Initial selection"}
+														</span>
+													</li>
+												))}
+											</ul>
+											<AddMembers
+												projectId={projectId}
+												studyId={selected}
+												cohortId={cohort.id}
+											/>
+										</li>
+									))}
 							</ul>
 							<div className="mt-3 flex gap-4 text-sm underline">
 								{cohortAfter && (
@@ -354,99 +410,106 @@ export function Analyze() {
 									</button>
 								)}
 							</div>
-							<form
-								onSubmit={(event) => {
-									event.preventDefault();
-									createCohort.mutate(new FormData(event.currentTarget));
-								}}
-								className="mt-6 space-y-3 border-t border-rule pt-5"
+							<details
+								open={cohorts.data?.length === 0}
+								className="mt-5 border-t border-rule pt-4 max-w-xl"
 							>
-								<h3 className="font-bold">New cohort</h3>
-								<label className="block text-sm">
-									Purpose
-									<input
-										className={`${input} mt-1`}
-										name="purpose"
-										maxLength={2000}
-										required
-									/>
-								</label>
-								<div className="grid gap-3 min-[601px]:grid-cols-2">
+								<summary className="text-primary font-medium">
+									New cohort
+								</summary>
+								<form
+									onSubmit={(event) => {
+										event.preventDefault();
+										createCohort.mutate(new FormData(event.currentTarget));
+									}}
+									className="mt-4 space-y-3"
+								>
 									<label className="block text-sm">
-										Purpose of selection
-										<select className={`${input} mt-1`} name="kind">
-											<option value="discovery">Discovery</option>
-											<option value="measurement">Measurement</option>
-										</select>
-									</label>
-									<label className="block text-sm">
-										Selection method
-										<select
-											className={`${input} mt-1`}
-											value={method}
-											onChange={(event) =>
-												setMethod(event.target.value as "manual" | "random")
-											}
-										>
-											<option value="manual">Manual</option>
-											<option value="random">Random sample</option>
-										</select>
-									</label>
-								</div>
-								{method === "manual" ? (
-									<label className="block text-sm">
-										Trace IDs, separated by commas or lines
-										<textarea
-											className={`${input} mt-1`}
-											name="trace_ids"
-											required
-											rows={3}
-										/>
-									</label>
-								) : (
-									<label className="block text-sm">
-										Sample size
+										Purpose
 										<input
 											className={`${input} mt-1`}
-											name="sample_size"
-											type="number"
-											min="1"
-											max="100"
-											defaultValue="10"
+											name="purpose"
+											maxLength={2000}
 											required
 										/>
 									</label>
-								)}
-								<div className="grid gap-3 min-[601px]:grid-cols-2">
-									<label className="block text-sm">
-										Trace ID prefix (optional)
-										<input className={`${input} mt-1`} name="id_prefix" />
-									</label>
-									<label className="block text-sm">
-										Outcome
-										<select className={`${input} mt-1`} name="outcome">
-											<option value="">Any</option>
-											<option value="unknown">Unknown</option>
-											<option value="running">Running</option>
-											<option value="succeeded">Succeeded</option>
-											<option value="failed">Failed</option>
-											<option value="cancelled">Cancelled</option>
-										</select>
-									</label>
-								</div>
-								<button
-									type="submit"
-									className={button}
-									disabled={createCohort.isPending}
-								>
-									Create cohort
-								</button>
-								{createCohort.isError && (
-									<p role="alert" className="text-sm">
-										{createCohort.error.message}
-									</p>
-								)}
-							</form>
+									<div className="grid gap-3 min-[601px]:grid-cols-2">
+										<label className="block text-sm">
+											Purpose of selection
+											<select className={`${input} mt-1`} name="kind">
+												<option value="discovery">Discovery</option>
+												<option value="measurement">Measurement</option>
+											</select>
+										</label>
+										<label className="block text-sm">
+											Selection method
+											<select
+												className={`${input} mt-1`}
+												value={method}
+												onChange={(event) =>
+													setMethod(event.target.value as "manual" | "random")
+												}
+											>
+												<option value="manual">Manual</option>
+												<option value="random">Random sample</option>
+											</select>
+										</label>
+									</div>
+									{method === "manual" ? (
+										<label className="block text-sm">
+											Trace IDs, separated by commas or lines
+											<textarea
+												className={`${input} mt-1`}
+												name="trace_ids"
+												required
+												rows={3}
+											/>
+										</label>
+									) : (
+										<label className="block text-sm">
+											Sample size
+											<input
+												className={`${input} mt-1`}
+												name="sample_size"
+												type="number"
+												min="1"
+												max="100"
+												defaultValue="10"
+												required
+											/>
+										</label>
+									)}
+									<div className="grid gap-3 min-[601px]:grid-cols-2">
+										<label className="block text-sm">
+											Trace ID prefix (optional)
+											<input className={`${input} mt-1`} name="id_prefix" />
+										</label>
+										<label className="block text-sm">
+											Outcome
+											<select className={`${input} mt-1`} name="outcome">
+												<option value="">Any</option>
+												<option value="unknown">Unknown</option>
+												<option value="running">Running</option>
+												<option value="succeeded">Succeeded</option>
+												<option value="failed">Failed</option>
+												<option value="cancelled">Cancelled</option>
+											</select>
+										</label>
+									</div>
+									<button
+										type="submit"
+										className={button}
+										disabled={createCohort.isPending}
+									>
+										Create cohort
+									</button>
+									{createCohort.isError && (
+										<p role="alert" className="text-sm">
+											{createCohort.error.message}
+										</p>
+									)}
+								</form>
+							</details>
 						</>
 					)}
 				</section>

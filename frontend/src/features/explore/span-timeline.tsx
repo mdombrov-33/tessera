@@ -1,64 +1,69 @@
 import type { components } from "@/api/schema";
+import { SpanTree } from "./span-tree";
 
 type Span = components["schemas"]["IngestSpan"];
-
 export function SpanTimeline({
 	spans,
 	selectedId,
 	onSelect,
 }: {
 	spans: Span[];
-	selectedId: string | undefined;
+	selectedId?: string;
 	onSelect: (id: string) => void;
 }) {
 	const timed = spans.flatMap((span) => {
-		const start = span.started_at ? Date.parse(span.started_at) : NaN;
-		const end = span.ended_at ? Date.parse(span.ended_at) : NaN;
-		return Number.isFinite(start) && Number.isFinite(end) && end >= start
-			? [{ span, start, end }]
-			: [];
+		const start = Date.parse(span.started_at ?? "");
+		const end = Date.parse(span.ended_at ?? "");
+		return end >= start ? [{ id: span.id, start, end }] : [];
 	});
+	const byId = new Map(timed.map((t) => [t.id, t]));
+	const min = Math.min(...timed.map((t) => t.start));
+	const max = Math.max(...timed.map((t) => t.end));
+	const scale = Math.max(1, max - min);
 	const missing = spans.length - timed.length;
-	const min = Math.min(...timed.map((x) => x.start));
-	const max = Math.max(...timed.map((x) => x.end));
 	return (
-		<section aria-label="Operation timing" className="mt-5">
-			<h3 className="font-bold">Timing</h3>
-			<p className="text-xs text-body-muted">
-				Timing is shown for operations on this page; it does not establish
-				causality.
+		<section aria-label="Operation timing">
+			<p className="my-2 text-xs text-body-muted">
+				Timing reflects this page only. Overlap does not imply causality.{" "}
+				{missing > 0 && (
+					<span>
+						{missing} {missing === 1 ? "operation has" : "operations have"}{" "}
+						timing unavailable.
+					</span>
+				)}
 			</p>
-			{timed.length === 0 && (
-				<p>Timing is unavailable for operations in this view.</p>
-			)}
-			{missing > 0 && (
-				<p>
-					{missing} {missing === 1 ? "operation has" : "operations have"} timing
-					unavailable.
-				</p>
-			)}
-			<ul>
-				{timed.map(({ span, start, end }) => (
-					<li key={span.id} className="mt-2">
-						<button
-							type="button"
-							aria-pressed={span.id === selectedId}
-							onClick={() => onSelect(span.id)}
-							className="underline focus-visible:outline-3 focus-visible:outline-focus"
-						>
-							{span.name} — {end - start} ms
-						</button>
-						<div
-							aria-hidden="true"
-							className="h-2 bg-rule"
-							style={{
-								marginLeft: `${max === min ? 0 : ((start - min) / (max - min)) * 100}%`,
-								width: `${max === min ? 1 : Math.max(1, ((end - start) / (max - min)) * 100)}%`,
-							}}
-						/>
-					</li>
-				))}
-			</ul>
+			<SpanTree
+				spans={spans.toSorted(
+					(a, b) =>
+						(byId.get(a.id)?.start ?? Infinity) -
+						(byId.get(b.id)?.start ?? Infinity),
+				)}
+				selectedId={selectedId}
+				onSelect={onSelect}
+				timing={(id) => {
+					const t = byId.get(id);
+					return t ? (
+						<>
+							<span className="h-1.5 bg-muted rounded-sm overflow-hidden">
+								<span
+									className="block bg-primary h-full rounded-sm"
+									style={{
+										marginLeft: `${Math.min(99, ((t.start - min) / scale) * 100)}%`,
+										width: `${Math.max(1, ((t.end - t.start) / scale) * 100)}%`,
+									}}
+								/>
+							</span>
+							<span className="text-right text-xs font-mono">
+								{t.end - t.start} ms
+							</span>
+						</>
+					) : (
+						<span className="col-span-2 text-right text-xs text-body-muted">
+							Unavailable
+						</span>
+					);
+				}}
+			/>
 		</section>
 	);
 }

@@ -14,6 +14,7 @@ describe("explorer layout", () => {
 				hasSelection
 			/>,
 		);
+		fireEvent.click(screen.getByText("Layout"));
 		fireEvent.change(screen.getByLabelText("Trace panel width"), {
 			target: { value: "40" },
 		});
@@ -26,6 +27,7 @@ describe("explorer layout", () => {
 				hasSelection
 			/>,
 		);
+		fireEvent.click(screen.getByText("Layout"));
 		expect(
 			(screen.getByLabelText("Trace panel width") as HTMLInputElement).value,
 		).toBe("40");

@@ -20,7 +20,7 @@ export function TraceLookup({ onOpen }: { onOpen: (id: string) => void }) {
 				Trace identifier
 				<Input
 					id="trace-lookup"
-					className="h-9 rounded-sm bg-white"
+					className="h-9 rounded-sm bg-inset"
 					value={value}
 					onChange={(event) => setValue(event.target.value)}
 					required

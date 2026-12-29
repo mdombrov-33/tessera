@@ -6,10 +6,12 @@ export function SpanTree({
 	spans,
 	selectedId,
 	onSelect,
+	timing,
 }: {
 	spans: Span[];
 	selectedId: string | undefined;
 	onSelect: (id: string) => void;
+	timing?: (id: string) => React.ReactNode;
 }) {
 	const byId = new Map(spans.map((span) => [span.id, span]));
 	const reached = new Set<string>();
@@ -29,14 +31,23 @@ export function SpanTree({
 			(child) => !path.has(child.id),
 		);
 		return (
-			<li key={span.id} className="border-l border-rule pl-3 py-1">
+			<li key={span.id} className="border-t border-rule">
 				<button
 					type="button"
 					aria-pressed={span.id === selectedId}
-					className="text-left underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-focus"
+					className="grid grid-cols-[minmax(0,1fr)_30%_5rem] w-full items-center py-2 gap-2 px-1 text-left hover:bg-muted"
 					onClick={() => onSelect(span.id)}
 				>
-					{span.name}
+					<span style={{ paddingLeft: Math.min(ancestors.size, 5) * 10 }}>
+						{ancestors.size > 0 && (
+							<span
+								aria-hidden="true"
+								className="inline-block border-b border-l border-body-muted size-2 mr-2 align-middle"
+							/>
+						)}
+						{span.name}
+					</span>
+					{timing?.(span.id)}
 				</button>
 				{span.parent_id && !byId.has(span.parent_id) && (
 					<p className="text-xs text-body-muted">

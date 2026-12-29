@@ -26,15 +26,17 @@ describe("workbench", () => {
 	it("opens the personal project and shows the honest empty state", async () => {
 		vi.stubGlobal(
 			"fetch",
-			vi.fn().mockResolvedValue(
-				new Response(
-					JSON.stringify({
-						actor_id: "actor-1",
-						project_id: "project-1",
-						environment_id: "env-1",
-					}),
-					{ status: 200, headers: { "Content-Type": "application/json" } },
-				),
+			vi.fn(async (request: Request) =>
+				request.url.endsWith("/identity/me")
+					? new Response(
+							JSON.stringify({
+								actor_id: "actor-1",
+								project_id: "project-1",
+								environment_id: "env-1",
+							}),
+							{ status: 200, headers: { "Content-Type": "application/json" } },
+						)
+					: Response.json([]),
 			),
 		);
 		renderApp();
