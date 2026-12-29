@@ -100,6 +100,16 @@ def _capture_members(
     return members
 
 
+def require_member(
+    session: Session, project: str, study: str, cohort_id: str, capture: str, trace: str
+) -> str | None:
+    cohort = AnalysisRepository(session).cohort(project, cohort_id)
+    member = session.get(CohortMember, (project, cohort_id, trace))
+    if cohort is None or cohort.study_id != study or member is None or member.capture_id != capture:
+        raise StudyNotFound("Cohort member not found")
+    return _initial_selection(cohort).environment_id
+
+
 class AnalysisService:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine

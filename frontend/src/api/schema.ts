@@ -142,6 +142,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/analysis/studies/{study_id}/cohorts/{cohort_id}/members/{capture_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__members__capture_id__observations_get"];
+        put?: never;
+        /** Save */
+        post: operations["save_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__members__capture_id__observations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/evidence/snapshots": {
         parameters: {
             query?: never;
@@ -749,6 +767,28 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** ObservationRevision */
+        ObservationRevision: {
+            /** Observation Id */
+            observation_id: string;
+            /** Revision */
+            revision: number;
+            /** Text */
+            text: string;
+            /** Span Id */
+            span_id: string | null;
+            /** First Failure */
+            first_failure: boolean;
+            /** Submitted */
+            submitted: boolean;
+            /** Actor */
+            actor: string;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+        };
         /** OtlpDiagnostics */
         OtlpDiagnostics: {
             /** Mapping Version */
@@ -815,6 +855,21 @@ export interface components {
             id: string;
             /** Trace Id */
             trace_id?: string | null;
+        };
+        /** SaveObservation */
+        SaveObservation: {
+            /** Observation Id */
+            observation_id?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Text */
+            text: string;
+            /** Span Id */
+            span_id?: string | null;
+            /** First Failure */
+            first_failure: boolean;
+            /** Submitted */
+            submitted: boolean;
         };
         /** SnapshotSelection */
         SnapshotSelection: {
@@ -1230,6 +1285,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CohortResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__members__capture_id__observations_get: {
+        parameters: {
+            query: {
+                trace: string;
+                published?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+                cohort_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationRevision"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_v1_projects__project_id__analysis_studies__study_id__cohorts__cohort_id__members__capture_id__observations_post: {
+        parameters: {
+            query: {
+                trace: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+                cohort_id: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveObservation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationRevision"];
                 };
             };
             /** @description Validation Error */

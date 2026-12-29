@@ -43,11 +43,21 @@ def test_analysis_browser(identity_database: Engine) -> None:
                 base + "/evidence/ingest",
                 headers={"Authorization": "Bearer " + token},
                 json={
+                    "spans": [
+                        {
+                            "trace_id": "browser-trace",
+                            "id": f"op-{i:02}",
+                            "name": f"Operation {i}",
+                            "started_at": f"2026-01-01T00:00:{i:02}Z",
+                            "ended_at": f"2026-01-01T00:00:{i:02}.500Z",
+                        }
+                        for i in range(51)
+                    ],
                     "traces": [
                         {"id": "browser-trace"},
                         {"id": "error-case", "outcome": "failed"},
                         {"id": "browser-trace-2", "session_id": "checkout"},
-                    ]
+                    ],
                 },
             ).status_code
             == 200
@@ -200,7 +210,12 @@ def test_studies_and_cohorts_preserve_scoped_evidence(identity_database: Engine)
             client.post(
                 base + "/evidence/ingest",
                 headers=headers,
-                json={"traces": [{"id": member["trace_id"], "revision": 2, "outcome": "failed"}]},
+                json={
+                    "traces": [{"id": member["trace_id"], "revision": 2, "outcome": "failed"}],
+                    "spans": [
+                        {"id": "late", "trace_id": member["trace_id"], "name": "Later operation"}
+                    ],
+                },
             ).status_code
             == 200
         )
@@ -209,6 +224,22 @@ def test_studies_and_cohorts_preserve_scoped_evidence(identity_database: Engine)
             params={"environment_id": owner.environment_id},
         )
         assert capture.json()["trace"]["revision"] == 1
+        review = f"{path}/{cohort['id']}/members/{member['capture_id']}/observations"
+        note = {
+            "text": "Observed",
+            "expected_revision": 0,
+            "submitted": True,
+            "first_failure": False,
+        }
+        assert (
+            client.post(
+                review, params={"trace": member["trace_id"]}, json=note | {"span_id": "late"}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(review, params={"trace": member["trace_id"]}, json=note).status_code == 200
+        )
         assert client.get(path + "/" + targeted["id"]).json() == targeted
         manual = client.post(
             path,
@@ -224,6 +255,72 @@ def test_studies_and_cohorts_preserve_scoped_evidence(identity_database: Engine)
         assert manual.json()["inclusion_probability"] is None
         assert manual.json()["population_representativeness"] == "not_established"
         assert manual.json()["members"][0]["trace_id"] == "c"
+        capture_id = manual.json()["members"][0]["capture_id"]
+        url = f"{path}/{manual.json()['id']}/members/{capture_id}/observations?trace=c"
+        body = {
+            "text": "Observed",
+            "expected_revision": 0,
+            "submitted": True,
+            "first_failure": True,
+        }
+        assert client.post(url, json=body | {"text": " "}).status_code == 422
+        assert client.post(url, json=body | {"span_id": "missing"}).status_code == 404
+        assert client.post(url.replace("trace=c", "trace=a"), json=body).status_code == 404
+        assert (
+            client.post(url.replace(owner.project_id, other_project), json=body).status_code == 404
+        )
+        assert client.get(url).json() == []
+        with ThreadPoolExecutor(2) as pool:
+            writes = list(pool.map(lambda _: client.post(url, json=body), range(2)))
+        assert all(w.status_code == 200 for w in writes)
+        history = client.get(url).json()
+        assert len(history) == 3
+        current = {r["observation_id"]: r for r in reversed(history)}
+        assert sum(r["first_failure"] for r in current.values()) == 1
+        marked = next(r for r in history if r["revision"] == 2)
+        update = body | {"observation_id": marked["observation_id"], "expected_revision": 1}
+        assert client.post(url, json=update).status_code == 409
+        assert (
+            client.post(
+                url, json=update | {"expected_revision": 2, "first_failure": False}
+            ).status_code
+            == 200
+        )
+        assert client.get(url).json()[0]["actor"] == owner.actor_id
+        published = client.get(url + "&published=true").json()
+        draft = client.post(url, json=body | {"submitted": False}).json()
+        assert client.get(url + "&published=true").json() == published
+        assert (
+            client.post(
+                url, json=body | {"observation_id": draft["observation_id"], "expected_revision": 1}
+            ).status_code
+            == 200
+        )
+        public = client.get(url + "&published=true").json()
+        assert (
+            sum(
+                r["first_failure"]
+                for r in {r["observation_id"]: r for r in reversed(public)}.values()
+            )
+            == 1
+        )
+        before = client.get(url).json()
+        with identity_database.begin() as conn:
+            conn.execute(text("ALTER TABLE annotation_revisions ADD CHECK (text <> 'reject')"))
+        with TestClient(
+            app,
+            base_url="http://localhost:8080",
+            client=("127.0.0.1", 50000),
+            raise_server_exceptions=False,
+        ) as failing:
+            assert failing.post(url, json=body | {"text": "reject"}).status_code == 500
+        assert client.get(url).json() == before
+        with identity_database.begin() as conn:
+            conn.execute(
+                text("DELETE FROM evidence_explorer_captures WHERE id=:id"), {"id": capture_id}
+            )
+        assert client.post(url, json=body).status_code == 404
+        assert client.get(url).json() == before
         assert (
             client.post(
                 path,
@@ -535,7 +632,7 @@ def test_shared_analysis_enforces_project_access_and_csrf(identity_database: Eng
     owner = identity.personal_owner()
     identity.bootstrap_shared_owner("owner@example.test", "correct horse battery staple")
     private = identity.create_project(owner.actor_id, owner.workspace_id, "Private")
-    identity.accept_invitation(
+    reviewer = identity.accept_invitation(
         identity.invite(owner.actor_id, owner.project_id),
         "reviewer@example.test",
         "another long password",
@@ -558,6 +655,59 @@ def test_shared_analysis_enforces_project_access_and_csrf(identity_database: Eng
         allowed = f"/api/v1/projects/{owner.project_id}/analysis/studies"
         assert client.post(allowed, json=body).status_code == 403
         assert client.post(allowed, headers=csrf, json=body).status_code == 200
+        _, token = IngestionCredentialService(identity_database).create(
+            owner.actor_id, owner.project_id, owner.environment_id
+        )
+        EvidenceService(identity_database).ingest(
+            owner.project_id, token, IngestBatch.model_validate({"traces": [{"id": "review"}]})
+        )
+        service = AnalysisService(identity_database)
+        study = service.create_study(owner.actor_id, owner.project_id, CreateStudy(**body))
+        cohort = service.create_cohort(
+            owner.actor_id,
+            owner.project_id,
+            study.id,
+            CreateCohort(
+                purpose="Review",
+                kind="discovery",
+                method="manual",
+                trace_ids=["review"],
+                environment_id=owner.environment_id,
+            ),
+        )
+        prefix = f"{allowed}/{study.id}/cohorts/{cohort.id}"
+        path = f"{prefix}/members/{cohort.members[0].capture_id}/observations?trace=review"
+        note = {
+            "expected_revision": 0,
+            "text": "Private",
+            "submitted": False,
+            "first_failure": False,
+        }
+        assert client.post(path, json=note).status_code == 403
+        saved = client.post(path, headers=csrf, json=note).json()
+        assert saved["actor"] == reviewer
+        assert client.get(path + "&published=true").json() == []
+        assert (
+            client.post(path, headers=csrf, json=note | {"actor": owner.actor_id}).status_code
+            == 422
+        )
+        login = client.post(
+            "/identity/login",
+            headers={"Origin": "https://example.test"},
+            json={"username": "owner@example.test", "password": "correct horse battery staple"},
+        )
+        csrf["X-CSRF-Token"] = login.json()["csrf_token"]
+        assert client.get(path).json() == []
+        assert (
+            client.post(
+                path,
+                headers=csrf,
+                json=note | {"expected_revision": 1, "observation_id": saved["observation_id"]},
+            ).status_code
+            == 409
+        )
+        assert client.post(path, headers=csrf, json=note | {"submitted": True}).status_code == 200
+        assert len(client.get(path + "&published=true").json()) == 1
 
 
 def test_selection_is_atomic_and_serializes_with_ingestion(

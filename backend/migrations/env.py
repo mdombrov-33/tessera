@@ -7,6 +7,7 @@ from sqlalchemy.engine import make_url
 from tessera_backend.artifacts import models as artifact_models
 from tessera_backend.database import Base
 from tessera_backend.domains.analysis import models as analysis_models
+from tessera_backend.domains.annotation import models as annotation_models
 from tessera_backend.domains.evidence import models as evidence_models
 from tessera_backend.domains.identity import models as identity_models
 from tessera_backend.settings import database_settings
@@ -26,7 +27,7 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
 assert artifact_models.Artifact and identity_models.Actor and evidence_models.StoredTrace
-assert analysis_models.Study
+assert analysis_models.Study and annotation_models.Revision
 
 
 def database_url() -> str:

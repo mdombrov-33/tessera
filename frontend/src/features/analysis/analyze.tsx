@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import createClient from "openapi-fetch";
 import { type FormEvent, useContext, useState } from "react";
-import type { components, paths } from "@/api/schema";
+import type { components } from "@/api/schema";
 import { LocalLink, Navigation, useDesktopPreview } from "@/app/navigation";
 import { CaptureMark, StudyMark } from "@/components/layout/marks";
 import { Pending } from "@/components/ui/pending";
-import { getIdentity } from "@/features/identity/identity-api";
+import { api, headers } from "./api";
+import { Review } from "./review";
 
 type SelectionMethod = components["schemas"]["CreateCohort"]["method"];
 type Cohort = components["schemas"]["CohortResult"];
@@ -26,20 +26,10 @@ function samplingNote(cohort: Cohort) {
 		: "Each matching retained trace had the same chance of selection.";
 }
 
-const api = createClient<paths>({
-	baseUrl: window.location.origin,
-	fetch: (request) => globalThis.fetch(request),
-});
 const input =
 	"w-full rounded-sm border border-rule bg-inset px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 const button =
 	"rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:text-primary-foreground hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
-
-async function headers() {
-	const identity = await getIdentity();
-	const csrf = "csrf_token" in identity ? identity.csrf_token : undefined;
-	return csrf ? { "X-CSRF-Token": csrf } : {};
-}
 
 export function Analyze() {
 	const { projectId, environmentId } = useParams({ strict: false }) as {
@@ -174,6 +164,38 @@ export function Analyze() {
 			name: String(form.get("name") || ""),
 			purpose: String(form.get("purpose") || ""),
 		});
+	}
+	const review = params.get("review");
+	if (review) {
+		const cohort = cohorts.data?.find((c) => c.id === params.get("cohort"));
+		const member = cohort?.members.find((m) => m.capture_id === review);
+		params.delete("review");
+		params.delete("cohort");
+		const back = () => go(`${window.location.pathname}?${params}`);
+		if (cohort && member)
+			return (
+				<Review
+					key={projectId + cohort.id + review}
+					projectId={projectId}
+					environmentId={environmentId}
+					cohort={cohort}
+					member={member}
+					study={studies.data?.find((s) => s.id === selected)?.name ?? selected}
+					back={back}
+				/>
+			);
+		return (
+			<main className="p-5">
+				<button type="button" onClick={back}>
+					← Cohorts
+				</button>
+				{cohorts.isPending ? (
+					<Pending label="Loading review…" />
+				) : (
+					<p role="alert">Cohort member unavailable.</p>
+				)}
+			</main>
+		);
 	}
 	return (
 		<main
@@ -423,6 +445,17 @@ export function Analyze() {
 															<CaptureMark size={15} />
 															{member.trace_id}
 														</LocalLink>
+														<button
+															type="button"
+															className="text-sm text-primary hover:underline"
+															onClick={() => {
+																params.set("cohort", cohort.id);
+																params.set("review", member.capture_id);
+																go(`${window.location.pathname}?${params}`);
+															}}
+														>
+															Review
+														</button>
 														<span className="text-xs text-body-muted">
 															{cohort.additions?.some((a) =>
 																a.trace_ids.includes(member.trace_id),

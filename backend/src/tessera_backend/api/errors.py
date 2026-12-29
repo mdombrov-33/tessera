@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from tessera_backend.domains.analysis.service import InvalidCohort, StudyNotFound
+from tessera_backend.domains.annotation.service import RevisionConflict
 from tessera_backend.domains.errors import DomainError, ProjectNotFound
 from tessera_backend.domains.evidence.errors import (
     EvidenceConflict,
@@ -20,6 +21,7 @@ from tessera_backend.domains.identity.errors import (
 
 _STATUS = {
     ProjectNotFound: 404,
+    RevisionConflict: 409,
     StudyNotFound: 404,
     InvalidCohort: 422,
     CredentialNotFound: 404,
