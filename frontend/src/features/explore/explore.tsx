@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pending } from "@/components/ui/pending";
 import { getIdentity } from "@/features/identity/identity-api";
+import { exploreLinks } from "./explore-links";
 import { ExplorerLayout, ShowTrace } from "./layout";
 import { SpanDiagnostics } from "./span-diagnostics";
 import { SpanTimeline } from "./span-timeline";
@@ -28,6 +29,7 @@ export function Explore() {
 	const { go, search } = useContext(Navigation);
 	const url = new URL(window.location.href);
 	if (search !== undefined) url.search = search;
+	const links = exploreLinks(url);
 	const [saving, save] = useState(false);
 	const [failed, fail] = useState<string>();
 	const traceId = url.searchParams.get("trace");
@@ -243,20 +245,12 @@ export function Explore() {
 				fail(origin);
 				return;
 			}
-			if (origin === window.location.href)
-				go(link({ capture: data.id, spanAfter: null }));
+			if (origin === window.location.href) go(links.capture(data.id));
 		} catch {
 			fail(origin);
 		} finally {
 			save(false);
 		}
-	}
-	function link(changes: Record<string, string | null>) {
-		const next = new URLSearchParams(url.search);
-		for (const [key, value] of Object.entries(changes))
-			value === null ? next.delete(key) : next.set(key, value);
-		const search = next.toString();
-		return `${url.pathname}${search ? `?${search}` : ""}`;
 	}
 	const selected = captureId
 		? (capture.data?.selected_span ??
@@ -294,16 +288,7 @@ export function Explore() {
 				<LocalLink
 					title="Older evidence without an environment is listed separately."
 					className="ml-auto text-body-muted mr-0 min-[901px]:mr-24"
-					href={link({
-						scope: unscoped ? null : "unscoped",
-						trace: null,
-						span: null,
-						capture: null,
-						after: null,
-						spanAfter: null,
-						session: null,
-						sessionAfter: null,
-					})}
+					href={links.toggleScope()}
 				>
 					{unscoped ? "Show this environment" : "Show unscoped evidence"}
 				</LocalLink>
@@ -337,14 +322,7 @@ export function Explore() {
 										<li key={id}>
 											<LocalLink
 												className="inline-block rounded-sm bg-muted px-2.5 py-1 text-xs font-medium break-all text-ink hover:bg-selection focus-visible:outline-2 focus-visible:outline-focus"
-												href={link({
-													session: id,
-													after: null,
-													trace: null,
-													span: null,
-													capture: null,
-													spanAfter: null,
-												})}
+												href={links.session(id)}
 											>
 												{id}
 											</LocalLink>
@@ -354,26 +332,20 @@ export function Explore() {
 							{sessions.data?.length === 50 && (
 								<LocalLink
 									className="underline mr-4"
-									href={link({ sessionAfter: sessions.data[49] })}
+									href={links.sessionPage(sessions.data[49])}
 								>
 									Next sessions
 								</LocalLink>
 							)}
 							{sessionAfter && (
-								<LocalLink
-									className="underline"
-									href={link({ sessionAfter: null })}
-								>
+								<LocalLink className="underline" href={links.sessionPage(null)}>
 									First sessions
 								</LocalLink>
 							)}
 							{sessionId && (
 								<p className="mt-2 text-sm">
 									Session: {sessionId} ·{" "}
-									<LocalLink
-										className="underline"
-										href={link({ session: null, after: null })}
-									>
+									<LocalLink className="underline" href={links.showAll()}>
 										Show all traces
 									</LocalLink>
 								</p>
@@ -390,15 +362,10 @@ export function Explore() {
 									event.preventDefault();
 									const form = new FormData(event.currentTarget);
 									go(
-										link({
-											prefix: String(form.get("prefix")) || null,
-											outcome: String(form.get("outcome")) || null,
-											trace: null,
-											capture: null,
-											span: null,
-											after: null,
-											spanAfter: null,
-										}),
+										links.filters(
+											String(form.get("prefix")),
+											String(form.get("outcome")),
+										),
 									);
 								}}
 								action={url.pathname}
@@ -448,15 +415,7 @@ export function Explore() {
 							</form>
 							<TraceLookup
 								onOpen={(id) => {
-									go(
-										link({
-											trace: id,
-											session: null,
-											capture: null,
-											span: null,
-											spanAfter: null,
-										}),
-									);
+									go(links.lookup(id));
 								}}
 							/>
 						</details>
@@ -479,7 +438,7 @@ export function Explore() {
 						{(prefix || outcome) && (
 							<LocalLink
 								className="mt-3 block text-xs text-primary"
-								href={link({ prefix: null, outcome: null, after: null })}
+								href={links.clearFilters()}
 							>
 								Clear filters · {prefix} {outcome}
 							</LocalLink>
@@ -492,12 +451,7 @@ export function Explore() {
 											className="evidence-row"
 											aria-label={trace.id}
 											aria-current={traceId === trace.id}
-											href={link({
-												trace: trace.id,
-												capture: null,
-												span: null,
-												spanAfter: null,
-											})}
+											href={links.trace(trace.id)}
 										>
 											<span className="font-mono text-[13px] font-medium">
 												{trace.id}
@@ -516,13 +470,7 @@ export function Explore() {
 						{traces.data?.length === 50 && (
 							<LocalLink
 								className="mt-4 inline-block underline"
-								href={link({
-									after: traces.data[49].id,
-									capture: null,
-									spanAfter: null,
-									trace: null,
-									span: null,
-								})}
+								href={links.tracePage(traces.data[49].id)}
 							>
 								Next page
 							</LocalLink>
@@ -530,13 +478,7 @@ export function Explore() {
 						{after && (
 							<LocalLink
 								className="mt-4 ml-4 inline-block underline"
-								href={link({
-									after: null,
-									trace: null,
-									span: null,
-									capture: null,
-									spanAfter: null,
-								})}
+								href={links.tracePage(null)}
 							>
 								First page
 							</LocalLink>
@@ -556,12 +498,7 @@ export function Explore() {
 								{traces.data?.[0] && (
 									<LocalLink
 										className="mt-2 text-primary"
-										href={link({
-											trace: traces.data[0].id,
-											span: null,
-											capture: null,
-											spanAfter: null,
-										})}
+										href={links.trace(traces.data[0].id)}
 									>
 										Open first trace →
 									</LocalLink>
@@ -603,10 +540,7 @@ export function Explore() {
 											{shownTrace.session_id ? (
 												<LocalLink
 													className="underline break-all"
-													href={link({
-														session: shownTrace.session_id,
-														after: null,
-													})}
+													href={links.showSession(shownTrace.session_id)}
 												>
 													{shownTrace.session_id}
 												</LocalLink>
@@ -640,7 +574,7 @@ export function Explore() {
 									{captureId && (
 										<LocalLink
 											className="flex gap-1.5 items-center rounded-md border border-rule px-3 py-1.5 hover:bg-muted text-xs font-medium"
-											href={link({ capture: null })}
+											href={links.currentEvidence()}
 										>
 											Show current evidence
 										</LocalLink>
@@ -668,7 +602,7 @@ export function Explore() {
 											spans={shownSpans}
 											selectedId={spanId ?? undefined}
 											onSelect={(id) => {
-												go(link({ span: id }));
+												go(links.span(id));
 											}}
 										/>
 										{shownSpans?.length === 50 && (
@@ -679,10 +613,7 @@ export function Explore() {
 										{shownSpans?.length === 50 && (
 											<LocalLink
 												className="mr-4 underline"
-												href={link({
-													spanAfter: shownSpans[49].id,
-													span: null,
-												})}
+												href={links.spanPage(shownSpans[49].id)}
 											>
 												Next operations
 											</LocalLink>
@@ -690,7 +621,7 @@ export function Explore() {
 										{spanAfter && (
 											<LocalLink
 												className="underline"
-												href={link({ spanAfter: null, span: null })}
+												href={links.spanPage(null)}
 											>
 												First operations
 											</LocalLink>
