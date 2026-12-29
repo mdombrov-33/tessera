@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -206,18 +207,32 @@ trace.send("When?", "Friday")
                 "python/python.exe" if windows else "python/bin/python3.14"
             )
 
+            previous_id = None
+
             def run_app(expected):
-                subprocess.run(
-                    [python, "-B", "main.py"], cwd=app, env=env, check=True, timeout=10
+                nonlocal previous_id
+                started = time.monotonic()
+                result = subprocess.run(
+                    [python, "-B", "main.py"],
+                    cwd=app,
+                    env=env,
+                    check=True,
+                    timeout=10,
+                    stderr=subprocess.PIPE,
+                    text=True,
                 )
                 receipts = list(
                     (home / ".tessera-personal/connections").glob("*.receipt")
                 )
-                if (
-                    len(receipts) != 1
-                    or json.loads(receipts[0].read_text())["state"] != expected
-                ):
-                    raise RuntimeError("Unexpected delivery state")
+                records = [json.loads(path.read_text()) for path in receipts]
+                states = [record["state"] for record in records]
+                stale = any(record["id"] == previous_id for record in records)
+                if states != [expected] or stale:
+                    raise RuntimeError(
+                        f"Expected fresh {expected}, got {states}, stale={stale}, "
+                        f"elapsed={time.monotonic() - started:.2f}s. {result.stderr}"
+                    )
+                previous_id = records[0]["id"]
 
             run_app("accepted")
             if "?trace=" not in cli("open", "--print"):
