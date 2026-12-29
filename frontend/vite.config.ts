@@ -8,8 +8,8 @@ export default defineConfig({
 	resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
 	server: {
 		proxy: {
-			"/identity": "http://127.0.0.1:8080",
-			"/api": "http://127.0.0.1:8080",
+			"/identity": process.env.TESSERA_API_ORIGIN || "http://127.0.0.1:8080",
+			"/api": process.env.TESSERA_API_ORIGIN || "http://127.0.0.1:8080",
 		},
 	},
 });
