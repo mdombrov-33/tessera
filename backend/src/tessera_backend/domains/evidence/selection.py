@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import Session
 
-from tessera_backend.domains.evidence.ingestion_contract import IngestTrace
+from tessera_backend.domains.evidence.ingestion_contract import TraceSummary
 from tessera_backend.domains.evidence.repository import EvidenceRepository
 
 
@@ -14,7 +14,7 @@ def select_locked_traces(
     id_prefix: str | None,
     outcome: str | None,
     maximum: int,
-) -> list[IngestTrace]:
+) -> list[TraceSummary]:
     """Resolve a bounded frame while the caller holds the project write lock.
 
     The caller must authorize the project, choose one scope and hold the lock
@@ -22,7 +22,7 @@ def select_locked_traces(
     the frame was truncated and must be rejected, not sampled.
     """
     repo = EvidenceRepository(session)
-    result: list[IngestTrace] = []
+    result: list[TraceSummary] = []
     after: str | None = None
     while len(result) <= maximum:
         page = repo.traces(

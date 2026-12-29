@@ -23,7 +23,7 @@ from tessera_backend.domains.analysis.repository import AnalysisRepository
 from tessera_backend.domains.errors import DomainError
 from tessera_backend.domains.evidence.captures import create_locked_capture
 from tessera_backend.domains.evidence.errors import EvidenceNotFound
-from tessera_backend.domains.evidence.ingestion_contract import IngestTrace
+from tessera_backend.domains.evidence.ingestion_contract import TraceSummary
 from tessera_backend.domains.evidence.selection import select_locked_traces
 from tessera_backend.domains.identity.projects import lock_project_for_write, require_project_access
 
@@ -42,11 +42,11 @@ class InvalidCohort(DomainError):
 
 
 def _sample_by_outcome(
-    frame: list[IngestTrace], limit: int
-) -> tuple[list[IngestTrace], list[OutcomeStratum]]:
+    frame: list[TraceSummary], limit: int
+) -> tuple[list[TraceSummary], list[OutcomeStratum]]:
     if not frame:
         raise InvalidCohort("No retained traces match these filters.")
-    chosen: list[IngestTrace] = []
+    chosen: list[TraceSummary] = []
     strata = []
     rng = random.SystemRandom()
     ordered = sorted(frame, key=lambda trace: trace.outcome)

@@ -3,7 +3,11 @@ import { useState } from "react";
 import type { components } from "@/api/schema";
 import { Button } from "@/components/ui/button";
 import { Pending } from "@/components/ui/pending";
-import { Operation, useCapture } from "@/features/explore/captured-evidence";
+import {
+	Operation,
+	TraceExchange,
+	useCapture,
+} from "@/features/explore/captured-evidence";
 import { SpanTimeline } from "@/features/explore/span-timeline";
 import { api, headers } from "./api";
 
@@ -255,8 +259,9 @@ export function Review({
 								Execution {capture.data.trace.outcome ?? "unknown"} · Revision{" "}
 								{capture.data.trace.revision}
 							</p>
+							<TraceExchange trace={capture.data.trace} />
 							{selected ? (
-								<Operation selected={selected} />
+								<Operation selected={selected} onSelect={select} />
 							) : (
 								span && (
 									<p role="alert">Operation unavailable in this capture.</p>

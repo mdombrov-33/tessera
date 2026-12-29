@@ -35,6 +35,8 @@ def test_analysis_browser(identity_database: Engine) -> None:
     app = create_app(identity_engine=identity_database, mode="personal")
     with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
         base = f"/api/v1/projects/{owner.project_id}"
+        policy = f"{base}/environments/{owner.environment_id}/content-capture"
+        assert client.put(policy, json={"enabled": True}).status_code == 200
         token = client.post(
             base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
         ).json()["token"]
@@ -48,13 +50,23 @@ def test_analysis_browser(identity_database: Engine) -> None:
                             "trace_id": "browser-trace",
                             "id": f"op-{i:02}",
                             "name": f"Operation {i}",
+                            "content": {
+                                "kind": "generation",
+                                "messages": [{"role": "user", "text": "<script>literal</script>"}],
+                                "output": "Payment declined",
+                            }
+                            if i == 50
+                            else None,
                             "started_at": f"2026-01-01T00:00:{i:02}Z",
                             "ended_at": f"2026-01-01T00:00:{i:02}.500Z",
                         }
                         for i in range(51)
                     ],
                     "traces": [
-                        {"id": "browser-trace"},
+                        {
+                            "id": "browser-trace",
+                            "content": {"request": "Pay invoice", "reply": "Payment declined"},
+                        },
                         {"id": "error-case", "outcome": "failed"},
                         {"id": "browser-trace-2", "session_id": "checkout"},
                     ],

@@ -29,7 +29,7 @@ tessera_backend/
       errors.py
     evidence/
       contracts.py           canonical evidence types and invariants
-      ingestion_contract.py  metadata-only ingress and retained record shapes
+      ingestion_contract.py  bounded native ingress and retained record shapes
       snapshot_contract.py   application command for snapshot selection
       models.py
       repository.py
@@ -87,7 +87,7 @@ load all persisted models. Tests enforce the import boundaries.
   version lookup as retrieval. Keep the selected versions immutable when
   later metadata arrives.
 - Native ingestion manually streams a bounded request before validation.
-  Preserve the metadata-only capture policy and the body limit when changing
+  Preserve the opt-in content capture policy and the body limit when changing
   routes or schemas.
 - Artifact storage has a separate consistency model because PostgreSQL and
   the filesystem cannot commit atomically. Preserve its failure and

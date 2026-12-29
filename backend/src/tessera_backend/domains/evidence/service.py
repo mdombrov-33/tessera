@@ -8,21 +8,40 @@ from tessera_backend.domains.evidence.errors import (
     EvidenceNotFound,
     InvalidEvidenceLimit,
 )
-from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
+from tessera_backend.domains.evidence.ingestion_contract import (
+    IngestBatch,
+    IngestSpan,
+    IngestTrace,
+    SpanSummary,
+    TraceSummary,
+)
 from tessera_backend.domains.evidence.models import StoredTrace
 from tessera_backend.domains.evidence.repository import EvidenceRepository
 from tessera_backend.domains.evidence.trace_revisions import should_store_trace_revision
 from tessera_backend.domains.identity.credentials import authorize_ingestion
-from tessera_backend.domains.identity.projects import require_project_access
+from tessera_backend.domains.identity.projects import (
+    content_enabled,
+    require_project_access,
+    set_content_capture,
+)
 
 
 class EvidenceService:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
+    def configure_content(self, actor: str, project: str, environment: str, enabled: bool) -> None:
+        with Session(self._engine) as session, session.begin():
+            set_content_capture(session, actor, project, environment, enabled)
+
     def ingest(self, project_id: str, token: str, batch: IngestBatch) -> None:
         with Session(self._engine) as session, session.begin():
             environment_id = authorize_ingestion(session, project_id, token)
+            if (
+                any(trace.content is not None for trace in batch.traces)
+                or any(span.content is not None for span in batch.spans)
+            ) and not content_enabled(session, project_id, environment_id):
+                raise EvidenceConflict("Content capture is disabled for this environment")
             repo = EvidenceRepository(session)
             for trace in batch.traces:
                 stored = session.get(StoredTrace, (project_id, trace.id))
@@ -56,7 +75,7 @@ class EvidenceService:
         session_id: str | None = None,
         id_prefix: str | None = None,
         outcome: str | None = None,
-    ) -> list[IngestTrace]:
+    ) -> list[TraceSummary]:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
             if not 1 <= limit <= 100:
@@ -91,7 +110,7 @@ class EvidenceService:
         after: str | None,
         environment_id: str | None = None,
         unscoped: bool = False,
-    ) -> list[IngestSpan]:
+    ) -> list[SpanSummary]:
         with Session(self._engine) as session:
             require_project_access(session, actor_id, project_id)
             self._require_environment(session, project_id, trace_id, environment_id, unscoped)

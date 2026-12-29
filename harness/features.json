@@ -524,6 +524,20 @@
       "evidence": []
     },
     {
+      "id": "TRC-006",
+      "milestone": "M02",
+      "title": "Capture and inspect LLM application content",
+      "status": "in-progress",
+      "depends_on": ["TRC-004", "ANA-002"],
+      "specifications": ["docs/product/execution-evidence.md"],
+      "acceptance_criteria": [
+        "Opt-in native traces preserve typed content and provenance across revisions",
+        "Explore and Analyze expose actual inputs and outputs for varied application workflows"
+      ],
+      "verification": ["Native HTTP, isolation, capture and browser journeys", "just check and just test-integration"],
+      "evidence": []
+    },
+    {
       "id": "ANA-001",
       "milestone": "M03",
       "title": "Study cohorts and provenance",

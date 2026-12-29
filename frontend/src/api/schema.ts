@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/environments/{environment_id}/content-capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure Content */
+        put: operations["configure_content_api_v1_projects__project_id__environments__environment_id__content_capture_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/evidence/ingest": {
         parameters: {
             query?: never;
@@ -592,6 +609,11 @@ export interface components {
             /** Additions */
             additions?: components["schemas"]["CohortAdditionResult"][];
         };
+        /** ContentPolicy */
+        ContentPolicy: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /** CreateCapture */
         CreateCapture: {
             /** Environment Id */
@@ -658,6 +680,30 @@ export interface components {
              */
             status: "revoked";
         };
+        /** CustomOperation */
+        CustomOperation: {
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /** Status */
+            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Links
+             * @default []
+             */
+            links: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "custom";
+            input?: unknown;
+            output?: unknown;
+        };
         /** EvaluationSnapshot */
         EvaluationSnapshot: {
             /**
@@ -691,8 +737,46 @@ export interface components {
             id: string;
             trace: components["schemas"]["IngestTrace"];
             /** Spans */
-            spans: components["schemas"]["IngestSpan"][];
+            spans: components["schemas"]["SpanSummary"][];
             selected_span?: components["schemas"]["IngestSpan"] | null;
+        };
+        /** Generation */
+        Generation: {
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /** Status */
+            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Links
+             * @default []
+             */
+            links: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "generation";
+            /** Model */
+            model?: string | null;
+            /** Messages */
+            messages?: components["schemas"]["Message"][] | null;
+            /** Output */
+            output?: string | null;
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            } | null;
+            /** Input Tokens */
+            input_tokens?: number | null;
+            /** Output Tokens */
+            output_tokens?: number | null;
+            /** Finish Reason */
+            finish_reason?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -732,6 +816,8 @@ export interface components {
             started_at?: string | null;
             /** Ended At */
             ended_at?: string | null;
+            /** Content */
+            content?: (components["schemas"]["Generation"] | components["schemas"]["ToolCall"] | components["schemas"]["Retrieval"] | components["schemas"]["CustomOperation"]) | null;
         };
         /** IngestTrace */
         IngestTrace: {
@@ -754,6 +840,7 @@ export interface components {
             started_at?: string | null;
             /** Ended At */
             ended_at?: string | null;
+            content?: components["schemas"]["TraceContent"] | null;
         };
         /** IngestionCredentialRequest */
         IngestionCredentialRequest: {
@@ -766,6 +853,16 @@ export interface components {
             id: string;
             /** Token */
             token: string;
+        };
+        JsonValue: unknown;
+        /** Message */
+        Message: {
+            /** Role */
+            role: string;
+            /** Text */
+            text: string;
+            /** Name */
+            name?: string | null;
         };
         /** ObservationRevision */
         ObservationRevision: {
@@ -820,6 +917,13 @@ export interface components {
             /** Inclusion Probability */
             inclusion_probability: number;
         };
+        /** Passage */
+        Passage: {
+            /** Text */
+            text: string;
+            /** Source */
+            source?: string | null;
+        };
         /** PersonalIdentityResponse */
         PersonalIdentityResponse: {
             /** Actor Id */
@@ -856,6 +960,32 @@ export interface components {
             /** Trace Id */
             trace_id?: string | null;
         };
+        /** Retrieval */
+        Retrieval: {
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /** Status */
+            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Links
+             * @default []
+             */
+            links: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "retrieval";
+            /** Query */
+            query?: string | null;
+            /** Passages */
+            passages?: components["schemas"]["Passage"][] | null;
+        };
         /** SaveObservation */
         SaveObservation: {
             /** Observation Id */
@@ -877,6 +1007,23 @@ export interface components {
             /** Version Id */
             version_id: string;
         };
+        /** SpanSummary */
+        SpanSummary: {
+            /** Id */
+            id: string;
+            /** Trace Id */
+            trace_id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Semantic Type */
+            semantic_type?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+        };
         /** StudyResult */
         StudyResult: {
             /** Name */
@@ -892,6 +1039,69 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ToolCall */
+        ToolCall: {
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /** Status */
+            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Links
+             * @default []
+             */
+            links: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool";
+            /** Tool */
+            tool: string;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            } | null;
+            result?: unknown;
+        };
+        /** TraceContent */
+        TraceContent: {
+            /** Request */
+            request?: string | null;
+            /** Reply */
+            reply?: string | null;
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+        };
+        /** TraceSummary */
+        TraceSummary: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            session_id?: string | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Outcome
+             * @default unknown
+             * @enum {string}
+             */
+            outcome: "unknown" | "running" | "succeeded" | "failed" | "cancelled";
+            /** Started At */
+            started_at?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1516,6 +1726,42 @@ export interface operations {
             };
         };
     };
+    configure_content_api_v1_projects__project_id__environments__environment_id__content_capture_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentPolicy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentPolicy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_evidence_api_v1_projects__project_id__evidence_ingest_post: {
         parameters: {
             query?: never;
@@ -1552,6 +1798,17 @@ export interface operations {
                         started_at?: string | null;
                         /** Ended At */
                         ended_at?: string | null;
+                        content?: {
+                            /** Request */
+                            request?: string | null;
+                            /** Reply */
+                            reply?: string | null;
+                            /**
+                             * Redacted
+                             * @default false
+                             */
+                            redacted?: boolean;
+                        } | null;
                     }[];
                     /**
                      * Spans
@@ -1572,6 +1829,129 @@ export interface operations {
                         started_at?: string | null;
                         /** Ended At */
                         ended_at?: string | null;
+                        /** Content */
+                        content?: ({
+                            /**
+                             * Redacted
+                             * @default false
+                             */
+                            redacted?: boolean;
+                            /** Status */
+                            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+                            /** Error */
+                            error?: string | null;
+                            /**
+                             * Links
+                             * @default []
+                             */
+                            links?: string[];
+                            /**
+                             * Kind
+                             * @constant
+                             */
+                            kind: "generation";
+                            /** Model */
+                            model?: string | null;
+                            /** Messages */
+                            messages?: {
+                                /** Role */
+                                role: string;
+                                /** Text */
+                                text: string;
+                                /** Name */
+                                name?: string | null;
+                            }[] | null;
+                            /** Output */
+                            output?: string | null;
+                            /** Parameters */
+                            parameters?: {
+                                [key: string]: unknown;
+                            } | null;
+                            /** Input Tokens */
+                            input_tokens?: number | null;
+                            /** Output Tokens */
+                            output_tokens?: number | null;
+                            /** Finish Reason */
+                            finish_reason?: string | null;
+                        } | {
+                            /**
+                             * Redacted
+                             * @default false
+                             */
+                            redacted?: boolean;
+                            /** Status */
+                            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+                            /** Error */
+                            error?: string | null;
+                            /**
+                             * Links
+                             * @default []
+                             */
+                            links?: string[];
+                            /**
+                             * Kind
+                             * @constant
+                             */
+                            kind: "tool";
+                            /** Tool */
+                            tool: string;
+                            /** Arguments */
+                            arguments?: {
+                                [key: string]: unknown;
+                            } | null;
+                            result?: unknown;
+                        } | {
+                            /**
+                             * Redacted
+                             * @default false
+                             */
+                            redacted?: boolean;
+                            /** Status */
+                            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+                            /** Error */
+                            error?: string | null;
+                            /**
+                             * Links
+                             * @default []
+                             */
+                            links?: string[];
+                            /**
+                             * Kind
+                             * @constant
+                             */
+                            kind: "retrieval";
+                            /** Query */
+                            query?: string | null;
+                            /** Passages */
+                            passages?: {
+                                /** Text */
+                                text: string;
+                                /** Source */
+                                source?: string | null;
+                            }[] | null;
+                        } | {
+                            /**
+                             * Redacted
+                             * @default false
+                             */
+                            redacted?: boolean;
+                            /** Status */
+                            status?: ("succeeded" | "failed" | "running" | "cancelled") | null;
+                            /** Error */
+                            error?: string | null;
+                            /**
+                             * Links
+                             * @default []
+                             */
+                            links?: string[];
+                            /**
+                             * Kind
+                             * @constant
+                             */
+                            kind: "custom";
+                            input?: unknown;
+                            output?: unknown;
+                        }) | null;
                     }[];
                 };
             };
@@ -1622,7 +2002,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IngestTrace"][];
+                    "application/json": components["schemas"]["TraceSummary"][];
                 };
             };
             /** @description Validation Error */
@@ -1839,7 +2219,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IngestSpan"][];
+                    "application/json": components["schemas"]["SpanSummary"][];
                 };
             };
             /** @description Validation Error */

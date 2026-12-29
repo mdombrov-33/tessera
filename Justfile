@@ -74,11 +74,12 @@ stop-test-db:
 
 demo-setup:
     docker compose -f compose.dev.yaml --profile demo up -d --wait postgres-demo
-    cd backend && TESSERA_DATABASE_URL=postgresql://tessera_demo:tessera_demo@127.0.0.1:55434/tessera_demo uv run --locked alembic upgrade head
+    cd backend && uv run --locked python ../scripts/seed_demo.py --provision
+    cd backend && TESSERA_DATABASE_URL=postgresql://tessera_demo:tessera_demo@127.0.0.1:55434/tessera_traces uv run --locked alembic upgrade head
     cd backend && uv run --locked python ../scripts/seed_demo.py
 
 demo-backend:
-    cd backend && TESSERA_DATABASE_URL=postgresql://tessera_demo:tessera_demo@127.0.0.1:55434/tessera_demo TESSERA_MODE=personal uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --host 127.0.0.1 --port 8081 --no-proxy-headers --no-access-log
+    cd backend && TESSERA_DATABASE_URL=postgresql://tessera_demo:tessera_demo@127.0.0.1:55434/tessera_traces TESSERA_MODE=personal uv run --locked uvicorn tessera_backend.api.app:create_configured_app --factory --host 127.0.0.1 --port 8081 --no-proxy-headers --no-access-log
 
 demo-frontend:
     cd frontend && VITE_TESSERA_DEMO=1 TESSERA_API_ORIGIN=http://127.0.0.1:8081 bun run dev --host 127.0.0.1 --port 5174 --strictPort --bypass-lock

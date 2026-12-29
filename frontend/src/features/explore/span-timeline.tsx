@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema";
 import { SpanTree } from "./span-tree";
 
-type Span = components["schemas"]["IngestSpan"];
+type Span = components["schemas"]["SpanSummary"];
 export function SpanTimeline({
 	spans,
 	selectedId,
