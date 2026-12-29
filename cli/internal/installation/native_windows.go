@@ -4,8 +4,8 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -50,13 +50,40 @@ func Private(path string, info os.FileInfo) bool {
 		return false
 	}
 	owner, _, err := sd.Owner()
-	if err != nil || !owner.Equals(user.User.Sid) {
+	if err != nil || !ownedByCurrentUser(owner, user.User.Sid) {
 		return false
 	}
 	acl, _, err := sd.DACL()
 	if err != nil || acl == nil || acl.AceCount != 1 {
 		return false
 	}
-	sddl := sd.String()
-	return strings.Contains(sddl, "(A;") && strings.HasSuffix(sddl, ";;;"+user.User.Sid.String()+")")
+	var ace *windows.ACCESS_ALLOWED_ACE
+	if err := windows.GetAce(acl, 0, &ace); err != nil || ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
+		return false
+	}
+	// Windows can abbreviate SIDs in SDDL. Compare the actual trustee instead.
+	trustee := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+	return trustee.Equals(user.User.Sid)
+}
+
+func ownedByCurrentUser(owner, user *windows.SID) bool {
+	if owner.Equals(user) {
+		return true
+	}
+	// Elevated processes can create files owned by the Administrators group.
+	// Only accept that group when the OS selected it as this token's owner.
+	if !owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+		return false
+	}
+	var size uint32
+	token := windows.GetCurrentProcessToken()
+	if err := windows.GetTokenInformation(token, windows.TokenOwner, nil, 0, &size); !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) || size == 0 {
+		return false
+	}
+	buffer := make([]byte, size)
+	if err := windows.GetTokenInformation(token, windows.TokenOwner, &buffer[0], size, &size); err != nil {
+		return false
+	}
+	defaultOwner := *(**windows.SID)(unsafe.Pointer(&buffer[0]))
+	return owner.Equals(defaultOwner)
 }

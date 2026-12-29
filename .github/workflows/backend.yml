@@ -2,6 +2,7 @@ name: Backend checks
 
 on:
   push:
+    branches: [main, dev]
   pull_request:
 
 permissions:
