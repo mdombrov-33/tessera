@@ -16,12 +16,18 @@ MODULE = "github.com/mdombrov-33/tessera/cli/internal"
 
 
 def package(bundle, assets, version):
-    if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
-        raise ValueError("This standalone build targets macOS ARM64")
+    system = {"Darwin": "darwin", "Linux": "linux", "Windows": "windows"}[
+        platform.system()
+    ]
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "AMD64": "amd64"}[
+        platform.machine()
+    ]
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+", version):
         raise ValueError("Expected a version such as v0.1.0-alpha.2")
     assets.mkdir(parents=True, exist_ok=False)
-    name = f"tessera_{version[1:]}_darwin_arm64_standalone"
+    name = f"tessera_{version[1:]}_{system}_{arch}_standalone"
+    if system == "windows":
+        name += ".exe"
     with tempfile.TemporaryDirectory() as temp:
         source = Path(temp) / "cli"
         shutil.copytree(ROOT / "cli", source)
@@ -58,8 +64,9 @@ def package(bundle, assets, version):
             cwd=source,
             check=True,
         )
-    install = (ROOT / "scripts/install.sh").read_text().replace("@VERSION@", version)
-    (assets / "install.sh").write_text(install)
+    script = "install.ps1" if system == "windows" else "install.sh"
+    install = (ROOT / "scripts" / script).read_text().replace("@VERSION@", version)
+    (assets / script).write_text(install)
     checksums = [
         f"{hashlib.sha256(item.read_bytes()).hexdigest()}  {item.name}"
         for item in sorted(assets.iterdir())

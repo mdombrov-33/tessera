@@ -16,7 +16,7 @@ const config = (() => {
     const installation = read(join(workspace, ".local.json"));
     const file = join(installation, "connections", hash(workspace) + ".json");
     const info = lstatSync(file);
-    if (!info.isFile() || (info.mode & 0o077)) throw new Error();
+    if (!info.isFile() || (process.platform !== "win32" && (info.mode & 0o077))) throw new Error();
     const connection = read(file);
     const { project_id, environment_id, capture_content, token_hash } = connection.request;
     if (settings.version !== 1 || connection.workspace !== workspace ||

@@ -1,7 +1,7 @@
 """Run a single authenticated personal workbench from a verified runtime."""
 
-import fcntl
 import os
+import secrets
 import shlex
 import socket
 import subprocess
@@ -29,13 +29,31 @@ class Workbench(uvicorn.Server):
 
 def serve(state, port):
     data = state / "data"
+    windows = os.name == "nt"
     sockets = state / "socket"
-    sockets.mkdir(mode=0o700, exist_ok=True)
+    if not windows:
+        sockets.mkdir(mode=0o700, exist_ok=True)
     pg = BUNDLE / "postgres/bin"
+    if sys.platform == "linux":
+        os.environ["LD_LIBRARY_PATH"] = str(pg.parent / "lib")
     control = [pg / "pg_ctl", "-D", data, "-w"]
     options = f"-k {shlex.quote(str(sockets))} -c listen_addresses='' -c unix_socket_permissions=0700"
     password = sys.stdin.readline().rstrip("\n")
-    if len(os.fsencode(sockets)) > 80:
+    if windows:
+        # Windows PostgreSQL requires TCP. Use a private random password
+        # and SCRAM on an ephemeral IPv4 loopback port.
+        credential = state / "database.key"
+        if not data.exists() and password and not credential.exists():
+            with credential.open("x") as output:
+                output.write(secrets.token_hex(32))
+        with socket.socket() as reserve:
+            reserve.bind(("127.0.0.1", 0))
+            database_port = reserve.getsockname()[1]
+        options = f"-h 127.0.0.1 -p {database_port}"
+        host_auth = ["--auth-host=scram-sha-256", f"--pwfile={credential}"]
+    else:
+        host_auth = ["--auth-host=reject"]
+    if not windows and len(os.fsencode(sockets)) > 80:
         raise RuntimeError(
             "Installation path is too long for the private database socket"
         )
@@ -54,7 +72,7 @@ def serve(state, port):
                     "--locale=C",
                     "--encoding=UTF8",
                     "--auth-local=trust",
-                    "--auth-host=reject",
+                    *host_auth,
                 ],
                 check=True,
             )
@@ -72,6 +90,11 @@ def serve(state, port):
         )
         try:
             url = "postgresql://tessera@/postgres?host=" + quote(str(sockets), safe="")
+            if windows:
+                secret = credential.read_text()
+                url = (
+                    f"postgresql://tessera:{secret}@127.0.0.1:{database_port}/postgres"
+                )
             os.environ.update(
                 TESSERA_DATABASE_URL=url,
                 TESSERA_MODE="shared",
@@ -102,5 +125,12 @@ if __name__ == "__main__":
     os.umask(0o077)
     state = Path.cwd()
     with (state / "running.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         serve(state, int(sys.argv[1]))

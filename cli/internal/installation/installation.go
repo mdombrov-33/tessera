@@ -147,7 +147,7 @@ func readManifest(directory string) (manifest, error) {
 	if err != nil || !info.IsDir() {
 		return saved, errors.New("installation path already exists and is not a recognized installation")
 	}
-	private := info.Mode().Perm()&0077 == 0
+	private := Private(directory, info)
 	metadata := filepath.Join(directory, "installation.json")
 	info, err = os.Stat(metadata)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
@@ -167,7 +167,7 @@ func readManifest(directory string) (manifest, error) {
 		}
 		for _, name := range []string{"server.key", localCAFile} {
 			file, err := os.Lstat(filepath.Join(directory, name))
-			if err != nil || !file.Mode().IsRegular() || file.Mode().Perm()&0077 != 0 {
+			if err != nil || !file.Mode().IsRegular() || !Private(filepath.Join(directory, name), file) {
 				return saved, errors.New("missing or unsafe standalone certificate files")
 			}
 		}

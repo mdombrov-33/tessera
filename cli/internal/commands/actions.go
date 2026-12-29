@@ -101,7 +101,7 @@ func openBrowser(cmd *cobra.Command, c connection, url string) error {
 			var approve bool
 			if err := runSetupPrompt(cmd, huh.NewConfirm().
 				Title("Trust Tessera’s localhost certificate?").
-				Description("Add this installation’s HTTPS certificate to "+store+". macOS may ask for permission.").
+				Description("Add this installation’s HTTPS certificate to "+store+". Your system may ask for permission.").
 				Affirmative("Trust and open").Negative("Skip").Value(&approve)); err != nil {
 				return err
 			}

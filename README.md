@@ -4,7 +4,7 @@ An open-source, self-hosted evaluation and improvement workbench for LLM applica
 
 ## Install Tessera
 
-For Apple Silicon, follow the single install command on the [release page](https://github.com/mdombrov-33/tessera/releases) when a standalone build is available. Run `tessera init` in your project. The standalone executable supplies the runtime and database. See the [CLI guide](docs/reference/cli.md) for integration coverage.
+For macOS, Linux and Windows x64, follow the single install command on the [release page](https://github.com/mdombrov-33/tessera/releases) when a standalone build is available. Run `tessera init` in your project. The standalone executable supplies the runtime and database. See the [CLI guide](docs/reference/cli.md) for integration coverage.
 
 ### Compose and alpha.1
 

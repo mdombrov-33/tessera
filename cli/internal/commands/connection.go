@@ -176,7 +176,7 @@ func readConnection(directory, workspace string) (connection, error) {
 	if err != nil {
 		return c, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 16384 || info.Mode().Perm()&0077 != 0 {
+	if !info.Mode().IsRegular() || info.Size() > 16384 || !installation.Private(path, info) {
 		return c, errors.New("unsafe private connection file")
 	}
 	raw, err := os.ReadFile(path)
@@ -199,7 +199,7 @@ func saveConnection(c connection) error {
 		return err
 	}
 	info, err := os.Lstat(filepath.Dir(path))
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.IsDir() || !installation.Private(filepath.Dir(path), info) {
 		return errors.New("unsafe connection storage directory")
 	}
 	raw, err := json.Marshal(c)

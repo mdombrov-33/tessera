@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -98,7 +99,7 @@ func verifyRuntime(archive *zip.Reader, directory string) error {
 		if err != nil {
 			return err
 		}
-		if info.Mode().Perm()&0077 != 0 {
+		if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 			return errors.New("runtime files must be private")
 		}
 		if file.IsDir() {
@@ -109,7 +110,7 @@ func verifyRuntime(archive *zip.Reader, directory string) error {
 			return err
 		}
 		entry := expected[name]
-		if entry == nil || !info.Mode().IsRegular() || info.Mode().Perm() != entry.Mode().Perm()&0700 {
+		if entry == nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm() != entry.Mode().Perm()&0700 {
 			return errors.New("unexpected runtime file")
 		}
 		source, err := entry.Open()

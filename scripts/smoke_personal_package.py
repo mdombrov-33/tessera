@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -89,17 +90,57 @@ cat "$file" > "$output"
     return installed
 
 
+def install_windows(assets, home):
+    env = os.environ | {"LOCALAPPDATA": str(home), "USERPROFILE": str(home)}
+    installer = assets / "install.ps1"
+    command = f"& '{installer}' -LocalAssets '{assets}'; tessera --version"
+    for _ in range(2):
+        result = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                command,
+            ],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        if not result.stdout.splitlines()[-1].startswith("tessera version "):
+            raise RuntimeError("PowerShell could not resolve tessera")
+    return home / "Tessera/bin/tessera.exe"
+
+
 def smoke(assets):
-    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+    windows = os.name == "nt"
+    with tempfile.TemporaryDirectory(dir=None if windows else "/tmp") as folder:
         home = Path(folder).resolve()
-        bash_home = home / "bash"
-        bash_home.mkdir()
-        install(assets, bash_home, "/bin/bash")
-        binary = install(assets, home, "/bin/zsh")
+        if windows:
+            binary = install_windows(assets, home)
+        else:
+            bash_home = home / "zsh"
+            bash_home.mkdir()
+            binary = install(assets, home, "/bin/bash")
+            if Path("/bin/zsh").exists():
+                install(assets, bash_home, "/bin/zsh")
         app = home / "project"
         app.mkdir()
         (app / "bun.lock").touch()
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+        if windows:
+            system = os.environ["SystemRoot"]
+            env = {
+                "USERPROFILE": str(home),
+                "LOCALAPPDATA": str(home),
+                "SystemRoot": system,
+                "PATH": str(Path(system) / "System32"),
+                "TEMP": str(home),
+                "TMP": str(home),
+            }
 
         def cli(*args, expect_success=True):
             result = subprocess.run(
@@ -140,7 +181,9 @@ trace.send("When?", "Friday")
 """)
             app = second
             cli("init", "--yes", "--capture-content")
-            python = runtime / "python/bin/python3.14"
+            python = runtime / (
+                "python/python.exe" if windows else "python/bin/python3.14"
+            )
 
             def run_app(expected):
                 subprocess.run(

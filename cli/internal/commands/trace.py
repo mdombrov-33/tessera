@@ -31,7 +31,7 @@ def _config() -> tuple[dict[str, Any], Path, ssl.SSLContext]:
     settings = json.loads((workspace / "connection.json").read_text())
     root = Path(json.loads((workspace / ".local.json").read_text()))
     file = root / "connections" / (_digest(str(workspace)) + ".json")
-    if file.is_symlink() or file.stat().st_mode & 0o077:
+    if file.is_symlink() or (os.name != "nt" and file.stat().st_mode & 0o077):
         raise ValueError("Unsafe connection")
     connection = json.loads(file.read_text())
     request = connection["request"]

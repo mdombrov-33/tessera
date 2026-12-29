@@ -25,9 +25,6 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		return "", "", nil, err
 	}
 	digest := sha256.Sum256(root.Raw)
-	if !root.IsCA && runtime.GOOS != "darwin" {
-		return "", "", nil, errors.New("automatic trust for a localhost certificate requires macOS")
-	}
 	var store string
 	var install func(context.Context) error
 	switch runtime.GOOS {
@@ -62,12 +59,26 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 	case "windows":
 		store = "your Windows user certificate store"
 		install = func(ctx context.Context) error {
-			return runTrustTool(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "certutil.exe"), "-user", "-addstore", "Root", path)
+			if !checkWorkbench(ctx, directory, port) {
+				return errors.New("could not verify the pinned local service")
+			}
+			storeName := "TrustedPeople"
+			if root.IsCA {
+				storeName = "Root"
+			}
+			return runTrustTool(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "certutil.exe"), "-user", "-addstore", storeName, path)
 		}
 	case "linux":
 		store = "your Chromium certificate store"
 		install = func(ctx context.Context) error {
-			return installNSS(ctx, path, fmt.Sprintf("Tessera Local HTTPS %x", digest[:8]))
+			if !checkWorkbench(ctx, directory, port) {
+				return errors.New("could not verify the pinned local service")
+			}
+			trust := "P,,"
+			if root.IsCA {
+				trust = "C,,"
+			}
+			return installNSS(ctx, path, fmt.Sprintf("Tessera Local HTTPS %x", digest[:8]), trust)
 		}
 	default:
 		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
@@ -84,7 +95,7 @@ func BrowserTrusted(ctx context.Context, directory string) bool {
 		filepath.Join(directory, localCAFile), "-p", "ssl", "-n", "localhost", "-L").Run() == nil
 }
 
-func installNSS(ctx context.Context, path, nickname string) error {
+func installNSS(ctx context.Context, path, nickname, trust string) error {
 	tool, err := exec.LookPath("certutil")
 	if err != nil {
 		return errors.New("NSS certutil is required for Chromium trust (libnss3-tools on Debian and Ubuntu, nss-tools on Fedora)")
@@ -110,7 +121,7 @@ func installNSS(ctx context.Context, path, nickname string) error {
 	} else if err != nil {
 		return err
 	}
-	return runTrustTool(ctx, tool, "-A", "-d", db, "-n", nickname, "-t", "C,,", "-a", "-i", path)
+	return runTrustTool(ctx, tool, "-A", "-d", db, "-n", nickname, "-t", trust, "-a", "-i", path)
 }
 
 func runTrustTool(ctx context.Context, tool string, args ...string) error {

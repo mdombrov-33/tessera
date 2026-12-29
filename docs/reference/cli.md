@@ -4,11 +4,13 @@ Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/h
 
 The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. These are design targets. The command behavior below describes the current CLI.
 
-## Standalone build on Apple Silicon
+## Standalone builds
 
-The [onboarding work](../../harness/plans/active/FND-005.md) includes a standalone build for Apple Silicon. Once published, the release page provides one install command for Bash and Zsh. It downloads the versioned executable, verifies its checksum and activates the command in the current terminal and future sessions. Run the same command again to resume an interrupted download. The installer refuses to overwrite a different executable.
+The [onboarding work](../../harness/plans/active/FND-005.md) targets macOS and Linux on ARM64 and AMD64, plus Windows x64. Once published, the release page provides one install command for Bash and Zsh on macOS and Linux and one for PowerShell on Windows. It downloads the versioned executable, verifies its checksum and activates the command in the current terminal and future sessions. Run the same command again to resume an interrupted download. The installer refuses to overwrite a different executable.
 
-Contributors can run `make personal VERSION=v0.1.0-alpha.2` in a clean build directory to build and test the package in disposable homes.
+Contributors can run `make personal VERSION=v0.1.0-alpha.2` on macOS and Linux. The Windows job uses MSVC to build pgvector against the pinned PostgreSQL distribution. The [build matrix](../../.github/workflows/personal.yml) runs package smoke tests in disposable homes.
+
+The native service uses an owner-only Unix socket on macOS and Linux. Windows uses a private installation directory and SCRAM authentication over IPv4 loopback. Browser trust is separate from CLI verification. On Linux the current Chromium trust path requires NSS certutil. Windows uses the current user's TrustedPeople store for the localhost leaf. Native browser approval still needs testing on both platforms.
 
 In the application directory, run `tessera init`. Select Python, TypeScript or both, confirm the entry points and choose metadata or content capture. Review the files before connecting. The CLI starts the private workbench under `~/.tessera-personal` and offers to trust its localhost certificate. After approval it opens the project using a one-use login. Start the application normally. Explore checks for a first trace. Use `tessera doctor` for delivery status, `tessera open` to reopen and `tessera down` to stop.
 

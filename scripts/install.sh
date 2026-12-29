@@ -10,6 +10,9 @@ if ! printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+
 fi
 case "$(uname -s):$(uname -m)" in
   Darwin:arm64) platform=darwin_arm64 ;;
+  Darwin:x86_64) platform=darwin_amd64 ;;
+  Linux:x86_64) platform=linux_amd64 ;;
+  Linux:aarch64|Linux:arm64) platform=linux_arm64 ;;
   *) echo "Unsupported Tessera platform." >&2; exit 1 ;;
 esac
 case "${SHELL##*/}" in

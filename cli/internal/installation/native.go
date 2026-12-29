@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,9 @@ func createNative(path, workspace string, port int) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(stage)
+	if err := protectDirectory(stage); err != nil {
+		return "", err
+	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return "", err
@@ -106,7 +110,7 @@ func Grant(directory string) (string, error) {
 		return "", err
 	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.IsDir() || !Private(path, info) {
 		return "", errors.New("unsafe local sign-in storage")
 	}
 	entries, err := os.ReadDir(path)
@@ -141,18 +145,26 @@ func startNative(ctx context.Context, directory string, saved manifest, password
 	if checkWorkbench(ctx, directory, saved.Port) {
 		return nil
 	}
-	if len(filepath.Join(directory, "socket")) > 80 {
+	if runtime.GOOS != "windows" && len(filepath.Join(directory, "socket")) > 80 {
 		return errors.New("installation path is too long for the private database socket")
 	}
 	bundle, err := runtimeDirectory(directory, saved)
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(filepath.Join(bundle, "python/bin/python3.14"), "-I", "-B",
+	python := filepath.Join(bundle, "python/bin/python3.14")
+	if runtime.GOOS == "windows" {
+		python = filepath.Join(bundle, "python", "python.exe")
+	}
+	cmd := exec.Command(python, "-I", "-B",
 		filepath.Join(bundle, "serve_personal.py"), strconv.Itoa(saved.Port))
 	detach(cmd)
 	cmd.Dir = directory
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + directory}
+	if runtime.GOOS == "windows" {
+		system := os.Getenv("SystemRoot")
+		cmd.Env = []string{"SystemRoot=" + system, "PATH=" + filepath.Join(system, "System32"), "USERPROFILE=" + directory, "TEMP=" + directory, "TMP=" + directory}
+	}
 	cmd.Stdin = strings.NewReader(password + "\n")
 	log, err := os.OpenFile(filepath.Join(directory, "runtime.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
@@ -172,7 +184,11 @@ func startNative(ctx context.Context, directory string, saved manifest, password
 		case <-done:
 			return errors.New("personal runtime stopped during startup; check tessera doctor")
 		case <-deadline.Done():
-			_ = cmd.Process.Signal(os.Interrupt)
+			if runtime.GOOS == "windows" {
+				_ = os.WriteFile(filepath.Join(directory, "stop.request"), nil, 0600)
+			} else {
+				_ = cmd.Process.Signal(os.Interrupt)
+			}
 			return fmt.Errorf("personal runtime did not become ready: %w", deadline.Err())
 		case <-time.After(200 * time.Millisecond):
 			if checkWorkbench(deadline, directory, saved.Port) {
