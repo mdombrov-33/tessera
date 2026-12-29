@@ -3,8 +3,7 @@
 This is the single overview of the installation work completed so far and the
 checks to revisit before a public release. On 2026-12-11 the user chose to close
 the installation issues and focus on product development. Closing those issues
-does not mean every platform or release requirement passed. FND-005 remains
-**paused and unverified** in the feature registry.
+does not mean every platform or release requirement passed. Work resumed under [#60](https://github.com/mdombrov-33/tessera/issues/60). The [active plan](../../harness/plans/active/FND-005.md) tracks the unverified standalone runtime and prior Compose evidence.
 
 ## What is built
 
@@ -82,7 +81,7 @@ See [roadmap](../development/roadmap.md), [quality](../development/quality.md) a
 
 ## Where the details live
 
-The [FND-005 plan](../../harness/plans/paused/FND-005.md) retains historical
+The [FND-005 plan](../../harness/plans/active/FND-005.md) retains historical
 evidence, and the [release policy](releases.md) contains repeatable build and
 verification commands. The [CLI reference](../reference/cli.md) describes the
 current commands and trust-store behavior.

@@ -58,6 +58,13 @@ func applicationInstallation() (string, error) {
 	if directory := os.Getenv("TESSERA_INSTALLATION_DIR"); directory != "" {
 		return directory, nil
 	}
+	if installation.NativeBuild() {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ".tessera-personal"), nil
+	}
 	config, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
@@ -93,4 +100,23 @@ func resolveInstallationDirectory(directory string) (string, error) {
 		path = resolved
 	}
 	return path, nil
+}
+
+func downCommand() *cobra.Command {
+	return &cobra.Command{
+		Use: "down", Short: "Stop the personal workbench", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			path, err := resolveInstallationDirectory("")
+			if err != nil {
+				return err
+			}
+			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+			defer cancel()
+			if err := installation.Down(ctx, path); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Personal workbench stopped.")
+			return nil
+		},
+	}
 }

@@ -59,3 +59,4 @@ These are durable accepted design decisions, not claims of implementation. Super
 - [055 — Permissive release distribution](055-permissive-release-distribution.md)
 - [056 — Vertical slices and progressive releases](056-vertical-slices-and-progressive-releases.md)
 - [057 — One identity for the workbench and CLI](057-one-identity-for-workbench-and-cli.md)
+- [058 — Standalone personal runtime](058-standalone-personal-runtime.md)

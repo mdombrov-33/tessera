@@ -30,12 +30,19 @@ func Create(directory, workspace string, port int, image string) (string, error)
 	if port < 1 || port > 65535 {
 		return "", errors.New("invalid local HTTPS port")
 	}
-	if !validImage(image) {
+	if !validImage(image) && !(NativeBuild() && image == "native") {
 		return "", errors.New("invalid application image identifier")
 	}
 	path, err := filepath.Abs(directory)
 	if err != nil {
 		return "", fmt.Errorf("resolve installation directory: %w", err)
+	}
+	if image == "native" {
+		workspacePath, err := filepath.Abs(workspace)
+		if err != nil {
+			return "", err
+		}
+		return createNative(path, workspacePath, port)
 	}
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
@@ -94,6 +101,8 @@ func Create(directory, workspace string, port int, image string) (string, error)
 }
 
 type manifest struct {
+	Bundle    string `json:"bundle,omitempty"`
+	Native    bool   `json:"native,omitempty"`
 	Version   int    `json:"version"`
 	Workspace string `json:"workspace"`
 	Port      int    `json:"port"`
@@ -138,6 +147,7 @@ func readManifest(directory string) (manifest, error) {
 	if err != nil || !info.IsDir() {
 		return saved, errors.New("installation path already exists and is not a recognized installation")
 	}
+	private := Private(directory, info)
 	metadata := filepath.Join(directory, "installation.json")
 	info, err = os.Stat(metadata)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
@@ -150,6 +160,21 @@ func readManifest(directory string) (manifest, error) {
 	if json.Unmarshal(data, &saved) != nil || saved.Version != 1 ||
 		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) || (saved.Image != "" && !validImage(saved.Image)) {
 		return saved, errors.New("installation setup metadata is invalid")
+	}
+	if saved.Native {
+		if saved.Image != "" || saved.Runtime != "" || !private {
+			return saved, errors.New("invalid standalone installation metadata")
+		}
+		for _, name := range []string{"server.key", localCAFile} {
+			file, err := os.Lstat(filepath.Join(directory, name))
+			if err != nil || !file.Mode().IsRegular() || !Private(filepath.Join(directory, name), file) {
+				return saved, errors.New("missing or unsafe standalone certificate files")
+			}
+		}
+		return saved, nil
+	}
+	if saved.Bundle != "" {
+		return saved, errors.New("invalid Compose installation metadata")
 	}
 	if saved.Runtime != "" {
 		if ids, err := runtimeImages(saved.Runtime); err != nil || !slices.Contains(ids, saved.Image) {

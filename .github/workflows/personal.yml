@@ -1,0 +1,70 @@
+name: Build standalone Tessera
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  personal:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: macos-15-intel
+            target: darwin-amd64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: windows-2025
+            target: windows-amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.13"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends build-essential bison flex zsh
+      - run: uv python install 3.14.10
+      - run: bun install --frozen-lockfile
+        working-directory: frontend
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: runner.os == 'Windows'
+        run: |
+          python scripts/build_personal_runtime.py dist/personal-runtime
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/package_personal.py dist/personal-runtime dist/personal $env:VERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/smoke_personal_package.py dist/personal
+        env:
+          VERSION: ${{ inputs.version }}
+      - if: runner.os != 'Windows'
+        run: make personal
+        env:
+          VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tessera-${{ matrix.target }}
+          path: dist/personal/
+          if-no-files-found: error
+          retention-days: 3

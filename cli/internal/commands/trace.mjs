@@ -16,7 +16,7 @@ const config = (() => {
     const installation = read(join(workspace, ".local.json"));
     const file = join(installation, "connections", hash(workspace) + ".json");
     const info = lstatSync(file);
-    if (!info.isFile() || (info.mode & 0o077)) throw new Error();
+    if (!info.isFile() || (process.platform !== "win32" && (info.mode & 0o077))) throw new Error();
     const connection = read(file);
     const { project_id, environment_id, capture_content, token_hash } = connection.request;
     if (settings.version !== 1 || connection.workspace !== workspace ||
@@ -84,14 +84,14 @@ export class RequestTrace {
   #finished = false;
 
   constructor({ redact = [] } = {}) {
-    this.#secrets = [config?.token, process.env.OPENROUTER_API_KEY, process.env.OPENAI_API_KEY,
+    this.#secrets = [config?.token, process.env.OPENROUTER_API_KEY, process.env.OPENAI_API_KEY, process.env.ANTHROPIC_API_KEY,
       process.env.TESSERA_REDACT, ...redact];
   }
 
-  async step(name, kind, input, run, evidence, parent) {
+  async step(name, kind, input, run, evidence, parent, started = new Date()) {
     const span = {
       id: randomUUID(), trace_id: this.id, parent_id: parent, name, semantic_type: kind,
-      started_at: new Date().toISOString(),
+      started_at: started.toISOString(),
       content: config?.request.capture_content ? { kind, ...input } : undefined,
     };
     this.#spans.push(span);
@@ -147,53 +147,100 @@ export class RequestTrace {
 }
 
 const endpoints = new Set([
+  "https://api.anthropic.com/v1/messages",
   "https://openrouter.ai/api/v1/chat/completions",
   "https://api.openai.com/v1/chat/completions",
 ]);
 
+let pending = 0;
+
 async function observe(fetch, target, options, body) {
   const capture = config.request.capture_content;
-  let auth;
+  let auth, key;
+  const anthropic = String(target) === "https://api.anthropic.com/v1/messages";
   try {
-    auth = new Headers(options.headers).get("authorization");
+    const headers = new Headers(options.headers);
+    auth = headers.get("authorization");
+    key = headers.get("x-api-key");
   } catch {
     return fetch(target, options);
   }
-  const trace = new RequestTrace({ redact: [auth, auth?.replace(/^Bearer /i, "")] });
+  const trace = new RequestTrace({ redact: [key, auth, auth?.replace(/^Bearer /i, "")] });
   const messages = capture ? body.messages.map(m => ({ role: m.role, text: m.content })) : undefined;
+  if (capture && anthropic && typeof body.system === "string") {
+    messages.unshift({ role: "system", text: body.system });
+  }
   const input = { messages, model: body.model };
   const question = messages?.findLast(m => m.role === "user")?.text;
-  let reply;
-  let succeeded = false;
+  const started = new Date();
+  let response;
   try {
-    const { value } = await trace.step("Chat completion", "generation", input, async () => {
-      const response = await fetch(target, options);
-      if (!response.ok) return { response, status: "failed" };
-      if (!capture) return { response };
-      try {
-        const size = Number(response.headers.get("content-length"));
-        if (size > 262144) return { response };
-        const data = await response.clone().json();
-        const choice = data.choices?.[0];
-        reply = typeof choice?.message?.content === "string" ? choice.message.content : undefined;
-        return { response, output: reply, model: data.model, finish_reason: choice?.finish_reason,
-          input_tokens: data.usage?.prompt_tokens, output_tokens: data.usage?.completion_tokens };
-      } catch {
-        return { response };
-      }
-    }, ({ response, ...details }) => details);
-    succeeded = value.response.ok;
-    return value.response;
+    response = await fetch(target, options);
+    return response;
   } finally {
-    await trace.send(question, reply, succeeded);
+    if (pending >= 16) {
+      console.error("Tessera dropped a trace because the delivery queue is full.");
+    } else {
+      pending++;
+      void finishGeneration(trace, input, question, response, capture, anthropic, started)
+        .catch(() => console.error("Tessera could not collect operation details."))
+        .finally(() => { pending--; });
+    }
   }
 }
 
-if (config && (config.automatic || process.env.TESSERA_PRELOAD === "1")) {
+async function finishGeneration(trace, input, question, response, capture, anthropic, started) {
+  const { value } = await trace.step("Chat completion", "generation", input, async () => {
+      if (!response) return { status: "failed" };
+      if (!response.ok) return { status: "failed" };
+      if (!capture) return {};
+      try {
+        const size = Number(response.headers.get("content-length"));
+        if (size > 262144) return {};
+        const reader = response.clone().body?.getReader();
+        if (!reader) return {};
+        const chunks = [];
+        let bytes = 0;
+        const timer = setTimeout(() => { void reader.cancel().catch(() => {}); }, 1500);
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            if (bytes > 262144) {
+              void reader.cancel().catch(() => {});
+              return {};
+            }
+            chunks.push(value);
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+        const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        const choice = data.choices?.[0];
+        const reply = anthropic
+          ? data.content?.filter(block => block.type === "text").map(block => block.text).join("")
+          : typeof choice?.message?.content === "string" ? choice.message.content : undefined;
+        return { output: reply, model: data.model, finish_reason: anthropic ? data.stop_reason : choice?.finish_reason,
+          input_tokens: data.usage?.prompt_tokens ?? data.usage?.input_tokens,
+          output_tokens: data.usage?.completion_tokens ?? data.usage?.output_tokens };
+      } catch {
+        return {};
+      }
+  }, details => details, undefined, started);
+  await trace.send(question, value.output, Boolean(response?.ok));
+}
+
+if (config && (config.automatic || (config.plan?.typescript && !config.plan.manual) || process.env.TESSERA_PRELOAD === "1")) {
+  try {
+    writeFileSync(config.file + ".loaded", "", {mode: 0o600});
+  } catch {
+    console.error("Tessera could not record integration status.");
+  }
   const original = globalThis.fetch.bind(globalThis);
   globalThis.fetch = function (target, options) {
     if (active.getStore() || !endpoints.has(String(target)) ||
-        options?.method?.toUpperCase() !== "POST" || typeof options.body !== "string") {
+        options?.method?.toUpperCase() !== "POST" || typeof options.body !== "string" || Buffer.byteLength(options.body) > 262144) {
       return original(target, options);
     }
     let body;

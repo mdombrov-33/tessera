@@ -38,7 +38,10 @@ def create_app(
     mode: Literal["personal", "shared"] = "personal",
     public_origin: str | None = None,
     frontend_dist: Path | None = None,
+    local_grants: Path | None = None,
 ) -> FastAPI:
+    if local_grants is not None and (mode != "shared" or not local_grants.is_absolute()):
+        raise ValueError("local grants require a private authenticated installation")
     if mode not in ("personal", "shared"):
         raise ValueError("invalid deployment mode")
     if mode == "shared":
@@ -71,7 +74,7 @@ def create_app(
 
     if identity_engine is not None:
         identity = IdentityService(identity_engine)
-        sessions = SessionService(identity_engine)
+        sessions = SessionService(identity_engine, local_grants)
         credentials = IngestionCredentialService(identity_engine)
         browser = BrowserSession(identity, sessions, mode)
         if mode == "personal":
@@ -97,7 +100,7 @@ def create_app(
     return app
 
 
-def create_configured_app() -> FastAPI:
+def create_configured_app(*, local_grants: Path | None = None) -> FastAPI:
     """Build the deployment from explicit local configuration."""
     # Existing installations may still use a Compose command without the flag.
     logging.getLogger("uvicorn.access").disabled = True
@@ -107,7 +110,7 @@ def create_configured_app() -> FastAPI:
         make_logger(fallback=True).error("startup_failed", error_type="InvalidLoggingConfiguration")
         raise ValueError("invalid logging configuration") from None
     try:
-        return _create_configured_app()
+        return _create_configured_app(local_grants)
     except Exception as exc:
         reason = (
             "missing_database_url"
@@ -118,7 +121,7 @@ def create_configured_app() -> FastAPI:
         raise RuntimeError("backend startup failed; see startup_failed event") from None
 
 
-def _create_configured_app() -> FastAPI:
+def _create_configured_app(local_grants: Path | None) -> FastAPI:
     settings = backend_settings()
     url = settings.database_url.get_secret_value() if settings.database_url else ""
     if not url:
@@ -131,4 +134,5 @@ def _create_configured_app() -> FastAPI:
         mode=settings.mode,
         public_origin=settings.public_origin,
         frontend_dist=settings.frontend_dist,
+        local_grants=local_grants,
     )

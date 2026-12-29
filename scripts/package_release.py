@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 from verify_cli_candidate import verify
@@ -63,6 +64,19 @@ def runtime(tag, arch, output):
     return f"{tag}:{digest(destination)}:{image_id}:{manifest_id}"
 
 
+def direct_executables(assets, version):
+    for archive in sorted(assets.glob(f"tessera_{version}_*")):
+        if archive.name.endswith(".zip"):
+            output = assets / archive.name.removesuffix(".zip")
+            with zipfile.ZipFile(archive) as source:
+                Path(str(output) + ".exe").write_bytes(source.read("tessera.exe"))
+        elif archive.name.endswith(".tar.gz"):
+            output = assets / archive.name.removesuffix(".tar.gz")
+            with tarfile.open(archive) as source:
+                output.write_bytes(source.extractfile("tessera").read())
+            output.chmod(0o755)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("tag")
@@ -91,6 +105,7 @@ def main():
                 shutil.copyfile(archive, assets / archive.name)
         for path in output.glob("*.tar.gz"):
             shutil.copyfile(path, assets / path.name)
+        direct_executables(assets, version)
         checksums = [f"{digest(path)}  {path.name}" for path in sorted(assets.iterdir())]
         (assets / f"tessera_{version}_checksums.txt").write_text("\n".join(checksums) + "\n")
 

@@ -2,7 +2,9 @@
 
 import hashlib
 import secrets
+import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -18,7 +20,8 @@ from tessera_backend.domains.identity.repository import IdentityRepository, Sess
 
 
 class SessionService:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, local_grants: Path | None = None) -> None:
+        self._local_grants = local_grants
         self._engine = engine
 
     def reset_local_owner_password(self, username: str, password: str) -> None:
@@ -57,18 +60,44 @@ class SessionService:
             throttle.attempts += 1
             return True
 
+    def _consume_local_grant(self, secret: str) -> bool:
+        # Only the local supervisor enables grants. The CLI creates a private,
+        # empty file named for the digest. Only one unlink can succeed.
+        if self._local_grants is None or len(secret) != 64:
+            return False
+        grant = self._local_grants / hashlib.sha256(secret.encode()).hexdigest()
+        try:
+            issued = grant.stat().st_mtime
+            grant.unlink()
+        except FileNotFoundError:
+            return False
+        return 0 <= time.time() - issued < 90
+
     def login(
         self, username: str, password: str, peer: str, previous_token: str = ""
     ) -> tuple[str, str] | None:
-        if not self.allow_auth_attempt(peer):
+        local = self._local_grants is not None and username == "tessera-local"
+        # A high-entropy, one-use capability has no password to guess. Keep
+        # normal password throttling independent of local CLI invocations.
+        if not local and not self.allow_auth_attempt(peer):
             return None
         if "\x00" in username or len(username) > 255 or len(password) > 1024:
             return None
         with Session(self._engine) as session, session.begin():
             # Password reset and session creation serialize on the same account.
-            account = IdentityRepository(session).account(normalize_username(username), lock=True)
-            valid = verify_password(password, account.password_hash if account else None)
-            if account is None or not valid:
+            identity = IdentityRepository(session)
+            if local:
+                if not self._consume_local_grant(password):
+                    return None
+                installation = identity.installation()
+                account = identity.account("owner", lock=True)
+                if not installation or not account or account.actor_id != installation.actor_id:
+                    return None
+            else:
+                account = identity.account(normalize_username(username), lock=True)
+                if not verify_password(password, account.password_hash if account else None):
+                    return None
+            if account is None:
                 return None
             token = secrets.token_urlsafe(32)
             csrf = secrets.token_urlsafe(32)

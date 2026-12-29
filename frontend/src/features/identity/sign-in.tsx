@@ -33,7 +33,14 @@ export function SignIn() {
 				Sign in to your workspace
 			</h2>
 			<p className="mb-6 text-sm text-body-muted">
-				{window.location.host} · Use your workspace account.
+				{window.location.hostname === "localhost" ? (
+					<>
+						For a local installation, run <code>tessera open</code> in your
+						project.
+					</>
+				) : (
+					"Use your workspace account."
+				)}
 			</p>
 			<form onSubmit={submit} className="grid gap-4">
 				<label className="grid gap-2 text-sm font-bold" htmlFor="username">

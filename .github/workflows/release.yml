@@ -49,8 +49,13 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  personal:
+    uses: ./.github/workflows/personal.yml
+    with:
+      version: ${{ github.ref_name }}
+
   publish:
-    needs: build
+    needs: [build, personal]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -59,6 +64,10 @@ jobs:
         with:
           name: release
           path: release
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tessera-*
+          path: personal
       - name: Verify and publish
         working-directory: release
         env:
@@ -66,7 +75,50 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ github.ref_name }}
         run: |
-          sha256sum -c "tessera_${VERSION#v}_checksums.txt"
+          checksums="tessera_${VERSION#v}_checksums.txt"
+          sha256sum -c "$checksums"
+          for platform in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
+            source="../personal/tessera-$platform"
+            (cd "$source" && sha256sum -c "$checksums")
+            binary="tessera_${VERSION#v}_${platform/-/_}_standalone"
+            test ! -e "$binary"
+            cp "$source/$binary" .
+            if [[ -e install.sh ]]; then
+              cmp install.sh "$source/install.sh"
+            else
+              cp "$source/install.sh" .
+              sha256sum install.sh >> "$checksums"
+            fi
+            sha256sum "$binary" >> "$checksums"
+          done
+          source=../personal/tessera-windows-amd64
+          (cd "$source" && sha256sum -c "$checksums")
+          binary="tessera_${VERSION#v}_windows_amd64_standalone.exe"
+          cp "$source/$binary" "$source/install.ps1" .
+          sha256sum "$binary" install.ps1 >> "$checksums"
+          sha256sum -c "$checksums"
+          command=$(printf 'eval "$(curl -fsSL https://github.com/%s/releases/download/%s/install.sh)"' "$GH_REPO" "$VERSION")
+          {
+            echo '## Install on macOS, Linux, WSL or Git Bash'
+            echo
+            echo 'Run this in Zsh, Bash or Git Bash. WSL installs the Linux build.'
+            echo
+            echo '```sh'
+            echo "$command"
+            echo '```'
+            echo
+            echo 'In your app directory, run `tessera init`. Tessera provides its own runtime.'
+            echo
+            echo '## Install on Windows x64 with PowerShell'
+            echo
+            echo 'Run this in PowerShell.'
+            echo
+            echo '```powershell'
+            printf 'Invoke-RestMethod https://github.com/%s/releases/download/%s/install.ps1 | Invoke-Expression\n' "$GH_REPO" "$VERSION"
+            echo '```'
+            echo
+            echo 'In your app directory, run `tessera init`.'
+          } > ../notes.md
           gh release create "$VERSION" --verify-tag --prerelease --title "Tessera $VERSION" \
-            --notes "Local LLM tracing with Tessera. See the README at this tag for installation and supported integrations." \
+            --notes-file ../notes.md \
             ./*

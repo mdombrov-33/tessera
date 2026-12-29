@@ -1,6 +1,6 @@
 # ADR 004: Scaffolded installation, versioned runtime
 
-**Status:** Accepted (target architecture)
+**Status:** Accepted for Compose deployments. [ADR 058](058-standalone-personal-runtime.md) supersedes the personal default.
 
 Context: adoption requires low setup friction, while production operation requires persistent infrastructure and upgradeability.
 

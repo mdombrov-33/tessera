@@ -77,7 +77,17 @@ export function Explore() {
 			return data;
 		},
 	});
+	const [paused, pause] = useState(false);
+	const firstPage =
+		!unscoped && !after && !sessionId && !prefix && !outcome && !traceId;
 	const traces = useQuery({
+		refetchInterval: (query) =>
+			firstPage &&
+			!paused &&
+			!query.state.error &&
+			query.state.data?.length === 0
+				? 2500
+				: false,
 		queryKey: [
 			"traces",
 			projectId,
@@ -391,7 +401,38 @@ export function Explore() {
 								</button>
 							</p>
 						)}
-						{traces.data?.length === 0 && (
+						{traces.data?.length === 0 && firstPage && (
+							<section className="mt-6 grid gap-3">
+								<h3 className="text-base font-semibold" role="status">
+									{paused
+										? "Automatic checks paused"
+										: "Waiting for your first trace"}
+								</h3>
+								<p className="text-sm leading-relaxed text-body-muted">
+									Start your app as usual and make a model request. The first
+									trace will appear here.
+								</p>
+								<div className="flex flex-wrap gap-2">
+									<Button variant="outline" onClick={() => pause(!paused)}>
+										{paused ? "Resume checks" : "Pause checks"}
+									</Button>
+									<Button variant="ghost" onClick={() => traces.refetch()}>
+										Check now
+									</Button>
+								</div>
+								<details className="text-sm text-body-muted">
+									<summary className="cursor-pointer font-medium">
+										Request finished but no trace?
+									</summary>
+									<p className="mt-2 leading-relaxed">
+										Check the app’s terminal for delivery errors. Run{" "}
+										<code>tessera doctor</code> in your project to check the
+										connection.
+									</p>
+								</details>
+							</section>
+						)}
+						{traces.data?.length === 0 && !firstPage && (
 							<p className="mt-4 text-sm">
 								{sessionId
 									? "No matching traces. This session may be unavailable in the selected scope."
@@ -454,9 +495,15 @@ export function Explore() {
 						{!traceId && (
 							<div className="grid justify-items-center text-center gap-2 mt-[18vh]">
 								<TraceMark size={40} className="text-primary" />
-								<h3 className="text-lg font-medium">Inspect a trace</h3>
+								<h3 className="text-lg font-medium">
+									{firstPage && traces.data?.length === 0
+										? "Your first request"
+										: "Inspect a trace"}
+								</h3>
 								<p className="text-body-muted">
-									Select a trace to inspect its operations.
+									{firstPage && traces.data?.length === 0
+										? "Open a trace to follow model calls, tools and their timing."
+										: "Select a trace to inspect its operations."}
 								</p>
 								{traces.data?.[0] && (
 									<LocalLink

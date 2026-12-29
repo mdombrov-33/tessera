@@ -8,7 +8,34 @@ const api = createClient<paths>({
 
 export class SignInRequired extends Error {}
 
+// Consume the fragment before the router or the browser history can retain it.
+let grant = /^#tessera-login=([a-f0-9]{64})$/.exec(window.location.hash)?.[1];
+if (grant) {
+	window.history.replaceState(
+		null,
+		"",
+		window.location.pathname + window.location.search,
+	);
+}
+
 export async function getIdentity() {
+	if (grant) {
+		const token = grant;
+		grant = undefined;
+		try {
+			if (
+				window.location.hostname !== "localhost" ||
+				window.location.protocol !== "https:"
+			) {
+				throw new Error();
+			}
+			await signIn("tessera-local", token);
+		} catch {
+			throw new Error(
+				"This sign-in link expired or was already used. Run tessera open in your project to get a new link.",
+			);
+		}
+	}
 	const { data, error, response } = await api.GET("/identity/me").catch(() => {
 		throw new Error(
 			"Could not load your workspace. Check that Tessera is running, then try again.",

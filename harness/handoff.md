@@ -7,4 +7,4 @@
 
 Keep project-specific instructions and test data in the appropriate plan. Keep credentials and captured application content out of Git and issue reports.
 
-The local application onboarding spike is in [TRC-007](plans/active/TRC-007.md). Use the installed CLI from Parcel Desk for the workbench on port 8544. See the plan for candidate provenance, the separate native development database, and remaining checks. Do not copy the password or ingestion tokens into Git.
+Resume the [standalone onboarding plan](plans/active/FND-005.md) for #60. Its matrix links to the trace and application acceptance plans.

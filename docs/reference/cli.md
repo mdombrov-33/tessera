@@ -4,6 +4,34 @@ Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/h
 
 The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. These are design targets. The command behavior below describes the current CLI.
 
+## Standalone builds
+
+The [onboarding work](../../harness/plans/active/FND-005.md) targets macOS and Linux on ARM64 and AMD64, plus Windows x64. Once published, the release page provides one install command for Bash and Zsh on macOS, Linux and WSL, and Git Bash on Windows x64. PowerShell has its own installer. It downloads the versioned executable, verifies its checksum and activates the command in the current terminal and future sessions. Run the same command again to resume an interrupted download. The installer refuses to overwrite a different executable.
+
+Contributors can run `make personal VERSION=v0.1.0-alpha.2` on macOS and Linux. The Windows job uses MSVC to build pgvector against the pinned PostgreSQL distribution. The [build matrix](../../.github/workflows/personal.yml) runs package smoke tests in disposable homes.
+
+The native service uses an owner-only Unix socket on macOS and Linux. Windows uses a private installation directory and SCRAM authentication over IPv4 loopback. Browser trust is separate from CLI verification. On Linux the current Chromium trust path requires NSS certutil. Windows uses the current user's TrustedPeople store for the localhost leaf. Native browser approval still needs testing on both platforms.
+
+In the application directory, run `tessera init`. Select Python, TypeScript or both, confirm the entry points and choose metadata or content capture. Review the files before connecting. The CLI starts the private workbench under `~/.tessera-personal` and offers to trust its localhost certificate. After approval it opens the project using a one-use login. Start the application normally. Explore checks for a first trace. Use `tessera doctor` for delivery status, `tessera open` to reopen and `tessera down` to stop.
+
+The standalone integration currently covers non-streaming text requests over Python HTTPX and JavaScript fetch for the three supported endpoint families. Python needs HTTPX in the application environment. Ambiguous entry points require an explicit import. Framework-specific instrumentation remains in progress.
+
+If the Python project declares `openai-agents`, setup offers a tracing processor alongside the SDK’s existing processors. It captures SDK operations with their original IDs and parent relationships. The SDK controls which model details it exposes. A workflow without an explicit application outcome remains unknown.
+
+For a custom Python request, use an explicit trace and set the result on the yielded fields. Pass the yielded span ID as `parent` to a nested step. Use `--manual` when you only want explicit instrumentation.
+
+```python
+from tessera.trace import RequestTrace
+
+trace = RequestTrace()
+with trace.step("Check delivery", input={"parcel": "A42"}) as (span_id, fields):
+    reply = lookup_delivery("A42")
+    fields["output"] = reply
+trace.send("Where is my parcel?", reply)
+```
+
+## Published alpha.1 and Compose
+
 `tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds fetch their matching runtime from GitHub Releases, verify its archive checksum and load its pinned Docker image. Registry builds pull the pinned image by digest. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
 
 Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. The original installation bootstrap offers **Edit choices**. Use **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
