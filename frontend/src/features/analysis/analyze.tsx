@@ -2,11 +2,29 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
 import { type FormEvent, useContext, useState } from "react";
-import type { paths } from "@/api/schema";
+import type { components, paths } from "@/api/schema";
 import { LocalLink, Navigation, useDesktopPreview } from "@/app/navigation";
 import { CaptureMark, StudyMark } from "@/components/layout/marks";
 import { Pending } from "@/components/ui/pending";
 import { getIdentity } from "@/features/identity/identity-api";
+
+type SelectionMethod = components["schemas"]["CreateCohort"]["method"];
+type Cohort = components["schemas"]["CohortResult"];
+
+function samplingNote(cohort: Cohort) {
+	if (cohort.selection.method === "manual") {
+		return "Hand-picked traces have unknown inclusion probabilities.";
+	}
+	if (cohort.selection.method === "targeted") {
+		return "All matches for this outcome were captured.";
+	}
+	if (cohort.additions?.length) {
+		return "Only the initial sample was random. Exclude manual additions when using its probabilities.";
+	}
+	return cohort.selection.method === "stratified"
+		? "Random within each outcome. Use the group probabilities in Selection details."
+		: "Each matching retained trace had the same chance of selection.";
+}
 
 const api = createClient<paths>({
 	baseUrl: window.location.origin,
@@ -46,7 +64,7 @@ export function Analyze() {
 	function setStudyAfter(after?: string) {
 		change("", after);
 	}
-	const [method, setMethod] = useState<"manual" | "random">("manual");
+	const [method, setMethod] = useState<SelectionMethod>("manual");
 	const queryClient = useQueryClient();
 	const path = { project_id: projectId };
 	const studies = useQuery({
@@ -93,14 +111,17 @@ export function Analyze() {
 	const createCohort = useMutation({
 		mutationFn: async (form: FormData) => {
 			const outcome = String(form.get("outcome") || "");
-			const { data, response } = await api.POST(
+			const { data, response, error } = await api.POST(
 				"/api/v1/projects/{project_id}/analysis/studies/{study_id}/cohorts",
 				{
 					params: { path: cohortPath },
 					headers: await headers(),
 					body: {
 						purpose: String(form.get("purpose") || ""),
-						kind: String(form.get("kind")) as "discovery" | "measurement",
+						kind:
+							method === "targeted"
+								? "discovery"
+								: (String(form.get("kind")) as "discovery" | "measurement"),
 						environment_id: environmentId,
 						unscoped: false,
 						method,
@@ -110,8 +131,11 @@ export function Analyze() {
 										.split(/\s*,\s*|\s*\n\s*/)
 										.filter(Boolean)
 								: [],
+						per_outcome:
+							method === "stratified" ? Number(form.get("per_outcome")) : null,
 						sample_size:
 							method === "random" ? Number(form.get("sample_size")) : null,
+						session_id: String(form.get("session_id") || "") || null,
 						id_prefix: String(form.get("id_prefix") || "") || null,
 						outcome: (outcome || null) as
 							| "unknown"
@@ -123,6 +147,14 @@ export function Analyze() {
 					},
 				},
 			);
+			if (
+				response.status === 422 &&
+				error &&
+				"detail" in error &&
+				typeof error.detail === "string"
+			) {
+				throw new Error(error.detail);
+			}
 			if (!response.ok || !data)
 				throw new Error(
 					"Could not create the cohort. Check the trace IDs, filters and sample size.",
@@ -283,8 +315,8 @@ export function Analyze() {
 					{selected && (
 						<>
 							<p className="mt-2 text-sm text-body-muted">
-								New cohorts use retained traces from this environment. Selection
-								does not establish population representativeness.
+								New cohorts use retained traces from this environment. Sampling
+								probabilities apply only to the matching retained traces.
 							</p>
 							{cohorts.isPending && <Pending label="Loading cohorts…" />}
 							{cohorts.isError && (
@@ -308,14 +340,23 @@ export function Analyze() {
 												{cohort.purpose}
 											</h3>
 											<p className="mt-1 text-sm text-body-muted">
-												{cohort.selection.kind} · {cohort.selection.method} ·{" "}
-												{cohort.members.length} traces · initial frame of{" "}
-												{cohort.frame_size} matching retained traces ·{" "}
+												{cohort.selection.kind} ·{" "}
+												{cohort.selection.method === "targeted"
+													? `targeted · ${cohort.selection.outcome}`
+													: cohort.selection.method}{" "}
+												· {cohort.members.length}{" "}
+												{cohort.members.length === 1 ? "trace" : "traces"} ·{" "}
+												{cohort.frame_size}{" "}
+												{cohort.frame_size === 1 ? "match" : "matches"} at
+												creation ·{" "}
 												{cohort.selection.unscoped
 													? "unscoped"
 													: cohort.selection.environment_id === environmentId
 														? "this environment"
 														: `environment ${cohort.selection.environment_id}`}
+											</p>
+											<p className="mt-1 text-sm text-body-muted">
+												{samplingNote(cohort)}
 											</p>
 											<details className="mt-3 text-sm">
 												<summary className="cursor-pointer font-bold">
@@ -342,11 +383,19 @@ export function Analyze() {
 														Outcome: {cohort.selection.outcome || "Any"}
 													</div>
 													<div>
-														Initial selection inclusion probability within the
-														matching retained traces:{" "}
-														{cohort.inclusion_probability === null
-															? "Unknown"
-															: `${(cohort.inclusion_probability * 100).toFixed(2)}%`}
+														{cohort.selection.method === "stratified" ? (
+															<OutcomeBreakdown cohort={cohort} />
+														) : cohort.selection.method === "targeted" ? (
+															"Targeted discovery cannot estimate population rates."
+														) : (
+															<>
+																Initial selection inclusion probability within
+																the matching retained traces:{" "}
+																{cohort.inclusion_probability === null
+																	? "Unknown"
+																	: `${(cohort.inclusion_probability * 100).toFixed(2)}%`}
+															</>
+														)}
 													</div>
 												</div>
 											</details>
@@ -379,7 +428,9 @@ export function Analyze() {
 																a.trace_ids.includes(member.trace_id),
 															)
 																? "Targeted addition"
-																: "Initial selection"}
+																: (cohort.strata?.find((group) =>
+																		group.trace_ids.includes(member.trace_id),
+																	)?.outcome ?? "Initial selection")}
 														</span>
 													</li>
 												))}
@@ -436,7 +487,12 @@ export function Analyze() {
 									<div className="grid gap-3 min-[601px]:grid-cols-2">
 										<label className="block text-sm">
 											Purpose of selection
-											<select className={`${input} mt-1`} name="kind">
+											<select
+												className={`${input} mt-1`}
+												name="kind"
+												key={method === "targeted" ? "discovery" : "choose"}
+												disabled={method === "targeted"}
+											>
 												<option value="discovery">Discovery</option>
 												<option value="measurement">Measurement</option>
 											</select>
@@ -446,16 +502,51 @@ export function Analyze() {
 											<select
 												className={`${input} mt-1`}
 												value={method}
-												onChange={(event) =>
-													setMethod(event.target.value as "manual" | "random")
-												}
+												onChange={(event) => {
+													createCohort.reset();
+													setMethod(event.target.value as SelectionMethod);
+												}}
 											>
 												<option value="manual">Manual</option>
 												<option value="random">Random sample</option>
+												<option value="stratified">
+													Stratified by outcome
+												</option>
+												<option value="targeted">Target by outcome</option>
 											</select>
 										</label>
 									</div>
-									{method === "manual" ? (
+									{method === "stratified" ? (
+										<div className="space-y-2">
+											<label className="block text-sm">
+												Maximum traces per outcome
+												<input
+													className={`${input} mt-1`}
+													type="number"
+													name="per_outcome"
+													defaultValue="5"
+													min="1"
+													max="20"
+													required
+													aria-describedby="stratified-help"
+												/>
+											</label>
+											<p
+												id="stratified-help"
+												className="text-sm text-body-muted"
+											>
+												Choose 1–20. Each outcome gets a random sample up to
+												this limit. Smaller groups include every match. Rare
+												outcomes may be overrepresented.
+											</p>
+										</div>
+									) : method === "targeted" ? (
+										<p className="text-sm text-body-muted">
+											Capture all retained traces with the selected execution
+											outcome, up to 100. Larger matches require narrower
+											filters. Use this selection for discovery only.
+										</p>
+									) : method === "manual" ? (
 										<label className="block text-sm">
 											Trace IDs, separated by commas or lines
 											<textarea
@@ -484,16 +575,30 @@ export function Analyze() {
 											Trace ID prefix (optional)
 											<input className={`${input} mt-1`} name="id_prefix" />
 										</label>
+										{method !== "stratified" && (
+											<label className="block text-sm">
+												Outcome
+												<select
+													className={`${input} mt-1`}
+													name="outcome"
+													required={method === "targeted"}
+												>
+													<option value="">
+														{method === "targeted"
+															? "Choose an outcome"
+															: "Any"}
+													</option>
+													<option value="unknown">Unknown</option>
+													<option value="running">Running</option>
+													<option value="succeeded">Succeeded</option>
+													<option value="failed">Failed</option>
+													<option value="cancelled">Cancelled</option>
+												</select>
+											</label>
+										)}
 										<label className="block text-sm">
-											Outcome
-											<select className={`${input} mt-1`} name="outcome">
-												<option value="">Any</option>
-												<option value="unknown">Unknown</option>
-												<option value="running">Running</option>
-												<option value="succeeded">Succeeded</option>
-												<option value="failed">Failed</option>
-												<option value="cancelled">Cancelled</option>
-											</select>
+											Session ID (optional)
+											<input className={`${input} mt-1`} name="session_id" />
 										</label>
 									</div>
 									<button
@@ -504,7 +609,13 @@ export function Analyze() {
 										Create cohort
 									</button>
 									{createCohort.isError && (
-										<p role="alert" className="text-sm">
+										<p
+											role="alert"
+											ref={(element) =>
+												element?.scrollIntoView({ block: "nearest" })
+											}
+											className="text-sm text-destructive scroll-mb-4"
+										>
 											{createCohort.error.message}
 										</p>
 									)}
@@ -515,6 +626,56 @@ export function Analyze() {
 				</section>
 			</div>
 		</main>
+	);
+}
+
+function OutcomeBreakdown({
+	cohort,
+}: {
+	cohort: components["schemas"]["CohortResult"];
+}) {
+	return (
+		<div className="mt-2 space-y-2">
+			<p>Initial sample · up to {cohort.selection.per_outcome} per outcome</p>
+			<table className="w-full text-left text-xs tabular-nums">
+				<caption className="sr-only">
+					Initial selection by execution outcome
+				</caption>
+				<thead>
+					<tr>
+						<th scope="col">Outcome</th>
+						<th scope="col" className="text-right">
+							Selected
+						</th>
+						<th scope="col" className="text-right">
+							Chance of inclusion
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{cohort.strata?.map((group) => (
+						<tr key={group.outcome} className="border-t border-rule">
+							<th
+								scope="row"
+								className="py-2 font-medium capitalize text-foreground"
+							>
+								{group.outcome}
+							</th>
+							<td className="text-right">
+								{group.trace_ids.length} of {group.frame_size}
+							</td>
+							<td className="text-right">
+								{(group.inclusion_probability * 100).toFixed(2)}%
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+			<p>
+				Chances apply within each group of retained traces. Raw sample
+				proportions can overstate rare outcomes.
+			</p>
+		</div>
 	);
 }
 
@@ -574,7 +735,7 @@ function AddMembers({
 			>
 				<p className="text-body-muted">
 					Add specific traces from the same scope. Existing members are kept;
-					additions are not part of the initial random sample.
+					additions are separate from the initial selection.
 				</p>
 				<label className="block">
 					Reason for adding

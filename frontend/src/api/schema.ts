@@ -553,6 +553,11 @@ export interface components {
              */
             inclusion_probability: number | null;
             /**
+             * Strata
+             * @description Initial stratified sample only, excluding additions.
+             */
+            strata?: components["schemas"]["OutcomeStratum"][];
+            /**
              * Sampling Frame
              * @default retained_matching_traces
              * @constant
@@ -599,7 +604,7 @@ export interface components {
              * Method
              * @enum {string}
              */
-            method: "manual" | "random";
+            method: "manual" | "random" | "targeted" | "stratified";
             /** Trace Ids */
             trace_ids?: string[];
             /** Sample Size */
@@ -610,6 +615,8 @@ export interface components {
             id_prefix?: string | null;
             /** Outcome */
             outcome?: ("unknown" | "running" | "succeeded" | "failed" | "cancelled") | null;
+            /** Per Outcome */
+            per_outcome?: number | null;
         };
         /** CreateSnapshot */
         CreateSnapshot: {
@@ -758,6 +765,20 @@ export interface components {
             observed_capabilities: string[];
             /** Unobserved Capabilities */
             unobserved_capabilities: string[];
+        };
+        /** OutcomeStratum */
+        OutcomeStratum: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "unknown" | "running" | "succeeded" | "failed" | "cancelled";
+            /** Frame Size */
+            frame_size: number;
+            /** Trace Ids */
+            trace_ids: string[];
+            /** Inclusion Probability */
+            inclusion_probability: number;
         };
         /** PersonalIdentityResponse */
         PersonalIdentityResponse: {

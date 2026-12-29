@@ -14,3 +14,13 @@ Press Cmd+K or Ctrl+K to navigate, reopen recent selections or search loaded tra
 Share a URL to reopen the same selection. A live trace can change. Use Create stable link for a capture. Analyze links to the versions selected for a cohort. Browser Back returns to that study. The sidebar remembers the last Explore and Analyze URLs within the current workbench session.
 
 For fictional examples run `just demo-setup`, then `just demo-backend` and `just demo-frontend` in separate terminals. Open http://127.0.0.1:5174.
+
+## Investigate an execution outcome
+
+In Analyze, open a study and choose **New cohort → Target by outcome**. Pick an execution outcome such as Failed and optionally narrow it by session ID or trace ID prefix. This captures all 1–100 matching retained traces in the current environment at creation. Empty and larger results save nothing. Narrow a large result or use Random sample. Execution outcomes describe what ran, not evaluation verdicts. Targeted cohorts are for discovery and do not establish population rates.
+
+## Sample across outcomes
+
+Choose **New cohort → Stratified by outcome** to include rare execution outcomes. Set a maximum of 1–20 per group. Tessera samples uniformly without replacement within each observed outcome after applying session and trace prefix filters. The five possible outcomes allow up to 100 traces total.
+
+For example, with 2 failures, 40 successes and a limit of 5, the cohort contains both failures and 5 randomly chosen successes. **Selection details** shows the original counts and each trace’s chance of inclusion within its group (100% and 12.5%). The resulting 2 failures in 7 selected traces do not estimate the failure rate. Subsequent manual additions leave those figures unchanged.

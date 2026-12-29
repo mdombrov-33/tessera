@@ -2,7 +2,9 @@
 
 import random
 import uuid
+from itertools import groupby
 
+from pydantic import TypeAdapter
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -13,6 +15,7 @@ from tessera_backend.domains.analysis.contracts import (
     CohortResult,
     CreateCohort,
     CreateStudy,
+    OutcomeStratum,
     StudyResult,
 )
 from tessera_backend.domains.analysis.models import Cohort, CohortAddition, CohortMember, Study
@@ -20,11 +23,14 @@ from tessera_backend.domains.analysis.repository import AnalysisRepository
 from tessera_backend.domains.errors import DomainError
 from tessera_backend.domains.evidence.captures import create_locked_capture
 from tessera_backend.domains.evidence.errors import EvidenceNotFound
+from tessera_backend.domains.evidence.ingestion_contract import IngestTrace
 from tessera_backend.domains.evidence.selection import select_locked_traces
 from tessera_backend.domains.identity.projects import lock_project_for_write, require_project_access
 
 MAX_FRAME = 10000
+MAX_TARGETED = 100
 MAX_COHORT_MEMBERS = 1000
+_STRATA = TypeAdapter(list[OutcomeStratum])
 
 
 class StudyNotFound(DomainError):
@@ -33,6 +39,40 @@ class StudyNotFound(DomainError):
 
 class InvalidCohort(DomainError):
     pass
+
+
+def _sample_by_outcome(
+    frame: list[IngestTrace], limit: int
+) -> tuple[list[IngestTrace], list[OutcomeStratum]]:
+    if not frame:
+        raise InvalidCohort("No retained traces match these filters.")
+    chosen: list[IngestTrace] = []
+    strata = []
+    rng = random.SystemRandom()
+    ordered = sorted(frame, key=lambda trace: trace.outcome)
+    for outcome, group in groupby(ordered, key=lambda trace: trace.outcome):
+        eligible = list(group)
+        sample = rng.sample(eligible, min(limit, len(eligible)))
+        chosen.extend(sample)
+        strata.append(
+            OutcomeStratum(
+                outcome=outcome,
+                frame_size=len(eligible),
+                trace_ids=sorted(trace.id for trace in sample),
+                inclusion_probability=len(sample) / len(eligible),
+            )
+        )
+    return chosen, strata
+
+
+def _initial_selection(cohort: Cohort) -> CreateCohort:
+    return CreateCohort.model_validate(
+        {
+            key: value
+            for key, value in cohort.selection_json.items()
+            if key not in {"frame_size", "inclusion_probability", "strata"}
+        }
+    )
 
 
 class AnalysisService:
@@ -90,15 +130,29 @@ class AnalysisService:
                 body.session_id,
                 body.id_prefix,
                 body.outcome,
-                MAX_FRAME,
+                MAX_TARGETED if body.method == "targeted" else MAX_FRAME,
             )
             if len(frame) > MAX_FRAME:
                 raise InvalidCohort("Selection frame too large")
-            if body.method == "manual":
+            strata: list[OutcomeStratum] = []
+            if body.method == "stratified":
+                assert body.per_outcome is not None
+                chosen, strata = _sample_by_outcome(frame, body.per_outcome)
+                probability = None
+            elif body.method == "manual":
                 by_id = {trace.id: trace for trace in frame}
                 if any(trace_id not in by_id for trace_id in body.trace_ids):
                     raise InvalidCohort("Invalid selection")
                 chosen = [by_id[trace_id] for trace_id in body.trace_ids]
+                probability = None
+            elif body.method == "targeted":
+                if not frame:
+                    raise InvalidCohort("No retained traces match this outcome and filters.")
+                if len(frame) > MAX_TARGETED:
+                    raise InvalidCohort(
+                        f"More than {MAX_TARGETED} traces match. Narrow filters or sample randomly."
+                    )
+                chosen = frame
                 probability = None
             else:
                 assert body.sample_size is not None
@@ -109,6 +163,8 @@ class AnalysisService:
             selection = body.model_dump(mode="json")
             selection["frame_size"] = len(frame)
             selection["inclusion_probability"] = probability
+            if strata:
+                selection["strata"] = [group.model_dump(mode="json") for group in strata]
             cohort = Cohort(
                 project_id=project,
                 id=str(uuid.uuid4()),
@@ -139,6 +195,7 @@ class AnalysisService:
                 selection=body,
                 frame_size=len(frame),
                 inclusion_probability=probability,
+                strata=strata,
                 members=members,
             )
 
@@ -168,13 +225,7 @@ class AnalysisService:
                 raise InvalidCohort("All selected traces are already in the cohort")
             if len(existing) + len(new_ids) > MAX_COHORT_MEMBERS:
                 raise InvalidCohort("Cohort member limit exceeded")
-            selection = CreateCohort.model_validate(
-                {
-                    key: value
-                    for key, value in cohort.selection_json.items()
-                    if key not in {"frame_size", "inclusion_probability"}
-                }
-            )
+            selection = _initial_selection(cohort)
             for trace_id in new_ids:
                 try:
                     capture_id = create_locked_capture(
@@ -217,16 +268,17 @@ class AnalysisService:
 
     @staticmethod
     def _result(repo: AnalysisRepository, cohort: Cohort) -> CohortResult:
-        data = dict(cohort.selection_json)
-        frame_size = int(str(data.pop("frame_size")))
-        probability = data.pop("inclusion_probability")
+        data = cohort.selection_json
+        frame_size = int(str(data["frame_size"]))
+        probability = data["inclusion_probability"]
         return CohortResult(
             id=cohort.id,
             study_id=cohort.study_id,
             purpose=cohort.purpose,
             created_by=cohort.created_by,
             created_at=cohort.created_at,
-            selection=CreateCohort.model_validate(data),
+            selection=_initial_selection(cohort),
+            strata=_STRATA.validate_python(data.get("strata", [])),
             frame_size=frame_size,
             inclusion_probability=float(str(probability)) if probability is not None else None,
             members=[

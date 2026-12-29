@@ -42,7 +42,13 @@ def test_analysis_browser(identity_database: Engine) -> None:
             client.post(
                 base + "/evidence/ingest",
                 headers={"Authorization": "Bearer " + token},
-                json={"traces": [{"id": "browser-trace"}, {"id": "browser-trace-2"}]},
+                json={
+                    "traces": [
+                        {"id": "browser-trace"},
+                        {"id": "error-case", "outcome": "failed"},
+                        {"id": "browser-trace-2", "session_id": "checkout"},
+                    ]
+                },
             ).status_code
             == 200
         )
@@ -151,6 +157,24 @@ def test_studies_and_cohorts_preserve_scoped_evidence(identity_database: Engine)
         assert member["trace_id"] in ("a", "b")
         assert client.get(path + "/" + cohort["id"]).json() == cohort
         assert client.get(path).json() == [cohort]
+        target = {**selection, "method": "targeted"}
+        del target["sample_size"]
+        for invalid in (
+            {"kind": "measurement"},
+            {"outcome": None},
+            {"sample_size": 1},
+            {"trace_ids": ["a"]},
+        ):
+            assert client.post(path, json=target | invalid).status_code == 422
+        empty = client.post(path, json=target | {"outcome": "failed"})
+        assert empty.status_code == 422
+        assert "No retained traces" in empty.json()["detail"]
+        assert client.get(path).json() == [cohort]
+        targeted = client.post(path, json=target).json()
+        assert targeted["frame_size"] == 2
+        assert targeted["inclusion_probability"] is None
+        assert targeted["population_representativeness"] == "not_established"
+        assert [m["trace_id"] for m in targeted["members"]] == ["a", "b"]
         other_project = IdentityService(identity_database).create_project(
             owner.actor_id, owner.workspace_id, "Other project"
         )
@@ -185,6 +209,7 @@ def test_studies_and_cohorts_preserve_scoped_evidence(identity_database: Engine)
             params={"environment_id": owner.environment_id},
         )
         assert capture.json()["trace"]["revision"] == 1
+        assert client.get(path + "/" + targeted["id"]).json() == targeted
         manual = client.post(
             path,
             json={
@@ -246,6 +271,20 @@ def test_sampling_frame_crosses_evidence_pages(identity_database: Engine) -> Non
             },
         )
         assert response.status_code == 200
+        path = base + f"/analysis/studies/{study['id']}/cohorts"
+        target = {
+            "purpose": "Unknown outcomes",
+            "kind": "discovery",
+            "method": "targeted",
+            "environment_id": owner.environment_id,
+            "outcome": "unknown",
+        }
+        oversized = client.post(path, json=target)
+        assert oversized.status_code == 422
+        assert "More than 100" in oversized.json()["detail"]
+        assert client.get(path).json() == [response.json()]
+        bounded = client.post(path, json=target | {"id_prefix": "trace-0"}).json()
+        assert bounded["frame_size"] == len(bounded["members"]) == 100
         assert response.json()["frame_size"] == 101
         assert response.json()["inclusion_probability"] == 2 / 101
         assert len(response.json()["members"]) == 2
@@ -255,6 +294,82 @@ def test_sampling_frame_crosses_evidence_pages(identity_database: Engine) -> Non
             ).json()
             == response.json()
         )
+
+
+def test_stratified_selection_preserves_original_groups(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        study = client.post(
+            base + "/analysis/studies", json={"name": "Review", "purpose": "Compare"}
+        ).json()
+        path = base + f"/analysis/studies/{study['id']}/cohorts"
+        request = {
+            "purpose": "Compare outcomes",
+            "kind": "measurement",
+            "method": "stratified",
+            "environment_id": owner.environment_id,
+            "per_outcome": 2,
+            "id_prefix": "case-",
+        }
+        assert client.post(path, json=request).status_code == 422
+        ids = {f"case-{i}" for i in range(4)}
+        traces = [{"id": t, "outcome": "succeeded"} for t in sorted(ids)]
+        traces.extend([{"id": "case-active", "outcome": "running"}, {"id": "elsewhere"}])
+        assert (
+            client.post(
+                base + "/evidence/ingest", headers=headers, json={"traces": traces}
+            ).status_code
+            == 200
+        )
+        for invalid in (
+            {"per_outcome": None},
+            {"per_outcome": 0},
+            {"per_outcome": 21},
+            {"sample_size": 2},
+            {"outcome": "running"},
+            {"trace_ids": ["case-active"]},
+            {"method": "random", "sample_size": 2},
+        ):
+            assert client.post(path, json=request | invalid).status_code == 422
+        assert client.get(path).json() == []
+        cohort = client.post(path, json=request).json()
+        assert cohort["frame_size"] == 5
+        assert cohort["inclusion_probability"] is None
+        assert cohort["population_representativeness"] == "not_established"
+        running, succeeded = cohort["strata"]
+        assert running == {
+            "outcome": "running",
+            "frame_size": 1,
+            "inclusion_probability": 1.0,
+            "trace_ids": ["case-active"],
+        }
+        assert succeeded["outcome"] == "succeeded"
+        assert succeeded["frame_size"] == 4
+        assert succeeded["inclusion_probability"] == 0.5
+        sampled = set(succeeded["trace_ids"])
+        assert len(sampled) == 2 and sampled < ids
+        assert {m["trace_id"] for m in cohort["members"]} == sampled | {"case-active"}
+        updated = {"id": "case-active", "revision": 2, "outcome": "succeeded"}
+        assert (
+            client.post(
+                base + "/evidence/ingest", headers=headers, json={"traces": [updated]}
+            ).status_code
+            == 200
+        )
+        url = path + "/" + cohort["id"]
+        assert client.get(url).json() == cohort
+        added = client.post(
+            url + "/additions", json={"reason": "Inspect more", "trace_ids": sorted(ids)}
+        ).json()
+        assert added["strata"] == cohort["strata"]
+        assert len(added["members"]) == 5
+        assert set(added["additions"][0]["trace_ids"]) == ids - sampled
 
 
 def test_manual_additions_preserve_initial_selection_and_roll_back_invalid_batch(
