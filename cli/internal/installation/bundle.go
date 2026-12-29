@@ -109,9 +109,10 @@ func verifyRuntime(archive *zip.Reader, directory string) error {
 		if err != nil {
 			return err
 		}
+		name = filepath.ToSlash(name)
 		entry := expected[name]
 		if entry == nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm() != entry.Mode().Perm()&0700 {
-			return errors.New("unexpected runtime file")
+			return fmt.Errorf("unexpected runtime file: %s", name)
 		}
 		source, err := entry.Open()
 		if err != nil {
@@ -131,7 +132,7 @@ func verifyRuntime(archive *zip.Reader, directory string) error {
 			return err
 		}
 		if !bytes.Equal(want.Sum(nil), got.Sum(nil)) {
-			return errors.New("runtime file changed")
+			return fmt.Errorf("runtime file changed: %s", name)
 		}
 		delete(expected, name)
 		return nil
