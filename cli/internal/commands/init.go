@@ -17,7 +17,8 @@ import (
 
 func initCommand(check func(context.Context, string) (string, error), start func(context.Context, string, string, string, int, bool) error) *cobra.Command {
 	var directory string
-	var yes, resetOwner bool
+	var yes, resetOwner, capture, manual bool
+	var project, environment string
 	var installationDir string
 	var port int
 	init := &cobra.Command{
@@ -31,12 +32,20 @@ func initCommand(check func(context.Context, string) (string, error), start func
 				return errors.New("password reset requires interactive confirmation")
 			}
 			const owner = "owner"
+			app := !resetOwner && (!cmd.Flags().Changed("dir") || cmd.Flags().Changed("project") || cmd.Flags().Changed("environment") || capture || manual)
 			if installationDir == "" {
 				var err error
-				installationDir, err = installationDirectory()
+				if app {
+					installationDir, err = applicationInstallation()
+				} else {
+					installationDir, err = installationDirectory()
+				}
 				if err != nil {
 					return err
 				}
+			}
+			if app {
+				return initializeApp(cmd, check, start, appOptions{directory, installationDir, port, yes, capture, manual, project, environment})
 			}
 			if !yes {
 				choice, err := reviewSetup(cmd, directory, installationDir, port, resetOwner)
@@ -155,6 +164,10 @@ func initCommand(check func(context.Context, string) (string, error), start func
 	init.Flags().StringVar(&installationDir, "installation-dir", "", "new installation directory (default: ~/.tessera)")
 	init.Flags().IntVar(&port, "port", 8443, "local HTTPS port")
 	init.Flags().BoolVarP(&yes, "yes", "y", false, "create without interactive prompts")
+	init.Flags().BoolVar(&capture, "capture-content", false, "include approved model inputs and outputs")
+	init.Flags().BoolVar(&manual, "manual", false, "only provide explicit instrumentation")
+	init.Flags().StringVar(&project, "project", "", "existing project ID or new project name (default: repository name)")
+	init.Flags().StringVar(&environment, "environment", "", "existing environment ID or new environment name (default: Development)")
 	init.Flags().BoolVar(&resetOwner, "reset-owner-password", false, "reset the owner password for this existing local installation")
 	return init
 }

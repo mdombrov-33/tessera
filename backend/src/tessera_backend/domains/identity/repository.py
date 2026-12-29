@@ -84,6 +84,22 @@ class IdentityRepository:
         self.session.add(Workspace(id=workspace_id, owner_id=owner_id, name=name))
         self.session.flush()
 
+    def project(self, project_id: str) -> Project | None:
+        return self.session.get(Project, project_id)
+
+    def environment(self, environment_id: str) -> Environment | None:
+        return self.session.get(Environment, environment_id)
+
+    def add_environment(
+        self, project_id: str, environment_id: str, name: str, capture: bool
+    ) -> None:
+        self.session.add(
+            Environment(
+                id=environment_id, project_id=project_id, name=name, capture_content=capture
+            )
+        )
+        self.session.flush()
+
     def add_project(self, project_id: str, workspace_id: str, name: str) -> None:
         self.session.add(Project(id=project_id, workspace_id=workspace_id, name=name))
         self.session.flush()
@@ -250,6 +266,9 @@ class SessionRepository:
 class CredentialRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
+
+    def by_id(self, credential_id: str) -> IngestionCredential | None:
+        return self.session.get(IngestionCredential, credential_id)
 
     def add(
         self,

@@ -2,9 +2,11 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
@@ -49,10 +51,36 @@ func installationDirectory() (string, error) {
 	return filepath.Join(home, ".tessera"), nil
 }
 
+func applicationInstallation() (string, error) {
+	if c, err := currentConnection(); err == nil {
+		return c.Installation, nil
+	}
+	if directory := os.Getenv("TESSERA_INSTALLATION_DIR"); directory != "" {
+		return directory, nil
+	}
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(config, "tessera", "default-installation")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return installationDirectory()
+	}
+	if err != nil {
+		return "", err
+	}
+	directory := strings.TrimSpace(string(data))
+	if !filepath.IsAbs(directory) {
+		return "", errors.New("default installation must be an absolute path")
+	}
+	return directory, nil
+}
+
 func resolveInstallationDirectory(directory string) (string, error) {
 	if directory == "" {
 		var err error
-		directory, err = installationDirectory()
+		directory, err = applicationInstallation()
 		if err != nil {
 			return "", err
 		}

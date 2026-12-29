@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/environments/{environment_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Connection */
+        get: operations["checkConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connect Application */
+        put: operations["connectApplication"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/ingestion-credentials": {
         parameters: {
             query?: never;
@@ -66,7 +100,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Ingestion Credential */
-        delete: operations["delete_ingestion_credential_api_v1_projects__project_id__ingestion_credentials__credential_id__delete"];
+        delete: operations["revokeCredential"];
         options?: never;
         head?: never;
         patch?: never;
@@ -425,7 +459,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Login */
-        post: operations["login_identity_login_post"];
+        post: operations["signIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -440,7 +474,7 @@ export interface paths {
             cookie?: never;
         };
         /** Accessible Projects */
-        get: operations["accessible_projects_identity_projects_get"];
+        get: operations["listProjects"];
         put?: never;
         post?: never;
         delete?: never;
@@ -459,7 +493,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Logout */
-        post: operations["logout_identity_logout_post"];
+        post: operations["signOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -608,6 +642,36 @@ export interface components {
             members: components["schemas"]["CohortMemberResult"][];
             /** Additions */
             additions?: components["schemas"]["CohortAdditionResult"][];
+        };
+        /** ConnectionRequest */
+        ConnectionRequest: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /**
+             * Credential Id
+             * Format: uuid
+             */
+            credential_id: string;
+            /** Token Hash */
+            token_hash: string;
+            /** Project Name */
+            project_name: string;
+            /** Environment Name */
+            environment_name: string;
+            /** Capture Content */
+            capture_content: boolean;
+            /** Create Project */
+            create_project: boolean;
+            /** Create Environment */
+            create_environment: boolean;
         };
         /** ContentPolicy */
         ContentPolicy: {
@@ -937,6 +1001,11 @@ export interface components {
             /** Environment Id */
             environment_id: string;
         };
+        /** ProjectResponse */
+        ProjectResponse: {
+            /** Id */
+            id: string;
+        };
         /** ProvenanceReference */
         ProvenanceReference: {
             /** Kind */
@@ -1172,11 +1241,6 @@ export interface components {
              */
             status: "logged out";
         };
-        /** ProjectResponse */
-        ProjectResponse: {
-            /** Id */
-            id: string;
-        };
         /** SharedIdentityResponse */
         SharedIdentityResponse: {
             /** Actor Id */
@@ -1233,6 +1297,71 @@ export interface operations {
             };
         };
     };
+    checkConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connectApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_ingestion_credential_api_v1_projects__project_id__ingestion_credentials_post: {
         parameters: {
             query?: never;
@@ -1268,7 +1397,7 @@ export interface operations {
             };
         };
     };
-    delete_ingestion_credential_api_v1_projects__project_id__ingestion_credentials__credential_id__delete: {
+    revokeCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -2304,7 +2433,7 @@ export interface operations {
             };
         };
     };
-    login_identity_login_post: {
+    signIn: {
         parameters: {
             query?: never;
             header?: never;
@@ -2337,7 +2466,7 @@ export interface operations {
             };
         };
     };
-    accessible_projects_identity_projects_get: {
+    listProjects: {
         parameters: {
             query?: never;
             header?: never;
@@ -2357,7 +2486,7 @@ export interface operations {
             };
         };
     };
-    logout_identity_logout_post: {
+    signOut: {
         parameters: {
             query?: never;
             header?: never;

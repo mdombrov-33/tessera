@@ -136,11 +136,12 @@ func StartWithRecovery(ctx context.Context, directory, username, password string
 		verify := `import os,sys
 from sqlalchemy import create_engine
 from tessera_backend.domains.identity.service import IdentityService
+from tessera_backend.domains.identity.sessions import SessionService
 name=sys.stdin.readline().rstrip("\n")
 password=sys.stdin.readline().rstrip("\n")
 engine=create_engine(os.environ["TESSERA_DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1))
 service=IdentityService(engine)
-actor=service.authenticate(name, password)
+actor=SessionService(engine).authenticate(name, password)
 sys.exit(0 if actor and actor == service.personal_owner().actor_id else 1)`
 		if verifyErr := compose(strings.NewReader(username+"\n"+password+"\n"), "run", "--rm", "--no-deps", "-T", "--entrypoint", "python", "bootstrap-owner", "-c", verify); verifyErr != nil {
 			return fmt.Errorf("owner setup failed or the existing password is incorrect; to replace a forgotten password, rerun init with --reset-owner-password: %w", err)
@@ -231,6 +232,25 @@ func composeRunner(path string, port int) runCompose {
 
 func WorkbenchURL(port int) string {
 	return "https://localhost:" + strconv.Itoa(port)
+}
+
+// Client trusts only the installation's saved root and never follows redirects.
+func Client(directory string) (*http.Client, error) {
+	certificate, err := os.ReadFile(filepath.Join(directory, localCAFile))
+	if err != nil {
+		return nil, errors.New("missing saved local CA")
+	}
+	root, err := parseLocalCA(certificate)
+	if err != nil {
+		return nil, err
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	return &http.Client{
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
 }
 
 func httpsProbe(port int, roots *x509.CertPool) (func(context.Context) bool, func()) {

@@ -184,6 +184,25 @@ def test_shared_http_requires_authentication_scope_and_csrf(identity_database: E
             and "Secure" in response.headers["set-cookie"]
         )
         assert client.get("/identity/me").json()["actor_id"] == reviewer
+        connection = {
+            "project_id": str(uuid.uuid4()),
+            "environment_id": str(uuid.uuid4()),
+            "credential_id": str(uuid.uuid4()),
+            "token_hash": "a" * 64,
+            "project_name": "Development app",
+            "environment_name": "Development",
+            "create_project": True,
+            "create_environment": True,
+            "capture_content": False,
+        }
+        assert (
+            client.put(
+                "/identity/connection",
+                headers={"Origin": "https://example.test", "X-CSRF-Token": csrf},
+                json=connection,
+            ).status_code
+            == 404
+        )
         discovery = client.get("/identity/projects")
         assert discovery.status_code == 200
         assert discovery.json() == [

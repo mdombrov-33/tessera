@@ -1,6 +1,20 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class ConnectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project_id: UUID
+    environment_id: UUID
+    credential_id: UUID
+    token_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    project_name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")
+    environment_name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")
+    capture_content: bool = Field(strict=True)
+    create_project: bool = Field(strict=True)
+    create_environment: bool = Field(strict=True)
 
 
 class LoginRequest(BaseModel):

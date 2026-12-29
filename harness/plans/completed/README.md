@@ -21,3 +21,5 @@
 - [TRC-004: Trace/session exploration and docking](TRC-004.md)
 
 - [ANA-001: Study cohorts and provenance](ANA-001.md)
+
+- [ANA-002 — Open coding and evidence annotation](ANA-002.md)

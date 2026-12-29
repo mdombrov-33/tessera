@@ -1,11 +1,12 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, HTTPException, Path, Request, Response
 from pydantic import BaseModel
 
 from tessera_backend.api.browser_session import SESSION_COOKIE, BrowserSession
 from tessera_backend.api.identity.schemas import (
     AccessibleProjectResponse,
+    ConnectionRequest,
     CredentialRevokedResponse,
     IngestionCredentialResponse,
     InvitationAcceptance,
@@ -19,6 +20,7 @@ from tessera_backend.api.identity.schemas import (
     SharedIdentityResponse,
 )
 from tessera_backend.domains.errors import ProjectNotFound
+from tessera_backend.domains.identity.contracts import ApplicationConnection
 from tessera_backend.domains.identity.credentials import IngestionCredentialService
 from tessera_backend.domains.identity.errors import InvalidCredential, RateLimitExceeded
 from tessera_backend.domains.identity.service import IdentityService
@@ -47,6 +49,27 @@ def identity_router(
     else:
         register_shared_routes(router, identity, sessions, browser)
 
+    @router.get(
+        "/api/v1/projects/{project_id}/environments/{environment_id}/connection",
+        operation_id="checkConnection",
+    )
+    def check_connection(
+        project_id: ResourceId, environment_id: ResourceId, request: Request
+    ) -> ProjectResponse:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not token:
+            raise HTTPException(status_code=401, detail="Invalid credential")
+        credentials.check(project_id, environment_id, token)
+        return ProjectResponse(id=project_id)
+
+    @router.put("/identity/connection", operation_id="connectApplication")
+    def connect_application(request: Request, body: ConnectionRequest) -> ProjectResponse:
+        credentials.connect(
+            browser.require_csrf(request),
+            ApplicationConnection(**body.model_dump(mode="json")),
+        )
+        return ProjectResponse(id=str(body.project_id))
+
     @router.post("/api/v1/projects/{project_id}/ingestion-credentials")
     def create_ingestion_credential(
         project_id: ResourceId, request: Request, body: IngestionCredentialRequest | None = None
@@ -56,7 +79,10 @@ def identity_router(
         )
         return IngestionCredentialResponse(id=credential_id, token=token)
 
-    @router.delete("/api/v1/projects/{project_id}/ingestion-credentials/{credential_id}")
+    @router.delete(
+        "/api/v1/projects/{project_id}/ingestion-credentials/{credential_id}",
+        operation_id="revokeCredential",
+    )
     def delete_ingestion_credential(
         project_id: ResourceId, credential_id: ResourceId, request: Request
     ) -> CredentialRevokedResponse:
@@ -69,7 +95,7 @@ def identity_router(
 def register_shared_routes(
     router: APIRouter, identity: IdentityService, sessions: SessionService, browser: BrowserSession
 ) -> None:
-    @router.post("/identity/login")
+    @router.post("/identity/login", operation_id="signIn")
     def login(credentials: LoginRequest, request: Request, response: Response) -> LoginResponse:
         peer = request.client.host if request.client else "unknown"
         result = sessions.login(
@@ -97,14 +123,17 @@ def register_shared_routes(
         session = browser.current(request)
         return SharedIdentityResponse(actor_id=session.actor_id, csrf_token=session.csrf_token)
 
-    @router.get("/identity/projects")
-    def accessible_projects(request: Request) -> list[AccessibleProjectResponse]:
+    @router.get("/identity/projects", operation_id="listProjects")
+    def accessible_projects(
+        request: Request, response: Response
+    ) -> list[AccessibleProjectResponse]:
+        response.headers["Tessera-Connection-Version"] = "1"
         return [
             AccessibleProjectResponse.model_validate(p)
             for p in identity.accessible_projects(browser.actor(request))
         ]
 
-    @router.post("/identity/logout")
+    @router.post("/identity/logout", operation_id="signOut")
     def logout(request: Request, response: Response) -> LogoutResponse:
         browser.require_csrf(request)
         sessions.logout(request.cookies.get(SESSION_COOKIE, ""))

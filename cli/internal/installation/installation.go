@@ -95,6 +95,15 @@ type manifest struct {
 	Image     string `json:"image,omitempty"`
 }
 
+// Existing returns the pinned installation independently of its first workspace.
+func Existing(directory string) (string, int, error) {
+	saved, err := readManifest(directory)
+	if err != nil {
+		return "", 0, err
+	}
+	return saved.Workspace, saved.Port, nil
+}
+
 // Resume recognizes only complete installation scaffolds tied to this workspace.
 func Resume(directory, workspace string) (bool, int, error) {
 	saved, err := readManifest(directory)

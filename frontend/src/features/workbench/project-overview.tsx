@@ -4,6 +4,7 @@ import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
 import type { paths } from "@/api/schema";
 import { LocalLink } from "@/app/navigation";
+import { Button } from "@/components/ui/button";
 import { Pending } from "@/components/ui/pending";
 
 const api = createClient<paths>({
@@ -89,11 +90,28 @@ export function ProjectOverview() {
 						<div className="py-6">
 							<h3 className="font-medium">A place to begin</h3>
 							<p className="mt-2 text-body-muted">
-								Send a trace to this environment using your ingestion token.
+								Run your connected app and make a model request. Refresh this
+								view to check for the first trace.
 							</p>
-							<code className="mt-3 block text-xs">
-								POST /api/v1/projects/{projectId}/evidence/ingest
-							</code>
+							<Button
+								variant="outline"
+								className="mt-3"
+								onClick={() => traces.refetch()}
+							>
+								Refresh traces
+							</Button>
+							<details className="mt-4 text-sm">
+								<summary className="cursor-pointer">
+									Connect an application
+								</summary>
+								<p className="mt-2">
+									Run <code>tessera init</code> in your app directory and select
+									this project and environment.
+								</p>
+								<code className="mt-3 block break-all text-xs">
+									POST /api/v1/projects/{projectId}/evidence/ingest
+								</code>
+							</details>
 						</div>
 					) : (
 						<>

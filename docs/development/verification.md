@@ -118,3 +118,12 @@ Tests should cover statistical validity, trace ingestion duplicates/late data, d
 ## M00 acceptance
 
 Review the scaffold, initialize Git, select compatible tool versions and verify local commands. Record the real results in the active plan. Pin Python/Node-compatible/Bun/Go/PostgreSQL and dependencies as each implementation project begins. Do not claim application readiness from harness checks. See [quality](quality.md), [roadmap](roadmap.md).
+
+## CLI identity client
+
+Regenerate the Go client from the identity subset of the combined API. Use the pinned generator and format the authoritative Python contracts before generation.
+
+```sh
+backend/.venv/bin/python scripts/generate_personal_openapi.py --cli > /private/tmp/tessera-identity.json
+go -C cli run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1 -generate types,client -include-operation-ids signIn,signOut,listProjects,connectApplication,revokeCredential,checkConnection -package api -o internal/api/client.gen.go /private/tmp/tessera-identity.json
+```
