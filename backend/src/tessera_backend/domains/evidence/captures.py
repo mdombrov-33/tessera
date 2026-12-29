@@ -137,14 +137,28 @@ class CaptureService:
     ) -> ExplorerCapture:
         with Session(self.engine) as session:
             require_project_access(session, actor, project)
-            capture = session.get(StoredExplorerCapture, (project, capture_id))
-            trace = session.get(StoredTrace, (project, trace_id))
-            if (
-                capture is None
-                or capture.trace_id != trace_id
-                or capture.environment_id != environment
-                or trace is None
-                or trace.environment_id != environment
-            ):
-                raise EvidenceNotFound("Capture not found")
-            return _resolve(session, capture, after, selected)
+            return read_capture(
+                session, project, trace_id, capture_id, environment, after, selected
+            )
+
+
+def read_capture(
+    session: Session,
+    project: str,
+    trace_id: str,
+    capture_id: str,
+    environment: str | None,
+    after: str | None = None,
+    selected: str | None = None,
+) -> ExplorerCapture:
+    capture = session.get(StoredExplorerCapture, (project, capture_id))
+    trace = session.get(StoredTrace, (project, trace_id))
+    if (
+        capture is None
+        or capture.trace_id != trace_id
+        or capture.environment_id != environment
+        or trace is None
+        or trace.environment_id != environment
+    ):
+        raise EvidenceNotFound("Capture not found")
+    return _resolve(session, capture, after, selected)

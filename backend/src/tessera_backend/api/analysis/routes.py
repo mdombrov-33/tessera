@@ -13,6 +13,11 @@ from tessera_backend.domains.analysis.contracts import (
     StudyResult,
 )
 from tessera_backend.domains.analysis.service import AnalysisService
+from tessera_backend.domains.annotation.service import (
+    MemberReview,
+    ObservationRevision,
+    SaveObservation,
+)
 
 ResourceId = Annotated[str, Path(pattern=r"^[^\x00]+$")]
 Cursor = Annotated[str | None, Query(pattern=r"^[^\x00]*$")]
@@ -60,5 +65,37 @@ def analysis_router(service: AnalysisService, browser: BrowserSession) -> APIRou
         return service.add_members(
             browser.require_csrf(request), project_id, study_id, cohort_id, body
         )
+
+    observations = "/studies/{study_id}/cohorts/{cohort_id}/members/{capture_id}/observations"
+
+    @router.get(observations)
+    def history(
+        project_id: ResourceId,
+        study_id: ResourceId,
+        cohort_id: ResourceId,
+        capture_id: ResourceId,
+        trace: str,
+        request: Request,
+        published: bool = False,
+    ) -> list[ObservationRevision]:
+        member = MemberReview(
+            project=project_id, study=study_id, cohort=cohort_id, capture=capture_id, trace=trace
+        )
+        return member.history(service.engine, browser.actor(request), published=published)
+
+    @router.post(observations)
+    def save(
+        project_id: ResourceId,
+        study_id: ResourceId,
+        cohort_id: ResourceId,
+        capture_id: ResourceId,
+        trace: str,
+        request: Request,
+        body: SaveObservation,
+    ) -> ObservationRevision:
+        member = MemberReview(
+            project=project_id, study=study_id, cohort=cohort_id, capture=capture_id, trace=trace
+        )
+        return member.save(service.engine, browser.require_csrf(request), body)
 
     return router

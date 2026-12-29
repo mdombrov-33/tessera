@@ -560,7 +560,7 @@
       "id": "ANA-002",
       "milestone": "M03",
       "title": "Open coding and evidence annotation",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [
         "ANA-001"
       ],
@@ -574,9 +574,26 @@
       ],
       "verification": [
         "Annotation E2E and attribution tests",
-        "Targeted verification commands to be defined in approved active plan"
+        "just check, just test-integration and opt-in analysis browser journey"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Project checks and generated contract",
+          "command": "just check",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/ANA-002.md"
+        },
+        {
+          "check": "Annotation E2E and attribution tests",
+          "command": "TESSERA_ANALYSIS_BROWSER_TEST=1 TESSERA_EXPLORE_BROWSER_TEST=1 TESSERA_SHARED_BROWSER_TEST=1 just test-integration",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/ANA-002.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/ANA-002.md"
+      }
     },
     {
       "id": "ANA-003",
