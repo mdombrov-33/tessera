@@ -10,8 +10,14 @@
 
 - [FND-003: Personal/shared actor identity and project scope](FND-003.md)
 
+- [FND-004: Workbench shell and design tokens](FND-004.md)
+
 - [TRC-001: Canonical trace/session/span contract](TRC-001.md)
 
 - [TRC-002: Authenticated native ingestion](TRC-002.md)
 
 - [TRC-003: OTLP normalization and diagnostic profiles](TRC-003.md)
+
+- [TRC-004: Trace/session exploration and docking](TRC-004.md)
+
+- [ANA-001: Study cohorts and provenance](ANA-001.md)

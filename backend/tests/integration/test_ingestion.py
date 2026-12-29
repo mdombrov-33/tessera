@@ -72,19 +72,32 @@ def test_real_explorer_browser(identity_database: Engine) -> None:
         legacy = client.post(base + "/ingestion-credentials").json()["token"]
         traces = [
             {"id": f"trace-{i:03}", "session_id": "recorded" if i < 2 else f"session-{i:03}"}
-            for i in range(55)
+            for i in range(501)
         ]
-        assert (
-            client.post(
-                base + "/evidence/ingest",
-                headers={"Authorization": "Bearer " + scoped},
-                json={
-                    "traces": traces,
-                    "spans": [{"id": "operation", "trace_id": "trace-000", "name": "work"}],
-                },
-            ).status_code
-            == 200
-        )
+        spans = [
+            {"id": f"span-{i:04}", "trace_id": "trace-500", "name": f"Step {i}"}
+            for i in range(1001)
+        ]
+        spans[0].update(started_at="2026-01-01T00:00:00Z", ended_at="2026-01-01T00:00:01Z")
+        spans[1].update(parent_id="span-0000")
+        headers = {"Authorization": "Bearer " + scoped}
+        for offset in range(0, len(traces), 100):
+            batch = {"traces": traces[offset : offset + 100]}
+            if offset == 0:
+                batch["spans"] = [{"id": "operation", "trace_id": "trace-000", "name": "work"}]
+            assert (
+                client.post(base + "/evidence/ingest", headers=headers, json=batch).status_code
+                == 200
+            )
+        for offset in range(0, len(spans), 100):
+            assert (
+                client.post(
+                    base + "/evidence/ingest",
+                    headers=headers,
+                    json={"spans": spans[offset : offset + 100]},
+                ).status_code
+                == 200
+            )
         assert (
             client.post(
                 base + "/evidence/ingest",
