@@ -30,6 +30,9 @@ jobs:
         with:
           version: v2.20.5
           install-only: true
+      - uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
       - run: bun install --frozen-lockfile
         working-directory: frontend

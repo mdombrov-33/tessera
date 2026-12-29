@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -58,7 +59,7 @@ func Create(directory, workspace string, port int, image string) (string, error)
 	}
 	settings := fmt.Sprintf("TESSERA_POSTGRES_PASSWORD=%s\nTESSERA_DATABASE_URL=postgresql://tessera:%s@postgres:5432/tessera\nTESSERA_HTTPS_PORT=%d\n", password, password, port)
 	saved := manifest{Version: 1, Workspace: workspacePath, Port: port, Image: image}
-	if id, err := runtimeImage(releaseRuntime); err == nil && id == image {
+	if ids, err := runtimeImages(releaseRuntime); err == nil && slices.Contains(ids, image) {
 		saved.Runtime = releaseRuntime
 	}
 	manifest, err := json.Marshal(saved)
@@ -151,7 +152,7 @@ func readManifest(directory string) (manifest, error) {
 		return saved, errors.New("installation setup metadata is invalid")
 	}
 	if saved.Runtime != "" {
-		if id, err := runtimeImage(saved.Runtime); err != nil || id != saved.Image {
+		if ids, err := runtimeImages(saved.Runtime); err != nil || !slices.Contains(ids, saved.Image) {
 			return saved, errors.New("installation runtime does not match the saved image")
 		}
 	}

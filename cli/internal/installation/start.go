@@ -62,6 +62,7 @@ func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 	}
 	image := "tessera:local"
 	var archive string
+	var alternatives []string
 	if directory != "" {
 		saved, err := readManifest(directory)
 		if err != nil {
@@ -74,10 +75,11 @@ func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 	} else if releaseRuntime != "" {
 		archive = releaseRuntime
 		var err error
-		image, err = runtimeImage(archive)
+		alternatives, err = runtimeImages(archive)
 		if err != nil {
 			return "", err
 		}
+		image = alternatives[0]
 	} else if releaseImage != "" {
 		if !registryImagePattern.MatchString(releaseImage) {
 			return "", errors.New("this CLI was built with an invalid release image reference")
@@ -86,13 +88,23 @@ func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 	} else if releaseBuild == "true" {
 		return "", errors.New("this CLI was built without a release image reference")
 	}
-	output, err := exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+	inspect := func() ([]byte, error) {
+		output, err := exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+		if err != nil && len(alternatives) == 2 {
+			output, err = exec.CommandContext(ctx, "docker", "image", "inspect", alternatives[1], "--format", "{{.Id}}").Output()
+			if err == nil {
+				image = alternatives[1]
+			}
+		}
+		return output, err
+	}
+	output, err := inspect()
 	if err != nil && archive != "" {
 		fmt.Fprintln(os.Stderr, "Downloading the matching Tessera runtime from GitHub…")
 		if err := loadRuntime(ctx, archive); err != nil {
 			return "", err
 		}
-		output, err = exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+		output, err = inspect()
 	}
 	if err != nil && registryImagePattern.MatchString(image) {
 		if err := exec.CommandContext(ctx, "docker", "pull", image).Run(); err != nil {

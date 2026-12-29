@@ -19,17 +19,20 @@ const maxRuntimeBytes = 512 << 20
 
 // The release build pins both the archive bytes and the Docker image ID.
 // The saved descriptor lets a later CLI restore the original image on cache loss.
-var runtimePattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+:[0-9a-f]{64}:[0-9a-f]{64}$`)
+var runtimePattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+:[0-9a-f]{64}:[0-9a-f]{64}:[0-9a-f]{64}$`)
 
-func runtimeImage(descriptor string) (string, error) {
+func runtimeImages(descriptor string) ([]string, error) {
 	if !runtimePattern.MatchString(descriptor) {
-		return "", errors.New("invalid release runtime descriptor")
+		return nil, errors.New("invalid release runtime descriptor")
 	}
-	return "sha256:" + strings.Split(descriptor, ":")[2], nil
+	// Docker's classic store uses the config digest. The containerd store
+	// identifies the same archive by its platform manifest digest.
+	parts := strings.Split(descriptor, ":")
+	return []string{"sha256:" + parts[2], "sha256:" + parts[3]}, nil
 }
 
 func loadRuntime(ctx context.Context, descriptor string) error {
-	if _, err := runtimeImage(descriptor); err != nil {
+	if _, err := runtimeImages(descriptor); err != nil {
 		return err
 	}
 	parts := strings.Split(descriptor, ":")

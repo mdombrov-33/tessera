@@ -49,9 +49,18 @@ def runtime(tag, arch, output):
             if settings["architecture"] != arch or settings["os"] != "linux":
                 raise ValueError("Unexpected runtime platform")
             image_id = hashlib.sha256(config).hexdigest()
+            index = json.load(image.extractfile("index.json"))["manifests"]
+            if len(index) != 1:
+                raise ValueError("Expected one platform manifest")
+            manifest_id = index[0]["digest"].removeprefix("sha256:")
+            platform_manifest = image.extractfile(f"blobs/sha256/{manifest_id}").read()
+            if hashlib.sha256(platform_manifest).hexdigest() != manifest_id:
+                raise ValueError("Invalid manifest digest")
+            if json.loads(platform_manifest)["config"]["digest"] != "sha256:" + image_id:
+                raise ValueError("Manifest does not reference the expected config")
         with archive.open("rb") as source, gzip.open(destination, "wb", compresslevel=6) as target:
             shutil.copyfileobj(source, target)
-    return f"{tag}:{digest(destination)}:{image_id}"
+    return f"{tag}:{digest(destination)}:{image_id}:{manifest_id}"
 
 
 def main():
@@ -93,8 +102,11 @@ def main():
             archive.extract("tessera", temp, filter="data")
         run(str(binary), "--version")
         run("docker", "load", "-i", str(assets / f"tessera-runtime-linux-{arch}.tar.gz"))
-        image = "sha256:" + runtimes[arch].split(":")[2]
-        run("docker", "image", "inspect", image, "--format", "{{.Id}}")
+        image = subprocess.check_output(
+            ["docker", "image", "inspect", f"tessera:{tag}-{arch}", "--format", "{{.Id}}"], text=True
+        ).strip()
+        if image not in {"sha256:" + value for value in runtimes[arch].split(":")[2:]}:
+            raise ValueError("Docker loaded the wrong image")
         run("python3", "scripts/smoke_compose_local_auth.py", env=os.environ | {
             "TESSERA_SMOKE_CLI": str(binary), "TESSERA_SMOKE_IMAGE": image,
         })
