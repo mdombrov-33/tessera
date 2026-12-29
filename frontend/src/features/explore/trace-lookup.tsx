@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export function TraceLookup({ onOpen }: { onOpen: (id: string) => void }) {
 	const [value, setValue] = useState("");
@@ -11,18 +13,22 @@ export function TraceLookup({ onOpen }: { onOpen: (id: string) => void }) {
 				if (id) onOpen(id);
 			}}
 		>
-			<label className="flex flex-col gap-1 text-sm">
+			<label
+				htmlFor="trace-lookup"
+				className="flex min-w-0 flex-1 flex-col gap-1.5 text-xs font-medium text-body-muted"
+			>
 				Trace identifier
-				<input
-					className="border border-rule px-2 py-1"
+				<Input
+					id="trace-lookup"
+					className="h-9 rounded-sm bg-inset"
 					value={value}
 					onChange={(event) => setValue(event.target.value)}
 					required
 				/>
 			</label>
-			<button className="border border-rule px-3 py-1 underline" type="submit">
+			<Button className="h-9 rounded-sm" variant="outline" type="submit">
 				Open trace
-			</button>
+			</Button>
 		</form>
 	);
 }

@@ -463,7 +463,7 @@
       "id": "TRC-004",
       "milestone": "M02",
       "title": "Trace/session exploration and docking",
-      "status": "blocked",
+      "status": "verified",
       "depends_on": [
         "TRC-003",
         "FND-004"
@@ -479,17 +479,26 @@
       ],
       "verification": [
         "Playwright, large-list and screenshot review",
-        "Targeted verification commands to be defined in approved active plan"
+        "PostgreSQL integration and Chrome review with the built workbench"
       ],
       "evidence": [
         {
           "check": "PostgreSQL integration and manual Chrome explorer review",
           "command": "just test-integration; manual Chrome review",
           "outcome": "passed",
-          "reference": "harness/plans/active/TRC-004.md"
+          "reference": "harness/plans/completed/TRC-004.md"
+        },
+        {
+          "check": "Explore Chrome review with 501 traces, 1,001 operations, stable links and layout controls",
+          "command": "TESSERA_EXPLORE_BROWSER_TEST=1 backend/.venv/bin/pytest -q backend/tests/integration/test_ingestion.py::test_real_explorer_browser --tb=short",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/TRC-004.md"
         }
       ],
-      "blocker": "Session and unscoped exploration are implemented in draft PR #51; a scope fix awaits merge, required verification is incomplete, and human review is outstanding."
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/TRC-004.md"
+      }
     },
     {
       "id": "TRC-005",
@@ -518,7 +527,7 @@
       "id": "ANA-001",
       "milestone": "M03",
       "title": "Study cohorts and provenance",
-      "status": "not-started",
+      "status": "verified",
       "depends_on": [
         "TRC-004"
       ],
@@ -532,9 +541,20 @@
       ],
       "verification": [
         "Cohort integration tests",
-        "Targeted verification commands to be defined in approved active plan"
+        "PostgreSQL integration and Chrome review with the built workbench"
       ],
-      "evidence": []
+      "evidence": [
+        {
+          "check": "Cohort selection, provenance and manual additions in PostgreSQL and Chrome",
+          "command": "TESSERA_EXPLORE_BROWSER_TEST=1 TESSERA_ANALYSIS_BROWSER_TEST=1 TESSERA_SHARED_BROWSER_TEST=1 backend/.venv/bin/pytest -q backend/tests/integration",
+          "outcome": "passed",
+          "reference": "harness/plans/completed/ANA-001.md"
+        }
+      ],
+      "review": {
+        "decision": "accepted",
+        "reference": "harness/plans/completed/ANA-001.md"
+      }
     },
     {
       "id": "ANA-002",

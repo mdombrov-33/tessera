@@ -41,6 +41,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Architecture map](../ARCHITECTURE.md) · [Technology stack](architecture/stack.md)
 - [Glossary](GLOSSARY.md)
 - [Methodology](methodology/README.md) and [statistical contracts](methodology/statistical-contracts.md)
+- [Shared workbench and CLI design decision](adr/057-one-identity-for-workbench-and-cli.md)
 - [Visual references](design/references.md)
 - [Diagrams](diagrams/README.md)
 - [API](reference/api.md) · [SDK](reference/sdk.md) · [Telemetry](reference/telemetry.md) · [CLI](reference/cli.md)

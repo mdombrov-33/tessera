@@ -1,3 +1,5 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -9,38 +11,232 @@
 	font-display: swap;
 }
 
-@theme {
-	--font-sans: Arial, sans-serif;
-	--font-editorial: "Source Serif 4", serif;
-	--color-paper: #eeeae0;
-	--color-inset: #e8e4da;
-	--color-ink: #24251f;
-	--color-selection: #cbd477;
-	--color-rule: #c8c3b7;
-	--color-body-muted: #615f56;
-	--color-sidebar-muted: #c0c1b6;
-	--color-focus: #677732;
-	--color-primary: #24251f;
-	--color-primary-foreground: #ffffff;
-	--color-ring: #677732;
-	--color-destructive: #9f3d2d;
-	--color-border: #c8c3b7;
-	--color-background: #eeeae0;
-	--color-foreground: #24251f;
-	--color-muted: #e8e4da;
-	--color-muted-foreground: #615f56;
-	--color-secondary: #e0e3bf;
-	--color-secondary-foreground: #24251f;
-	--color-accent: #cbd477;
-	--color-accent-foreground: #24251f;
-	--color-input: #c8c3b7;
+:root,
+[data-theme="Graphite"] {
+	color-scheme: dark;
+	--canvas: #1c1e20;
+	--rail: #16181a;
+	--surface: #24272a;
+	--line: #35393d;
+	--text: #eff0ee;
+	--quiet: #adb3b8;
+	--tint: #c5df82;
+	--good: #82d7b2;
+	--bad: #ff9c8c;
 }
-
+[data-theme="Paper"] {
+	color-scheme: light;
+	--canvas: #faf9f5;
+	--rail: #efeee7;
+	--surface: #fffefa;
+	--line: #d8d7cf;
+	--text: #272921;
+	--quiet: #636559;
+	--tint: #566919;
+	--good: #176445;
+	--bad: #a03829;
+}
+[data-theme="Obsidian"] {
+	--canvas: #101116;
+	--rail: #0b0c11;
+	--surface: #191b23;
+	--line: #2c303f;
+	--text: #f2f2fc;
+	--quiet: #a8adbf;
+	--tint: #afbaff;
+}
+[data-theme="Industrial"] {
+	--canvas: #1b201c;
+	--rail: #141915;
+	--surface: #262d27;
+	--line: #394339;
+	--text: #f5f0de;
+	--quiet: #b4b8a9;
+	--tint: #f4ba65;
+}
+[data-accent="Lime"] {
+	--tint: light-dark(#516715, #c5df82);
+}
+[data-accent="Blue"] {
+	--tint: light-dark(#32579a, #a4c4ff);
+}
+[data-accent="Amber"] {
+	--tint: light-dark(#824806, #ffc478);
+}
+:root {
+	--row: 13px;
+	--secondary: color-mix(in srgb, var(--text) 8%, var(--canvas));
+}
+[data-density="Compact"] {
+	--row: 8px;
+}
+[data-density="Roomy"] {
+	--row: 18px;
+}
+@theme inline {
+	--font-sans: "Geist Variable", sans-serif;
+	--font-mono: "Geist Mono Variable", monospace;
+	--font-editorial: "Source Serif 4", serif;
+	--color-paper: var(--canvas);
+	--color-inset: var(--rail);
+	--color-ink: var(--text);
+	--color-selection: color-mix(in srgb, var(--tint) 12%, var(--canvas));
+	--color-rule: var(--line);
+	--color-body-muted: var(--quiet);
+	--color-focus: light-dark(#225dab, #9ec9ff);
+	--color-primary: var(--tint);
+	--color-primary-foreground: var(--canvas);
+	--color-ring: var(--tint);
+	--color-destructive: var(--bad);
+	--color-border: var(--line);
+	--color-background: var(--canvas);
+	--color-foreground: var(--text);
+	--color-muted: var(--secondary);
+	--color-muted-foreground: var(--quiet);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--text);
+	--color-accent: var(--secondary);
+	--color-accent-foreground: var(--text);
+	--color-input: color-mix(in srgb, var(--quiet) 44%, var(--canvas));
+	--color-popover: var(--surface);
+	--color-popover-foreground: var(--text);
+}
+@layer base {
+	body {
+		font-size: 14px;
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--line) transparent;
+		accent-color: var(--tint);
+	}
+	button,
+	summary {
+		cursor: pointer;
+	}
+	:focus-visible {
+		outline: 2px solid light-dark(#225dab, #9ec9ff);
+		outline-offset: 2px;
+	}
+	button,
+	a,
+	summary {
+		transition:
+			background-color 0.14s,
+			color 0.14s;
+	}
+	button:hover,
+	summary:hover,
+	a:hover {
+		color: var(--tint);
+	}
+	[role="alert"] {
+		color: var(--bad);
+		margin-block: 12px;
+	}
+	select,
+	textarea,
+	input {
+		background: var(--rail);
+	}
+}
+.rail-item {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 9px 11px;
+	border-radius: 6px;
+	color: var(--quiet);
+	font-weight: 500;
+	font-size: 13px;
+}
+.rail-item:hover,
+[cmdk-item][data-selected="true"] {
+	background: var(--secondary);
+	color: var(--text);
+}
+.rail-item[aria-current="page"],
+.evidence-row[aria-current="true"],
+button[aria-pressed="true"] {
+	color: var(--tint);
+	background: color-mix(in srgb, var(--tint) 11%, transparent);
+}
+.evidence-row {
+	padding: var(--row) 12px;
+	display: block;
+	border-bottom: 1px solid var(--line);
+}
+.evidence-row:hover {
+	background: var(--secondary);
+}
+[data-outcome="failed"] {
+	color: var(--bad);
+}
+[data-outcome="succeeded"] {
+	color: var(--good);
+}
+@keyframes reveal {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+.inspect {
+	animation: reveal 0.16s ease-out;
+}
+.pending {
+	animation: reveal 0.18s 0.18s backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+	html:root *,
+	html:root *::before,
+	html:root *::after {
+		animation: none;
+		transition: none;
+	}
+}
+[data-motion="Reduced"] * {
+	animation: none;
+	transition: none;
+}
 @media (min-width: 901px) {
 	.explorer-layout {
-		grid-template-columns: minmax(0, var(--trace-width)) minmax(0, 1fr);
+		grid-template-columns: minmax(240px, var(--trace-width)) 0 minmax(0, 1fr);
 	}
 	.explorer-layout[data-traces-right="true"] {
-		grid-template-columns: minmax(0, 1fr) minmax(0, var(--trace-width));
+		grid-template-columns: minmax(0, 1fr) 0 minmax(240px, var(--trace-width));
 	}
+}
+@media (max-width: 640px) {
+	.rail-item {
+		padding-inline: 8px;
+	}
+	.evidence-row {
+		min-height: 44px;
+	}
+}
+@media (min-width: 901px) {
+	[aria-label="Trace details"] {
+		container-type: inline-size;
+	}
+	@container (min-width: 650px) {
+		[aria-label="Trace details"] > dl {
+			grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.5fr);
+			grid-auto-flow: row;
+			grid-template-rows: auto auto;
+		}
+	}
+}
+[aria-label="Span hierarchy"] button {
+	border-radius: 3px;
+}
+.evidence-row[aria-current="true"] > span:first-child,
+[aria-label="Span hierarchy"] button[aria-pressed="true"] > span:first-child {
+	font-weight: 650;
 }

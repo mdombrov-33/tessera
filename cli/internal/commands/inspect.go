@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
@@ -49,15 +50,45 @@ func writeStatus(cmd *cobra.Command, status installation.Status, jsonOutput bool
 			return err
 		}
 	} else {
-		fmt.Fprintf(out, "Tessera / Installation status\n\nInstallation  %s\nState         %s\n", status.Installation, status.State)
+		title := "Workbench · " + status.State
+		switch status.State {
+		case "ready":
+			title = "Workbench ready"
+		case "missing":
+			title = "Installation not found"
+		case "invalid":
+			title = "Installation needs attention"
+		case "unknown":
+			title = "Workbench readiness unknown"
+		}
+		heading(out, title)
+		if status.WorkbenchURL != "" {
+			label := "Configured URL"
+			if status.State == "ready" {
+				label = "Open"
+			}
+			field(out, label, status.WorkbenchURL)
+		}
+		fmt.Fprintln(out)
+		field(out, "Installation", status.Installation)
 		if status.Workspace != "" {
-			fmt.Fprintf(out, "Workspace     %s\nCompose       %s\n", status.Workspace, status.ComposeProject)
+			field(out, "Workspace", status.Workspace)
+			field(out, "Compose project", status.ComposeProject)
 		}
 		if status.WorkbenchURL != "" {
-			fmt.Fprintf(out, "Workbench     %s\nApplication   %s\nPostgreSQL    %s\nHTTPS proxy   %s\nMigration     %s\n",
-				status.WorkbenchURL, status.Application, status.Database, status.Proxy, status.Migration)
+			fmt.Fprintln(out)
+			field(out, "Application", status.Application)
+			field(out, "PostgreSQL", status.Database)
+			field(out, "HTTPS proxy", status.Proxy)
+			field(out, "Migration", status.Migration)
 		}
 		fmt.Fprintf(out, "\n%s\n", status.Detail)
+		if status.State == "ready" {
+			fmt.Fprintln(out, "Browser trust was not checked.")
+		}
+		if status.State == "stopped" {
+			fmt.Fprintln(out, "Start with tessera up --installation-dir "+quote(status.Installation))
+		}
 	}
 	if status.State != "ready" {
 		return ErrNotReady
@@ -82,9 +113,26 @@ func writeDoctor(cmd *cobra.Command, report installation.Inspection, jsonOutput 
 			return err
 		}
 	} else {
-		fmt.Fprintf(out, "Tessera / Installation diagnostics\n\nInstallation  %s\n\n", report.Status.Installation)
-		for _, check := range report.Checks {
-			fmt.Fprintf(out, "%s  %s\n  %s\n", check.Result, check.Name, check.Detail)
+		heading(out, "Installation diagnostics")
+		field(out, "Installation", report.Status.Installation)
+		labels := map[string]string{"docker_cli": "Docker CLI", "docker_daemon": "Docker daemon", "https_port": "HTTPS port", "application_image": "Application image"}
+		for _, result := range []string{"fail", "unknown", "pass"} {
+			for _, check := range report.Checks {
+				if check.Result != result {
+					continue
+				}
+				label := labels[check.Name]
+				if label == "" {
+					label = strings.ToUpper(check.Name[:1]) + check.Name[1:]
+				}
+				fmt.Fprintf(out, "\n%-9s%s\n", strings.ToUpper(result), label)
+				if result != "pass" || check.Name == "services" {
+					fmt.Fprintf(out, "         %s\n", check.Detail)
+				}
+			}
+		}
+		if !passed {
+			fmt.Fprintln(out, "\nRecheck with tessera doctor --installation-dir "+quote(report.Status.Installation))
 		}
 	}
 	if !passed {

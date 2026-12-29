@@ -19,11 +19,41 @@ from sqlalchemy.orm import Session
 from test_identity import identity_database as identity_database
 
 from tessera_backend.api.app import create_app
+from tessera_backend.domains.evidence.captures import create_locked_capture
 from tessera_backend.domains.evidence.ingestion_contract import IngestBatch
-from tessera_backend.domains.evidence.models import StoredTrace
+from tessera_backend.domains.evidence.models import StoredExplorerCapture, StoredTrace
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.identity.credentials import IngestionCredentialService
+from tessera_backend.domains.identity.projects import lock_project_for_write, require_project_access
 from tessera_backend.domains.identity.service import IdentityService
+
+
+def test_transaction_aware_capture_rolls_back_with_caller(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        token = client.post(
+            base + "/ingestion-credentials", json={"environment_id": owner.environment_id}
+        ).json()["token"]
+        assert (
+            client.post(
+                base + "/evidence/ingest",
+                headers={"Authorization": "Bearer " + token},
+                json={"traces": [{"id": "selected"}]},
+            ).status_code
+            == 200
+        )
+    with Session(identity_database) as session:
+        require_project_access(session, owner.actor_id, owner.project_id)
+        assert lock_project_for_write(session, owner.project_id)
+        capture_id = create_locked_capture(
+            session, owner.project_id, "selected", owner.environment_id
+        )
+        assert session.get(StoredExplorerCapture, (owner.project_id, capture_id)) is not None
+        session.rollback()
+    with Session(identity_database) as session:
+        assert session.get(StoredExplorerCapture, (owner.project_id, capture_id)) is None
 
 
 @pytest.mark.skipif(
@@ -42,19 +72,32 @@ def test_real_explorer_browser(identity_database: Engine) -> None:
         legacy = client.post(base + "/ingestion-credentials").json()["token"]
         traces = [
             {"id": f"trace-{i:03}", "session_id": "recorded" if i < 2 else f"session-{i:03}"}
-            for i in range(55)
+            for i in range(501)
         ]
-        assert (
-            client.post(
-                base + "/evidence/ingest",
-                headers={"Authorization": "Bearer " + scoped},
-                json={
-                    "traces": traces,
-                    "spans": [{"id": "operation", "trace_id": "trace-000", "name": "work"}],
-                },
-            ).status_code
-            == 200
-        )
+        spans = [
+            {"id": f"span-{i:04}", "trace_id": "trace-500", "name": f"Step {i}"}
+            for i in range(1001)
+        ]
+        spans[0].update(started_at="2026-01-01T00:00:00Z", ended_at="2026-01-01T00:00:01Z")
+        spans[1].update(parent_id="span-0000")
+        headers = {"Authorization": "Bearer " + scoped}
+        for offset in range(0, len(traces), 100):
+            batch = {"traces": traces[offset : offset + 100]}
+            if offset == 0:
+                batch["spans"] = [{"id": "operation", "trace_id": "trace-000", "name": "work"}]
+            assert (
+                client.post(base + "/evidence/ingest", headers=headers, json=batch).status_code
+                == 200
+            )
+        for offset in range(0, len(spans), 100):
+            assert (
+                client.post(
+                    base + "/evidence/ingest",
+                    headers=headers,
+                    json={"spans": spans[offset : offset + 100]},
+                ).status_code
+                == 200
+            )
         assert (
             client.post(
                 base + "/evidence/ingest",

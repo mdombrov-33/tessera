@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
+from tessera_backend.api.analysis.routes import analysis_router
 from tessera_backend.api.browser_session import BrowserSession
 from tessera_backend.api.errors import register_error_handlers
 from tessera_backend.api.evidence.otlp import otlp_router
@@ -20,6 +21,7 @@ from tessera_backend.api.middleware.security import (
     register_personal_origin,
     register_shared_origin,
 )
+from tessera_backend.domains.analysis.service import AnalysisService
 from tessera_backend.domains.evidence.captures import CaptureService
 from tessera_backend.domains.evidence.otlp import OtlpService
 from tessera_backend.domains.evidence.service import EvidenceService
@@ -77,6 +79,7 @@ def create_app(
         else:
             register_shared_origin(app, public_origin)
         app.include_router(identity_router(identity, sessions, credentials, browser, mode))
+        app.include_router(analysis_router(AnalysisService(identity_engine), browser))
         app.include_router(
             evidence_router(
                 EvidenceService(identity_engine),

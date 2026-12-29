@@ -5,7 +5,7 @@ test("opens the real personal project and retains its scope in the URL", async (
 }) => {
 	await page.goto("/");
 	await expect(
-		page.getByRole("heading", { name: "A place to begin" }),
+		page.getByRole("heading", { name: "Project overview" }),
 	).toBeVisible();
 	await expect(page).toHaveURL(/\/projects\/[^/]+\/environments\/[^/]+/);
 	await page.keyboard.press("Tab");
@@ -22,6 +22,9 @@ test("shows loading and recovers from a failed identity request", async ({
 		release = resolve;
 	});
 	let requests = 0;
+	await page.route("**/evidence/traces?*", (route) =>
+		route.fulfill({ json: [] }),
+	);
 	await page.route("**/identity/me", async (route) => {
 		requests += 1;
 		if (requests === 1) {
@@ -57,6 +60,9 @@ test("signs in and selects an authorized shared environment", async ({
 	page,
 }) => {
 	let signedIn = false;
+	await page.route("**/evidence/traces?*", (route) =>
+		route.fulfill({ json: [] }),
+	);
 	await page.route("**/identity/me", async (route) => {
 		if (!signedIn)
 			await route.fulfill({
@@ -134,5 +140,48 @@ test("explains when a shared user has no accessible environments", async ({
 		page.getByText(
 			"No accessible project environments are available. Contact your workspace owner.",
 		),
+	).toBeVisible();
+});
+
+test("switches without reloading, remembers trace selection and persists appearance", async ({
+	page,
+}) => {
+	let documents = 0;
+	page.on("request", (r) => {
+		if (r.resourceType() === "document") documents++;
+	});
+	await page.route("**/identity/me", (r) =>
+		r.fulfill({
+			json: { actor_id: "local", project_id: "example", environment_id: "dev" },
+		}),
+	);
+	await page.route("**/api/v1/**", (r) =>
+		r.fulfill({
+			json: r.request().url().includes("/traces?")
+				? [{ id: "001", outcome: "failed" }]
+				: r.request().url().includes("/traces/001?")
+					? { id: "001", outcome: "failed" }
+					: [],
+		}),
+	);
+	await page.goto("/");
+	const nav = page.getByRole("navigation");
+	await nav.getByText("Explore").click();
+	await page.getByRole("link", { name: "001", exact: true }).click();
+	await expect(page).toHaveURL(/trace=001/);
+	await nav.getByText("Analyze").click();
+	await expect(
+		page.getByText("No studies yet. Start one below."),
+	).toBeVisible();
+	await nav.getByText("Explore").click();
+	await expect(page).toHaveURL(/trace=001/);
+	expect(documents).toBe(1);
+	await page.keyboard.press("Control+k");
+	await page.getByText("Settings · Appearance").click();
+	await page.getByRole("button", { name: "Paper" }).click();
+	await page.reload();
+	await expect(page.locator("html")).toHaveAttribute("data-theme", "Paper");
+	await expect(
+		page.getByRole("region", { name: "Trace details" }).getByText("001"),
 	).toBeVisible();
 });

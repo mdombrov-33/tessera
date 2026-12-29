@@ -28,12 +28,12 @@ export function SignIn() {
 		});
 	}
 	return (
-		<section className="max-w-sm py-12">
+		<section className="max-w-sm mx-auto py-12">
 			<h2 className="mb-3 font-editorial text-2xl font-bold">
 				Sign in to your workspace
 			</h2>
 			<p className="mb-6 text-sm text-body-muted">
-				Use the account provided by your workspace owner.
+				{window.location.host} · Use your workspace account.
 			</p>
 			<form onSubmit={submit} className="grid gap-4">
 				<label className="grid gap-2 text-sm font-bold" htmlFor="username">
@@ -58,14 +58,14 @@ export function SignIn() {
 					/>
 				</label>
 				{login.isError && (
-					<p role="alert" className="text-sm text-red-800">
+					<p role="alert" className="text-sm text-destructive">
 						{login.error.message}
 					</p>
 				)}
 				<Button
 					type="submit"
 					disabled={login.isPending}
-					className="h-auto w-fit rounded-none bg-ink px-[17px] py-[11px] text-white hover:bg-[#44483a]"
+					className="w-full h-10"
 				>
 					{login.isPending ? "Signing in…" : "Sign in"}
 				</Button>

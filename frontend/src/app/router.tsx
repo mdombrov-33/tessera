@@ -2,12 +2,13 @@ import {
 	createRootRoute,
 	createRoute,
 	createRouter,
+	lazyRouteComponent,
 } from "@tanstack/react-router";
-import { WorkbenchShell } from "@/components/layout/workbench-shell";
-import { Explore } from "@/features/explore/explore";
-import { ProjectOverview } from "@/features/workbench/project-overview";
 
-const rootRoute = createRootRoute({ component: WorkbenchShell });
+import { ProjectOverview } from "@/features/workbench/project-overview";
+import { Workspace } from "@/features/workbench/workspace";
+
+const rootRoute = createRootRoute({ component: Workspace });
 const indexRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/",
@@ -21,10 +22,40 @@ const scopeRoute = createRoute({
 const exploreRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/projects/$projectId/environments/$environmentId/explore",
-	component: Explore,
+	component: lazyRouteComponent(
+		() => import("@/features/explore/explore"),
+		"Explore",
+	),
+});
+const analyzeRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/projects/$projectId/environments/$environmentId/analyze",
+	component: lazyRouteComponent(
+		() => import("@/features/analysis/analyze"),
+		"Analyze",
+	),
 });
 export const router = createRouter({
-	routeTree: rootRoute.addChildren([indexRoute, scopeRoute, exploreRoute]),
+	scrollRestoration: true,
+	parseSearch: (raw) => {
+		const values: Record<string, string> = Object.create(null);
+		new URLSearchParams(raw).forEach((value, key) => {
+			values[key] = value;
+		});
+		return values;
+	},
+	stringifySearch: (values) => {
+		const params = new URLSearchParams();
+		for (const [key, value] of Object.entries(values))
+			if (value != null) params.set(key, String(value));
+		return params.size ? `?${params.toString()}` : "";
+	},
+	routeTree: rootRoute.addChildren([
+		indexRoute,
+		scopeRoute,
+		exploreRoute,
+		analyzeRoute,
+	]),
 	defaultNotFoundComponent: () => (
 		<main id="main-content" className="p-10">
 			<h1 className="font-editorial text-4xl font-bold">Page not found</h1>

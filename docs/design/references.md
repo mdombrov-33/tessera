@@ -1,6 +1,6 @@
 # Visual references
 
-The following generated conceptual mockups are design references, not screenshots of an implemented product. Example data, model names, metrics, labels and UI artifacts are fictional. The Paper concept is authoritative for the default workbench direction; the CLI reference informs terminal presentation. Final typography, icon/mark geometry and accessibility-tested color combinations remain open.
+The following generated conceptual mockups are design references, not screenshots of an implemented product. Example data, model names, metrics, labels and UI artifacts are fictional. The Paper concept guides the light theme, information density and pane relationships. [ADR 057](../adr/057-one-identity-for-workbench-and-cli.md) sets Graphite as the workbench default; the CLI reference informs terminal presentation. Final typography, icon/mark geometry and accessibility-tested color combinations remain open.
 
 ## Approved direction: Paper workbench
 
