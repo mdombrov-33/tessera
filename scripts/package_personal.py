@@ -64,9 +64,12 @@ def package(bundle, assets, version):
             cwd=source,
             check=True,
         )
-    script = "install.ps1" if system == "windows" else "install.sh"
-    install = (ROOT / "scripts" / script).read_text().replace("@VERSION@", version)
-    (assets / script).write_text(install)
+    scripts = ["install.sh"]
+    if system == "windows":
+        scripts.append("install.ps1")
+    for script in scripts:
+        install = (ROOT / "scripts" / script).read_text().replace("@VERSION@", version)
+        (assets / script).write_text(install)
     checksums = [
         f"{hashlib.sha256(item.read_bytes()).hexdigest()}  {item.name}"
         for item in sorted(assets.iterdir())

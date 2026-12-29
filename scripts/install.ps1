@@ -1,5 +1,15 @@
 param([string]$LocalAssets)
 $ErrorActionPreference = 'Stop'
+function Get-TesseraDigest([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '')
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
 $version = '@VERSION@'
 if ($version -notmatch '^v\d+\.\d+\.\d+-alpha\.\d+$') { throw 'Use the installer from a Tessera release.' }
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
@@ -24,12 +34,12 @@ try {
     }
     $candidate = Join-Path $stage $asset
     $expected = @(Get-Content (Join-Path $stage $checksums) | Where-Object { $_.EndsWith("  $asset") })
-    $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $candidate).Hash
+    $digest = Get-TesseraDigest $candidate
     if ($expected.Count -ne 1 -or $expected[0] -ne "$digest  $asset") { throw 'Tessera checksum mismatch.' }
     if ((& $candidate --version) -ne "tessera version $($version.Substring(1))") { throw 'Unexpected Tessera version.' }
     if (Test-Path -LiteralPath $target) {
         if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Check the existing executable path.' }
-        if ((Get-FileHash -LiteralPath $target).Hash -ne $digest) { throw 'A different Tessera executable is installed.' }
+        if ((Get-TesseraDigest $target) -ne $digest) { throw 'A different Tessera executable is installed.' }
     } else {
         [IO.File]::Move($candidate, $target)
     }

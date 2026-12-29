@@ -99,9 +99,9 @@ jobs:
           sha256sum -c "$checksums"
           command=$(printf 'eval "$(curl -fsSL https://github.com/%s/releases/download/%s/install.sh)"' "$GH_REPO" "$VERSION")
           {
-            echo '## Install on macOS or Linux'
+            echo '## Install on macOS, Linux, WSL or Git Bash'
             echo
-            echo 'Run this in Zsh or Bash.'
+            echo 'Run this in Zsh, Bash or Git Bash. WSL installs the Linux build.'
             echo
             echo '```sh'
             echo "$command"
@@ -109,7 +109,7 @@ jobs:
             echo
             echo 'In your app directory, run `tessera init`. Tessera provides its own runtime.'
             echo
-            echo '## Install on Windows x64'
+            echo '## Install on Windows x64 with PowerShell'
             echo
             echo 'Run this in PowerShell.'
             echo

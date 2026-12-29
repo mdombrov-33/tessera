@@ -31,7 +31,7 @@ case "$1" in
 esac
 file="$ASSETS/${1##*/}"
 case "$file" in
-    *_standalone)
+    *_standalone|*_standalone.exe)
         if [ -f "$HOME/interrupt" ]; then
             rm "$HOME/interrupt"
             head -c 1024 "$file" > "$output"
@@ -46,7 +46,7 @@ esac
 cat "$file" > "$output"
 """)
     curl.chmod(0o755)
-    binary = next(assets.glob("tessera_*_standalone"))
+    binary = next(assets.glob("tessera_*_standalone*"))
     version = binary.name.split("_")[1]
     env = {
         "HOME": str(home),
@@ -55,6 +55,15 @@ cat "$file" > "$output"
         "VERSION": "v" + version,
         "ASSETS": str(assets),
     }
+    if os.name == "nt":
+        env.update(
+            HOME=home.as_posix(),
+            ASSETS=assets.as_posix(),
+            LOCALAPPDATA=str(home),
+            SystemRoot=os.environ["SystemRoot"],
+            SHELL="/bin/bash",
+            PATH=os.environ["PATH"],
+        )
     url = f"https://github.com/mdombrov-33/tessera/releases/download/v{version}/install.sh"
     command = f'eval "$(curl -fsSL {url})"'
 
@@ -70,6 +79,8 @@ cat "$file" > "$output"
         )
 
     installed = home / ".local/share/tessera/bin/tessera"
+    if os.name == "nt":
+        installed = home / "Tessera/bin/tessera.exe"
     (home / "interrupt").touch()
     if run(command).returncode == 0 or installed.exists():
         raise RuntimeError("Interrupted installation succeeded")
@@ -125,6 +136,9 @@ def smoke(assets):
         home = Path(folder).resolve()
         if windows:
             binary = install_windows(assets, home)
+            git_home = home / "git-bash"
+            git_home.mkdir()
+            install(assets, git_home, r"C:\Program Files\Git\bin\bash.exe")
         else:
             bash_home = home / "zsh"
             bash_home.mkdir()
@@ -157,6 +171,9 @@ def smoke(assets):
                 timeout=90,
             )
             if (result.returncode == 0) != expect_success:
+                log = home / ".tessera-personal/runtime.log"
+                if log.exists():
+                    print(log.read_text(errors="replace")[-2000:])
                 raise RuntimeError(
                     f"Unexpected tessera {args[0]} result: {result.stderr}"
                 )

@@ -6,7 +6,7 @@ The [personal installation interaction design](../design/cli.md) proposes the se
 
 ## Standalone builds
 
-The [onboarding work](../../harness/plans/active/FND-005.md) targets macOS and Linux on ARM64 and AMD64, plus Windows x64. Once published, the release page provides one install command for Bash and Zsh on macOS and Linux and one for PowerShell on Windows. It downloads the versioned executable, verifies its checksum and activates the command in the current terminal and future sessions. Run the same command again to resume an interrupted download. The installer refuses to overwrite a different executable.
+The [onboarding work](../../harness/plans/active/FND-005.md) targets macOS and Linux on ARM64 and AMD64, plus Windows x64. Once published, the release page provides one install command for Bash and Zsh on macOS, Linux and WSL, and Git Bash on Windows x64. PowerShell has its own installer. It downloads the versioned executable, verifies its checksum and activates the command in the current terminal and future sessions. Run the same command again to resume an interrupted download. The installer refuses to overwrite a different executable.
 
 Contributors can run `make personal VERSION=v0.1.0-alpha.2` on macOS and Linux. The Windows job uses MSVC to build pgvector against the pinned PostgreSQL distribution. The [build matrix](../../.github/workflows/personal.yml) runs package smoke tests in disposable homes.
 

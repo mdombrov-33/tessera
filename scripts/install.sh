@@ -8,11 +8,13 @@ if ! printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+
   echo "Use the installer from a Tessera release." >&2
   exit 1
 fi
+suffix=
 case "$(uname -s):$(uname -m)" in
   Darwin:arm64) platform=darwin_arm64 ;;
   Darwin:x86_64) platform=darwin_amd64 ;;
   Linux:x86_64) platform=linux_amd64 ;;
   Linux:aarch64|Linux:arm64) platform=linux_arm64 ;;
+  MINGW*:x86_64|MSYS*:x86_64) platform=windows_amd64; suffix=.exe ;;
   *) echo "Unsupported Tessera platform." >&2; exit 1 ;;
 esac
 case "${SHELL##*/}" in
@@ -29,8 +31,14 @@ case "${SHELL##*/}" in
   *) echo "Use Bash or Zsh to install Tessera." >&2; exit 1 ;;
 esac
 base="https://github.com/mdombrov-33/tessera/releases/download/$version"
-asset="tessera_${version#v}_${platform}_standalone"
+asset="tessera_${version#v}_${platform}_standalone${suffix}"
+line='export PATH="$HOME/.local/share/tessera/bin:$PATH"'
 bin="$HOME/.local/share/tessera/bin"
+if [ "$platform" = windows_amd64 ]; then
+  bin="$(cygpath -u "$LOCALAPPDATA")/Tessera/bin"
+  line='export PATH="$(cygpath -u "$LOCALAPPDATA")/Tessera/bin:$PATH"'
+fi
+target="$bin/tessera$suffix"
 mkdir -p "$bin"
 tmp=$(mktemp -d "$bin/.tessera.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -72,15 +80,14 @@ if [ "$("$tmp/$asset" --version)" != "tessera version ${version#v}" ]; then
   echo "The executable does not match this release." >&2
   exit 1
 fi
-if [ -L "$bin/tessera" ] || { [ -e "$bin/tessera" ] && [ ! -f "$bin/tessera" ]; }; then
-  echo "Cannot replace $bin/tessera. Check the existing path." >&2
+if [ -L "$target" ] || { [ -e "$target" ] && [ ! -f "$target" ]; }; then
+  echo "Cannot replace $target. Check the existing path." >&2
   exit 1
 fi
-if [ -f "$bin/tessera" ] && ! cmp -s "$bin/tessera" "$tmp/$asset"; then
+if [ -f "$target" ] && ! cmp -s "$target" "$tmp/$asset"; then
   echo "A different Tessera executable is installed. Keep it until a migration is available." >&2
   exit 1
 fi
-line='export PATH="$HOME/.local/share/tessera/bin:$PATH"'
 enable_path() {
   if [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; then
     echo "Check $1 before installing." >&2
@@ -94,7 +101,7 @@ enable_path "$profile"
 if [ "${SHELL##*/}" = bash ]; then
   enable_path "$HOME/.bashrc"
 fi
-mv -f "$tmp/$asset" "$bin/tessera"
+mv -f "$tmp/$asset" "$target"
 printf 'Installed Tessera %s.\n' "$version"
 TESSERA_INSTALL
 case $? in
@@ -103,9 +110,14 @@ case $? in
 esac
 
 # When sourced, activate the verified binary in this terminal too.
-export PATH="$HOME/.local/share/tessera/bin:$PATH"
+case "$(uname -s)" in
+  MINGW*|MSYS*) tessera_bin="$(cygpath -u "$LOCALAPPDATA")/Tessera/bin" ;;
+  *) tessera_bin="$HOME/.local/share/tessera/bin" ;;
+esac
+export PATH="$tessera_bin:$PATH"
 hash -r
-if [ "$(command -v tessera)" != "$HOME/.local/share/tessera/bin/tessera" ]; then
+resolved=$(command -v tessera)
+if [ "$resolved" != "$tessera_bin/tessera" ] && [ "$resolved" != "$tessera_bin/tessera.exe" ]; then
   echo "Another command named tessera takes precedence. Check type -a tessera." >&2
   return 1 2>/dev/null || exit 1
 fi
