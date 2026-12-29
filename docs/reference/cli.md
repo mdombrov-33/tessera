@@ -10,6 +10,12 @@ The [onboarding work](../../harness/plans/active/FND-005.md) targets macOS and L
 
 Contributors can run `make personal VERSION=v0.1.0-alpha.2` on macOS and Linux. The Windows job uses MSVC to build pgvector against the pinned PostgreSQL distribution. The [build matrix](../../.github/workflows/personal.yml) runs package smoke tests in disposable homes.
 
+### Publish a prerelease
+
+Set the candidate version in [backend.yml](../../.github/workflows/backend.yml) before merging into `dev`. After review and a successful `dev` run, use a clean checkout of that commit and run `make release VERSION=v0.1.0-alpha.2` with authenticated GitHub CLI access. This pushes the release tag. The [release workflow](../../.github/workflows/release.yml) builds the Compose package, verifies the five standalone packages from that exact `dev` run and publishes the prerelease. Merge alone runs CI.
+
+The standalone packages expire after 14 days. If they expire, rerun the checks for the same `dev` commit before tagging. If a tag already exists, rerun its release workflow after the checks pass.
+
 The native service uses an owner-only Unix socket on macOS and Linux. Windows uses a private installation directory and SCRAM authentication over IPv4 loopback. Browser trust is separate from CLI verification. On Linux the current Chromium trust path requires NSS certutil. Windows uses the current user's TrustedPeople store for the localhost leaf. Native browser approval still needs testing on both platforms.
 
 In the application directory, run `tessera init`. Select Python, TypeScript or both, confirm the entry points and choose metadata or content capture. Review the files before connecting. The CLI starts the private workbench under `~/.tessera-personal` and offers to trust its localhost certificate. After approval it opens the project using a one-use login. Start the application normally. Explore checks for a first trace. Use `tessera doctor` for delivery status, `tessera open` to reopen and `tessera down` to stop.

@@ -67,4 +67,4 @@ jobs:
           name: tessera-${{ matrix.target }}
           path: dist/personal/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 14
