@@ -518,7 +518,7 @@
       "id": "ANA-001",
       "milestone": "M03",
       "title": "Study cohorts and provenance",
-      "status": "not-started",
+      "status": "in-progress",
       "depends_on": [
         "TRC-004"
       ],

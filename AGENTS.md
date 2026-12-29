@@ -8,7 +8,7 @@ Tessera is a self-hosted evaluation platform; target specifications are not ship
 - For feature work, use `just next` and `just feature <id>`; consult its plan, linked issue and specifications as needed. Record current scope, blockers and next action in the feature plan. [Workflow](docs/development/workflow.md) scales planning and handoff to the work.
 - Consult [verification](docs/development/verification.md) for applicable checks and [toolchain](docs/development/toolchain.md) when initializing, generating, migrating or managing dependencies. Use native tools; never hand-edit lockfiles, generated clients, schemas or migration identifiers. Report unavailable generators.
 - For backend module structure follow [backend architecture](docs/architecture/backend.md). For backend logging follow [operational logging](docs/development/logging.md).
-- For UI work follow [identity](docs/design/identity.md), [references](docs/design/references.md) and actual browser review. For evaluation or statistical work consult [methodology](docs/methodology/README.md).
+- For UI work follow [identity](docs/design/identity.md) and [references](docs/design/references.md). Design the complete user flow, inspect and reuse suitable existing shadcn components, and review the actual screens in a browser with realistic, isolated example data. Check populated, empty, loading and error states, keyboard interaction and responsive layouts; refine the result rather than stopping at functional markup. Record what was reviewed and any gaps. For evaluation or statistical work consult [methodology](docs/methodology/README.md).
 
 ## Invariants
 
