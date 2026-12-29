@@ -16,10 +16,10 @@ PLATFORMS = {
 }
 
 
-def verify(directory: Path, version: str, image: str) -> None:
+def verify(directory: Path, version: str, image: str | dict[str, str]) -> None:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]*", version):
         raise ValueError("invalid candidate version")
-    if not IMAGE.fullmatch(image):
+    if isinstance(image, str) and not IMAGE.fullmatch(image):
         raise ValueError("image must be a registry reference pinned by sha256 digest")
 
     expected = {
@@ -60,7 +60,9 @@ def verify(directory: Path, version: str, image: str) -> None:
                 if extracted is None:
                     raise ValueError(f"cannot read executable: {name}")
                 binary = extracted.read()
-        if image.encode() not in binary:
+        arch = name.removesuffix(".tar.gz").removesuffix(".zip").rsplit("_", 1)[1]
+        reference = image if isinstance(image, str) else image[arch]
+        if reference.encode() not in binary:
             raise ValueError(
                 f"candidate image reference missing from executable: {name}"
             )

@@ -227,6 +227,13 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	}
 	if automatic {
 		field(out, "Bun preload", "Create bunfig.toml for supported model calls")
+	} else if opts.manual {
+		field(out, "Integration", "Explicit steps via tessera/trace.mjs")
+	} else {
+		field(out, "Integration", "Use tessera run with Node or Bun, or add explicit steps")
+	}
+	if !opts.manual {
+		fmt.Fprintln(out, "Automatic capture covers non-streaming OpenAI and OpenRouter text chat via fetch.")
 	}
 	if !opts.yes {
 		var approve bool
@@ -399,6 +406,6 @@ func showConnection(cmd *cobra.Command, c connection) error {
 	} else {
 		fmt.Fprintln(out, "For Node or Bun, run tessera run -- <app command> or import ./tessera/trace.mjs.")
 	}
-	fmt.Fprintln(out, "Use tessera open to inspect the latest trace.")
+	fmt.Fprintln(out, "Make a request in your app, then use tessera open to inspect the latest trace.")
 	return nil
 }

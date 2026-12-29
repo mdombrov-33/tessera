@@ -23,7 +23,7 @@ func initCommand(check func(context.Context, string) (string, error), start func
 	var port int
 	init := &cobra.Command{
 		Use:   "init",
-		Short: "Prepare a Tessera workspace and local installation",
+		Short: "Connect this application to a local Tessera workbench",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var password string

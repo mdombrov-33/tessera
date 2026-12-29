@@ -37,9 +37,10 @@ func ValidateCredentials(username, password string) error {
 var imageIDPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 var registryImagePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$`)
 
-// Release builds embed a registry reference and digest through the linker.
+// Release builds embed a pinned registry image or a verified GitHub runtime archive.
 var releaseImage string
 var releaseBuild string
+var releaseRuntime string
 
 func validImage(image string) bool {
 	return imageIDPattern.MatchString(image) || registryImagePattern.MatchString(image)
@@ -60,6 +61,7 @@ func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 		}
 	}
 	image := "tessera:local"
+	var archive string
 	if directory != "" {
 		saved, err := readManifest(directory)
 		if err != nil {
@@ -67,6 +69,14 @@ func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 		}
 		if saved.Image != "" {
 			image = saved.Image
+			archive = saved.Runtime
+		}
+	} else if releaseRuntime != "" {
+		archive = releaseRuntime
+		var err error
+		image, err = runtimeImage(archive)
+		if err != nil {
+			return "", err
 		}
 	} else if releaseImage != "" {
 		if !registryImagePattern.MatchString(releaseImage) {
@@ -77,6 +87,13 @@ func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
 		return "", errors.New("this CLI was built without a release image reference")
 	}
 	output, err := exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+	if err != nil && archive != "" {
+		fmt.Fprintln(os.Stderr, "Downloading the matching Tessera runtime from GitHub…")
+		if err := loadRuntime(ctx, archive); err != nil {
+			return "", err
+		}
+		output, err = exec.CommandContext(ctx, "docker", "image", "inspect", image, "--format", "{{.Id}}").Output()
+	}
 	if err != nil && registryImagePattern.MatchString(image) {
 		if err := exec.CommandContext(ctx, "docker", "pull", image).Run(); err != nil {
 			return "", errors.New("could not download the installation's application image; check Docker and network access, then retry")
