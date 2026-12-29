@@ -94,3 +94,8 @@ jobs:
         env:
           TESSERA_TEST_DATABASE_URL: postgresql://tessera:tessera_dev@127.0.0.1:5432/tessera_test
         run: just test-integration
+
+  personal:
+    uses: ./.github/workflows/personal.yml
+    with:
+      version: v0.1.0-alpha.2

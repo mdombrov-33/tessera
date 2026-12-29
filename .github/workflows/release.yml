@@ -49,8 +49,13 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  personal:
+    uses: ./.github/workflows/personal.yml
+    with:
+      version: ${{ github.ref_name }}
+
   publish:
-    needs: build
+    needs: [build, personal]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -59,6 +64,10 @@ jobs:
         with:
           name: release
           path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: tessera-darwin-arm64
+          path: personal
       - name: Verify and publish
         working-directory: release
         env:
@@ -66,7 +75,28 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ github.ref_name }}
         run: |
-          sha256sum -c "tessera_${VERSION#v}_checksums.txt"
+          checksums="tessera_${VERSION#v}_checksums.txt"
+          sha256sum -c "$checksums"
+          (cd ../personal && sha256sum -c "$checksums")
+          binary="tessera_${VERSION#v}_darwin_arm64_standalone"
+          test ! -e "$binary"
+          test ! -e install.sh
+          cp "../personal/$binary" ../personal/install.sh .
+          cat "../personal/$checksums" >> "$checksums"
+          sha256sum -c "$checksums"
+          command=$(printf 'eval "$(curl -fsSL https://github.com/%s/releases/download/%s/install.sh)"' "$GH_REPO" "$VERSION")
+          {
+            echo '## Install on Apple Silicon'
+            echo
+            echo 'Run this in Zsh or Bash.'
+            echo
+            echo '```sh'
+            echo "$command"
+            echo '```'
+            echo
+            echo 'In your app directory, run `tessera init`. Tessera provides its own runtime.'
+            echo 'The other platform archives use Docker Compose.'
+          } > ../notes.md
           gh release create "$VERSION" --verify-tag --prerelease --title "Tessera $VERSION" \
-            --notes "Local LLM tracing with Tessera. See the README at this tag for installation and supported integrations." \
+            --notes-file ../notes.md \
             ./*

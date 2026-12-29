@@ -20,6 +20,12 @@ func Up(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("installation setup is incomplete or invalid; run tessera doctor: %w", err)
 	}
+	if saved.Native {
+		if err := startNative(ctx, path, saved, ""); err != nil {
+			return "", err
+		}
+		return WorkbenchURL(saved.Port), nil
+	}
 	certificate, err := os.ReadFile(filepath.Join(path, localCAFile))
 	if err != nil {
 		return "", errors.New("saved local CA is unavailable; resume tessera init with the original paths, or restore the saved certificate")

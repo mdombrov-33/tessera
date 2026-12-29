@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,9 @@ import (
 	"github.com/mdombrov-33/tessera/cli/internal/workspace"
 	"github.com/spf13/cobra"
 )
+
+//go:embed trace.py
+var pythonIntegration []byte
 
 //go:embed trace.mjs
 var integration []byte
@@ -52,10 +56,17 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	}
 	if fresh {
 		port = opts.port
+		if installation.NativeBuild() && !cmd.Flags().Changed("port") {
+			port, err = installation.AvailablePort(port)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	if port < 1 || port > 65535 || cmd.Flags().Changed("port") && port != opts.port {
 		return errors.New("invalid port or port differs from installation")
 	}
+	standalone := fresh && installation.NativeBuild() || !fresh && installation.Standalone(directory)
 	origin := installation.WorkbenchURL(port)
 	if !fresh {
 		if _, err := os.Stat(filepath.Join(directory, "local-ca.crt")); errors.Is(err, os.ErrNotExist) && first != path {
@@ -95,9 +106,23 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			}
 		}
 	}
-	automatic := !opts.manual && supportsBun(filepath.Dir(path))
-	if pending {
-		automatic = saved.Automatic
+	if !opts.yes {
+		if _, ok := terminal(os.Stdin); !ok {
+			return errors.New("use an interactive terminal or --yes with TESSERA_OWNER_PASSWORD")
+		}
+		if _, ok := terminal(out); !ok {
+			return errors.New("interactive setup requires terminal output")
+		}
+	}
+	plan := saved.Plan
+	if !pending {
+		plan, err = chooseIntegrations(cmd, filepath.Dir(path), opts)
+		if err != nil {
+			return err
+		}
+	} else if !plan.Python && !plan.TypeScript {
+		plan.TypeScript, plan.Bun = true, saved.Automatic
+		saved.Plan = plan
 	}
 	if err := checkFiles(path, pending); err != nil {
 		return err
@@ -124,36 +149,35 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			if err := writeFiles(saved); err != nil {
 				return err
 			}
-			return showConnection(cmd, saved)
+			return finishConnection(cmd, saved, opts.yes)
 		}
 	}
 	password := os.Getenv("TESSERA_OWNER_PASSWORD")
+	if standalone {
+		password = rand.Text()
+	}
 	if !opts.yes {
-		if _, ok := terminal(os.Stdin); !ok {
-			return errors.New("use an interactive terminal or --yes with TESSERA_OWNER_PASSWORD")
-		}
-		if _, ok := terminal(out); !ok {
-			return errors.New("interactive setup requires terminal output")
-		}
-		password = ""
-		prompt := "Enter your existing owner password"
-		if fresh {
-			prompt = "Choose an owner password (at least 12 characters)"
-		}
-		if err := runSetupPrompt(cmd, huh.NewInput().Title(prompt).EchoMode(huh.EchoModePassword).Value(&password)); err != nil {
-			return err
-		}
-		if fresh {
-			var confirm string
-			if err := runSetupPrompt(cmd, huh.NewInput().Title("Confirm owner password").EchoMode(huh.EchoModePassword).Value(&confirm)); err != nil {
+		if !standalone {
+			password = ""
+			prompt := "Enter your existing owner password"
+			if fresh {
+				prompt = "Choose an owner password (at least 12 characters)"
+			}
+			if err := runSetupPrompt(cmd, huh.NewInput().Title(prompt).EchoMode(huh.EchoModePassword).Value(&password)); err != nil {
 				return err
 			}
-			if confirm != password {
-				return errors.New("passwords do not match")
+			if fresh {
+				var confirm string
+				if err := runSetupPrompt(cmd, huh.NewInput().Title("Confirm owner password").EchoMode(huh.EchoModePassword).Value(&confirm)); err != nil {
+					return err
+				}
+				if confirm != password {
+					return errors.New("passwords do not match")
+				}
 			}
 		}
 	}
-	if err := installation.ValidateCredentials("owner", password); err != nil {
+	if err := installation.ValidateCredentials("owner", password); err != nil && !standalone {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 12*time.Minute)
@@ -202,7 +226,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			}
 		}
 		if !opts.capture {
-			if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Capture model inputs, outputs and tool data?").Description("Use only approved development data. Metadata is collected either way.").Affirmative("Capture content").Negative("Metadata only").Value(&opts.capture)); err != nil {
+			if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Include prompts and replies?").Description("Metadata records timing and outcome. Content also includes the actual messages and answers. Use approved development data.").Affirmative("Capture content").Negative("Metadata only").Value(&opts.capture)); err != nil {
 				return err
 			}
 		}
@@ -221,19 +245,12 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		mode = "Metadata and content"
 	}
 	field(out, "Capture", mode)
-	field(out, "Files", "tessera/connection.json, trace.mjs, trace.d.mts, private connection")
+	plan.review(cmd)
 	if fresh {
 		field(out, "Installation", "Create local services, storage and owner account")
 	}
-	if automatic {
-		field(out, "Bun preload", "Create bunfig.toml for supported model calls")
-	} else if opts.manual {
-		field(out, "Integration", "Explicit steps via tessera/trace.mjs")
-	} else {
-		field(out, "Integration", "Use tessera run with Node or Bun, or add explicit steps")
-	}
 	if !opts.manual {
-		fmt.Fprintln(out, "Automatic capture covers non-streaming OpenAI and OpenRouter text chat via fetch.")
+		fmt.Fprintln(out, "Automatic capture supports non-streaming text calls to OpenAI, OpenRouter and Anthropic.")
 	}
 	if !opts.yes {
 		var approve bool
@@ -256,7 +273,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			return err
 		}
 		if fresh {
-			if _, err := workspace.Create(path); err != nil {
+			if _, err := workspace.CreateApplication(path); err != nil {
 				return err
 			}
 			if _, err := installation.Create(directory, path, port, image); err != nil {
@@ -282,12 +299,12 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			}
 		}
 	} else if !pending {
-		if _, err := workspace.Create(path); err != nil {
+		if _, err := workspace.CreateApplication(path); err != nil {
 			return err
 		}
 	}
 	if !pending {
-		saved, err = newConnection(directory, path, origin, request, automatic)
+		saved, err = newConnection(directory, path, origin, request, plan)
 		if err != nil {
 			return err
 		}
@@ -301,6 +318,9 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	}
 	if err := writeFiles(saved); err != nil {
 		return fmt.Errorf("connection files incomplete; rerun tessera init: %w", err)
+	}
+	if standalone {
+		return finishConnection(cmd, saved, opts.yes)
 	}
 	if err := showConnection(cmd, saved); err != nil {
 		return err
@@ -323,6 +343,16 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	return nil
 }
 
+func finishConnection(cmd *cobra.Command, c connection, quiet bool) error {
+	if err := showConnection(cmd, c); err != nil {
+		return err
+	}
+	if quiet || !installation.Standalone(c.Installation) {
+		return nil
+	}
+	return openBrowser(cmd, c, c.scope()+"/explore")
+}
+
 func supportsBun(root string) bool {
 	if _, err := os.Lstat(filepath.Join(root, "bunfig.toml")); !errors.Is(err, os.ErrNotExist) {
 		return false
@@ -339,7 +369,7 @@ func checkFiles(path string, pending bool) error {
 	if !pending {
 		return nil
 	}
-	for _, name := range []string{"trace.mjs", "trace.d.mts", ".local.json", "connection.json"} {
+	for _, name := range []string{"trace.py", "trace.mjs", "trace.d.mts", ".local.json", "connection.json"} {
 		info, err := os.Lstat(filepath.Join(path, name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -360,24 +390,22 @@ func writeFiles(c connection) error {
 	if err != nil {
 		return err
 	}
-	files := []struct {
+	type file struct {
 		path string
 		data []byte
-	}{
-		{filepath.Join(c.Workspace, ".local.json"), local},
-		{filepath.Join(c.Workspace, "trace.mjs"), integration},
-		{filepath.Join(c.Workspace, "trace.d.mts"), declarations},
 	}
-	if c.Automatic {
-		files = append(files, struct {
-			path string
-			data []byte
-		}{filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), []byte("preload = [\"./tessera/trace.mjs\"]\n")})
+	files := []file{{filepath.Join(c.Workspace, ".local.json"), local}}
+	if c.Plan.Python {
+		files = append(files, file{filepath.Join(c.Workspace, "trace.py"), pythonIntegration})
 	}
-	files = append(files, struct {
-		path string
-		data []byte
-	}{filepath.Join(c.Workspace, "connection.json"), public})
+	if c.Plan.TypeScript {
+		files = append(files, file{filepath.Join(c.Workspace, "trace.mjs"), integration},
+			file{filepath.Join(c.Workspace, "trace.d.mts"), declarations})
+	}
+	if c.Plan.Bun {
+		files = append(files, file{filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), []byte("preload = [\"./tessera/trace.mjs\"]\n")})
+	}
+	files = append(files, file{filepath.Join(c.Workspace, "connection.json"), public})
 	for _, item := range files {
 		out, err := os.OpenFile(item.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if errors.Is(err, os.ErrExist) {
@@ -395,17 +423,23 @@ func writeFiles(c connection) error {
 			return err
 		}
 	}
-	return nil
+	root := filepath.Dir(c.Workspace)
+	if err := applyImport(root, c.Plan.PythonEntry, c.Plan.PythonHash); err != nil {
+		return err
+	}
+	return applyImport(root, c.Plan.TypeScriptEntry, c.Plan.TypeScriptHash)
 }
 
 func showConnection(cmd *cobra.Command, c connection) error {
 	out := cmd.OutOrStdout()
 	field(out, "Explore", c.scope()+"/explore")
-	if c.Automatic {
-		fmt.Fprintln(out, "Run your Bun app normally. Supported model calls are traced automatically.")
-	} else {
-		fmt.Fprintln(out, "For Node or Bun, run tessera run -- <app command> or import ./tessera/trace.mjs.")
+	if c.Plan.Python && c.Plan.PythonEntry == "" {
+		field(out, "Python", "Add import tessera.trace to your entry point.")
 	}
-	fmt.Fprintln(out, "Make a request in your app, then use tessera open to inspect the latest trace.")
+	if c.Plan.TypeScript && !c.Automatic && c.Plan.TypeScriptEntry == "" {
+		field(out, "TypeScript", "Import ./tessera/trace.mjs from your entry point.")
+	}
+	fmt.Fprintln(out, "Start your app as usual and make a supported model request.")
+	fmt.Fprintln(out, "Use tessera open to return to the latest trace.")
 	return nil
 }

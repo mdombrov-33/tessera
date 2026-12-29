@@ -20,11 +20,14 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 	if err != nil {
 		return "", "", nil, err
 	}
-	root, err := parseLocalCA(data)
+	root, err := installationCertificate(directory, data)
 	if err != nil {
 		return "", "", nil, err
 	}
 	digest := sha256.Sum256(root.Raw)
+	if !root.IsCA && runtime.GOOS != "darwin" {
+		return "", "", nil, errors.New("automatic trust for a localhost certificate requires macOS")
+	}
 	var store string
 	var install func(context.Context) error
 	switch runtime.GOOS {
@@ -32,6 +35,9 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		store = "your macOS user keychain"
 		install = func(ctx context.Context) error {
 			const security = "/usr/bin/security"
+			if !checkWorkbench(ctx, directory, port) {
+				return errors.New("could not verify the pinned local service")
+			}
 			result, err := exec.CommandContext(ctx, security, "default-keychain", "-d", "user").Output()
 			if err != nil {
 				return fmt.Errorf("find the default user keychain: %w", err)
@@ -40,7 +46,11 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			if !filepath.IsAbs(keychain) {
 				return errors.New("macOS did not return a default user keychain path")
 			}
-			if err := runTrustTool(ctx, security, "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, path); err != nil {
+			args := []string{"add-trusted-cert", "-r", "trustRoot", "-p", "ssl"}
+			if !root.IsCA {
+				args = append(args, "-s", "localhost")
+			}
+			if err := runTrustTool(ctx, security, append(args, "-k", keychain, path)...); err != nil {
 				return err
 			}
 			url := fmt.Sprintf("https://localhost:%d", port)
@@ -63,6 +73,15 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
 	}
 	return path, store, install, nil
+}
+
+// BrowserTrusted checks the actual user trust policy, including expiration.
+func BrowserTrusted(ctx context.Context, directory string) bool {
+	if runtime.GOOS != "darwin" || !Standalone(directory) {
+		return false
+	}
+	return exec.CommandContext(ctx, "/usr/bin/security", "verify-cert", "-c",
+		filepath.Join(directory, localCAFile), "-p", "ssl", "-n", "localhost", "-L").Run() == nil
 }
 
 func installNSS(ctx context.Context, path, nickname string) error {

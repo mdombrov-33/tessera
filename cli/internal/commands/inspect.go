@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ var ErrNotReady = errors.New("installation checks did not establish readiness")
 func inspectionCommand(diagnostics bool) *cobra.Command {
 	name, description := "status", "Check whether the local workbench is ready"
 	if diagnostics {
-		name, description = "doctor", "Diagnose local installation and Docker problems"
+		name, description = "doctor", "Diagnose the local installation and application connection"
 	}
 	var directory string
 	var jsonOutput bool
@@ -33,6 +34,9 @@ func inspectionCommand(diagnostics bool) *cobra.Command {
 			defer cancel()
 			report := installation.Inspect(ctx, path, diagnostics)
 			if diagnostics {
+				if installation.Standalone(path) {
+					inspectConnection(ctx, &report)
+				}
 				return writeDoctor(cmd, report, jsonOutput)
 			}
 			return writeStatus(cmd, report.Status, jsonOutput)
@@ -41,6 +45,48 @@ func inspectionCommand(diagnostics bool) *cobra.Command {
 	cmd.Flags().StringVar(&directory, "installation-dir", "", "installation directory (default: ~/.tessera)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "write a JSON result")
 	return cmd
+}
+
+func inspectConnection(ctx context.Context, report *installation.Inspection) {
+	c, err := currentConnection()
+	if err != nil || c.Installation != report.Status.Installation {
+		return
+	}
+	add := func(name, result, detail string) {
+		report.Checks = append(report.Checks, installation.Check{Name: name, Result: result, Detail: detail})
+	}
+	if report.Status.State != "ready" {
+		add("connection", "unknown", "Start Tessera with tessera up and retry.")
+	} else if err := c.verify(ctx); err != nil {
+		add("connection", "fail", "The credential or environment was rejected. Verify the project and reconnect.")
+	} else {
+		add("connection", "pass", c.Request.ProjectName+" / "+c.Request.EnvironmentName)
+	}
+	file := privateFile(c.Installation, c.Workspace)
+	data, err := os.ReadFile(file + ".receipt")
+	if errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(file + ".loaded"); err == nil {
+			add("delivery", "unknown", "Tracing loaded. Make a supported request and check again.")
+		} else {
+			add("delivery", "unknown", "No integration has reported yet. Start your app and check the entry point.")
+		}
+		return
+	}
+	var receipt struct{ State string }
+	if err != nil || json.Unmarshal(data, &receipt) != nil {
+		add("delivery", "fail", "Cannot read the last delivery status.")
+		return
+	}
+	switch receipt.State {
+	case "accepted":
+		add("delivery", "pass", "The last trace was accepted. Run tessera open to inspect it.")
+	case "rejected":
+		add("delivery", "fail", "Tessera rejected the last trace. Check capture permissions and payload size.")
+	case "dropped":
+		add("delivery", "fail", "Delivery failed. Make another request with Tessera running.")
+	default:
+		add("delivery", "fail", "Unknown delivery status.")
+	}
 }
 
 func writeStatus(cmd *cobra.Command, status installation.Status, jsonOutput bool) error {
@@ -73,7 +119,9 @@ func writeStatus(cmd *cobra.Command, status installation.Status, jsonOutput bool
 		field(out, "Installation", status.Installation)
 		if status.Workspace != "" {
 			field(out, "Workspace", status.Workspace)
-			field(out, "Compose project", status.ComposeProject)
+			if status.ComposeProject != "" {
+				field(out, "Compose project", status.ComposeProject)
+			}
 		}
 		if status.WorkbenchURL != "" {
 			fmt.Fprintln(out)
@@ -126,7 +174,7 @@ func writeDoctor(cmd *cobra.Command, report installation.Inspection, jsonOutput 
 					label = strings.ToUpper(check.Name[:1]) + check.Name[1:]
 				}
 				fmt.Fprintf(out, "\n%-9s%s\n", strings.ToUpper(result), label)
-				if result != "pass" || check.Name == "services" {
+				if result != "pass" || check.Name == "services" || check.Name == "delivery" || check.Name == "connection" {
 					fmt.Fprintf(out, "         %s\n", check.Detail)
 				}
 			}

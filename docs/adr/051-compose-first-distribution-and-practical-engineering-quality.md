@@ -1,6 +1,6 @@
 # ADR 051: Compose-first distribution and practical engineering quality
 
-**Status:** Accepted (target architecture)
+**Status:** Accepted for Compose deployments. [ADR 058](058-standalone-personal-runtime.md) supersedes the personal default.
 
 Context: local and shared deployments need reliable, portable installation without mandatory infrastructure sprawl.
 

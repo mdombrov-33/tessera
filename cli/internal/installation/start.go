@@ -49,6 +49,29 @@ func validImage(image string) bool {
 // CheckPrerequisites resolves the exact local image for new installations.
 // Existing installations retain their recorded image across retries and restarts.
 func CheckPrerequisites(ctx context.Context, directory string) (string, error) {
+	return checkPrerequisites(ctx, directory, NativeBuild())
+}
+
+func CheckComposePrerequisites(ctx context.Context, directory string) (string, error) {
+	return checkPrerequisites(ctx, directory, false)
+}
+
+func checkPrerequisites(ctx context.Context, directory string, native bool) (string, error) {
+	if native && directory == "" {
+		return "native", nil
+	}
+	if directory != "" {
+		saved, err := readManifest(directory)
+		if err != nil {
+			return "", err
+		}
+		if saved.Native {
+			if !native {
+				return "", errors.New("select a Compose installation")
+			}
+			return "native", nil
+		}
+	}
 	for _, check := range []struct {
 		name string
 		args []string
@@ -139,6 +162,18 @@ func StartWithRecovery(ctx context.Context, directory, username, password string
 	path, err := filepath.Abs(directory)
 	if err != nil {
 		return fmt.Errorf("resolve installation directory: %w", err)
+	}
+	if NativeBuild() {
+		saved, err := readManifest(path)
+		if err != nil {
+			return err
+		}
+		if saved.Native {
+			if resetOwner || port != saved.Port {
+				return errors.New("standalone installation does not support this operation")
+			}
+			return startNative(ctx, path, saved, password)
+		}
 	}
 	if err := upgradePreviewCompose(path); err != nil {
 		return err
@@ -269,7 +304,7 @@ func Client(directory string) (*http.Client, error) {
 	if err != nil {
 		return nil, errors.New("missing saved local CA")
 	}
-	root, err := parseLocalCA(certificate)
+	root, err := installationCertificate(directory, certificate)
 	if err != nil {
 		return nil, err
 	}
@@ -318,6 +353,30 @@ func waitForHTTPS(ctx context.Context, port int, roots *x509.CertPool) error {
 }
 
 const localCAFile = "local-ca.crt"
+
+func installationCertificate(directory string, data []byte) (*x509.Certificate, error) {
+	saved, err := readManifest(directory)
+	if err != nil {
+		return nil, err
+	}
+	if !saved.Native {
+		return parseLocalCA(data)
+	}
+	block, rest := pem.Decode(data)
+	if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(rest)) != 0 {
+		return nil, errors.New("invalid local certificate")
+	}
+	leaf, err := x509.ParseCertificate(block.Bytes)
+	if err != nil || leaf.IsCA || !leaf.BasicConstraintsValid ||
+		len(leaf.DNSNames) != 1 || len(leaf.IPAddresses) != 0 || len(leaf.URIs) != 0 ||
+		len(leaf.EmailAddresses) != 0 || leaf.DNSNames[0] != "localhost" ||
+		leaf.KeyUsage != x509.KeyUsageDigitalSignature || len(leaf.ExtKeyUsage) != 1 ||
+		leaf.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth ||
+		leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) != nil {
+		return nil, errors.New("invalid standalone certificate")
+	}
+	return leaf, nil
+}
 
 func parseLocalCA(data []byte) (*x509.Certificate, error) {
 	block, rest := pem.Decode(data)

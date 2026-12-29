@@ -64,6 +64,22 @@ func Inspect(ctx context.Context, directory string, diagnostics bool) Inspection
 		add("installation", "fail", err.Error())
 	default:
 		status.Workspace = saved.Workspace
+		if saved.Native {
+			status.WorkbenchURL = WorkbenchURL(saved.Port)
+			status.Proxy = "direct"
+			status.Database = "private socket"
+			status.Migration = "checked at startup"
+			if checkWorkbench(ctx, directory, saved.Port) {
+				status.State, status.Application = "ready", "ready"
+				status.Detail = "The personal workbench responded over pinned HTTPS."
+				add("workbench", "pass", status.Detail)
+			} else {
+				status.State = "stopped"
+				status.Detail = "The personal workbench did not respond. Run tessera up."
+				add("workbench", "fail", status.Detail)
+			}
+			return report
+		}
 		status.ComposeProject = ProjectName(directory)
 		status.WorkbenchURL = WorkbenchURL(saved.Port)
 		add("installation", "pass", "Setup files found.")
@@ -295,7 +311,7 @@ func checkWorkbench(ctx context.Context, directory string, port int) bool {
 	if err != nil {
 		return false
 	}
-	root, err := parseLocalCA(data)
+	root, err := installationCertificate(directory, data)
 	if err != nil {
 		return false
 	}

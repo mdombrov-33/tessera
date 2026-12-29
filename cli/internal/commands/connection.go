@@ -26,6 +26,7 @@ type connection struct {
 	Origin       string                `json:"origin"`
 	Installation string                `json:"installation"`
 	Automatic    bool                  `json:"automatic"`
+	Plan         integrationPlan       `json:"plan"`
 }
 
 var errWorkbench = errors.New("could not reach the local installation")
@@ -51,11 +52,22 @@ func login(ctx context.Context, directory, origin, password string) (*ownerSessi
 	if err != nil {
 		return nil, err
 	}
-	response, err := apiClient.SignInWithResponse(ctx, api.LoginRequest{Username: "owner", Password: password})
+	username := "owner"
+	if installation.Standalone(directory) {
+		username = "tessera-local"
+		password, err = installation.Grant(directory)
+		if err != nil {
+			return nil, err
+		}
+	}
+	response, err := apiClient.SignInWithResponse(ctx, api.LoginRequest{Username: username, Password: password})
 	if err != nil {
 		return nil, errWorkbench
 	}
 	if response.JSON200 == nil {
+		if username == "tessera-local" {
+			return nil, errors.New("local sign-in was rejected; check tessera doctor and retry shortly")
+		}
 		return nil, errors.New("could not sign in to the local workbench; check the owner password and installation")
 	}
 	return &ownerSession{apiClient, response.JSON200.CsrfToken}, nil
@@ -206,14 +218,14 @@ func saveConnection(c connection) error {
 	return os.Link(file.Name(), path)
 }
 
-func newConnection(directory, workspace, origin string, request api.ConnectionRequest, automatic bool) (connection, error) {
+func newConnection(directory, workspace, origin string, request api.ConnectionRequest, plan integrationPlan) (connection, error) {
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return connection{}, err
 	}
 	token := hex.EncodeToString(secret)
 	request.TokenHash = fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
-	c := connection{request, token, workspace, origin, directory, automatic}
+	c := connection{request, token, workspace, origin, directory, plan.Bun || plan.TypeScriptEntry != "", plan}
 	if err := saveConnection(c); err != nil {
 		return connection{}, err
 	}

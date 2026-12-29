@@ -17,7 +17,25 @@ Repository-managed definitions will live here as their features become
 available. Keep credentials and personal configuration out of Git.
 `
 
+const applicationReadme = `# Tessera workspace
+
+Run tessera init from the application root to connect this checkout.
+Start the application normally and make a model request. Use tessera open
+to inspect traces and tessera doctor to check delivery.
+
+Keep .local.json, credentials and provider keys out of Git. Review
+connection.json for the project, environment and content capture policy.
+`
+
 func Create(directory string) (string, error) {
+    return create(directory, workspaceReadme)
+}
+
+func CreateApplication(directory string) (string, error) {
+    return create(directory, applicationReadme)
+}
+
+func create(directory, readme string) (string, error) {
 	if strings.TrimSpace(directory) == "" {
 		return "", errors.New("workspace directory must not be empty")
 	}
@@ -30,8 +48,8 @@ func Create(directory string) (string, error) {
 		return "", fmt.Errorf("create workspace %s (choose a new directory; existing files are never overwritten): %w", path, err)
 	}
 	files := []struct{ name, content string }{
-		{"README.md", workspaceReadme},
-		{".gitignore", ".local.json\n.env\n.env.*\n!.env.example\n"},
+		{"README.md", readme},
+		{".gitignore", "__pycache__/\n.local.json\n.env\n.env.*\n!.env.example\n"},
 	}
 	for _, file := range files {
 		name := filepath.Join(path, file.name)

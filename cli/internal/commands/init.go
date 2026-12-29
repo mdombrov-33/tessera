@@ -47,6 +47,9 @@ func initCommand(check func(context.Context, string) (string, error), start func
 			if app {
 				return initializeApp(cmd, check, start, appOptions{directory, installationDir, port, yes, capture, manual, project, environment})
 			}
+			if installation.NativeBuild() {
+				check = installation.CheckComposePrerequisites
+			}
 			if !yes {
 				choice, err := reviewSetup(cmd, directory, installationDir, port, resetOwner)
 				if err != nil || choice.directory == "" {
