@@ -7,6 +7,7 @@ import json
 import os
 import queue
 import re
+import socket
 import ssl
 import sys
 import threading
@@ -70,6 +71,10 @@ def _deliver(
             timeout=1,
         )
         try:
+            # The personal runtime binds only IPv4. A second connection
+            # attempt on localhost can exceed the bounded shutdown flush.
+            with socket.create_connection(("127.0.0.1", client.port), timeout=1) as sock:
+                client.sock = context.wrap_socket(sock, server_hostname=client.host)
             client.request(
                 "POST",
                 f"/api/v1/projects/{project}/evidence/ingest",
