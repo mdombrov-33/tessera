@@ -217,21 +217,23 @@ export function ProjectOverview() {
 								Evaluation work starts with evidence. Open Explore to inspect
 								captured traces in this environment.
 							</p>
-							<span className="mt-[23px] inline-block text-xs font-bold text-[#4b5628]">
-								More workspaces are coming
-							</span>
+							<div className="mt-6 flex flex-wrap gap-3">
+								<a
+									className="rounded-sm bg-ink px-4 py-2.5 text-sm font-medium text-white hover:bg-[#44483a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+									href={`/projects/${encodeURIComponent(project)}/environments/${encodeURIComponent(environment)}/explore`}
+								>
+									Explore traces
+								</a>
+								<a
+									className="rounded-sm border border-rule px-4 py-2.5 text-sm font-medium hover:bg-white/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+									href={`/projects/${encodeURIComponent(project)}/environments/${encodeURIComponent(environment)}/analyze`}
+								>
+									Open analysis
+								</a>
+							</div>
 						</div>
 					</section>
 				)}
-				<section className="pt-[30px]">
-					<h2 className="mb-3 text-[15px] font-bold">
-						Built for the work ahead
-					</h2>
-					<p className={stateText}>
-						More workspaces for analysis, evaluation and improvement will become
-						available as their capabilities are implemented.
-					</p>
-				</section>
 			</div>
 			<aside
 				className="border-t border-rule bg-inset px-5 py-[25px] min-[601px]:px-[26px] min-[601px]:py-[37px] min-[901px]:border-t-0 min-[901px]:border-l"

@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
 import type { paths } from "@/api/schema";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { getIdentity } from "@/features/identity/identity-api";
 import { ExplorerLayout } from "./layout";
 import { SpanDiagnostics } from "./span-diagnostics";
@@ -246,10 +248,14 @@ export function Explore() {
 	const sessionMismatch =
 		!!sessionId && !!shownTrace && shownTrace.session_id !== sessionId;
 	return (
-		<main id="main-content" tabIndex={-1} className="p-5 min-[601px]:p-9">
-			<header className="border-b border-rule pb-6">
+		<main
+			id="main-content"
+			tabIndex={-1}
+			className="p-5 min-[601px]:p-7 min-[901px]:flex min-[901px]:h-full min-[901px]:min-h-0 min-[901px]:flex-col"
+		>
+			<header className="shrink-0 border-b border-rule pb-4">
 				<p className="text-sm text-body-muted">Workspace / Explore</p>
-				<h1 className="mt-3 font-editorial text-4xl font-bold">
+				<h1 className="mt-2 font-editorial text-3xl font-bold">
 					Explore traces
 				</h1>
 				<p className="mt-2 text-sm text-body-muted">
@@ -257,12 +263,12 @@ export function Explore() {
 						? "Inspecting unscoped evidence: its environment is unknown."
 						: "Inspect evidence captured in this environment."}
 				</p>
-				<p className="mt-2 text-sm text-body-muted">
+				<p className="mt-1 text-xs text-body-muted">
 					Older evidence without an environment is available separately as
 					unscoped evidence.
 				</p>
 				<a
-					className="underline"
+					className="mt-2 inline-block text-xs text-body-muted underline underline-offset-2 hover:text-ink"
 					href={link({
 						scope: unscoped ? null : "unscoped",
 						trace: null,
@@ -281,104 +287,127 @@ export function Explore() {
 				hasSelection={!!traceId}
 				traces={
 					<section aria-label="Traces">
-						<h2 className="font-bold">Sessions</h2>
-						{sessions.isPending && <p role="status">Loading sessions…</p>}
-						{sessions.isError && <p role="alert">{sessions.error.message}</p>}
-						{sessions.data?.length === 0 && (
-							<p className="text-sm">No recorded sessions on this page.</p>
-						)}
-						<ul
-							className="max-h-48 overflow-y-auto border-b border-rule"
-							aria-label="Recorded sessions"
-						>
-							{sessions.data?.map((id) => (
-								<li key={id}>
-									<a
-										className="underline break-all"
-										href={link({
-											session: id,
-											after: null,
-											trace: null,
-											span: null,
-											capture: null,
-											spanAfter: null,
-										})}
-									>
-										{id}
-									</a>
-								</li>
-							))}
-						</ul>
-						{sessions.data?.length === 50 && (
-							<a
-								className="underline mr-4"
-								href={link({ sessionAfter: sessions.data[49] })}
+						<details open className="border-b border-rule pb-3">
+							<summary className="cursor-pointer text-sm font-semibold">
+								Sessions {sessions.data ? `(${sessions.data.length})` : ""}
+							</summary>
+							{sessions.isPending && <p role="status">Loading sessions…</p>}
+							{sessions.isError && <p role="alert">{sessions.error.message}</p>}
+							{sessions.data?.length === 0 && (
+								<p className="mt-2 text-sm text-body-muted">
+									No recorded sessions on this page.
+								</p>
+							)}
+							<ul
+								className="mt-3 flex max-h-32 flex-wrap gap-2 overflow-y-auto text-sm"
+								aria-label="Recorded sessions"
 							>
-								Next sessions
-							</a>
-						)}
-						{sessionAfter && (
-							<a className="underline" href={link({ sessionAfter: null })}>
-								First sessions
-							</a>
-						)}
-						{sessionId && (
-							<p className="mt-2 text-sm">
-								Session: {sessionId} ·{" "}
+								{sessions.data?.map((id) => (
+									<li key={id}>
+										<a
+											className="inline-block rounded-sm bg-[#e9e9dd] px-2.5 py-1 text-xs font-medium break-all text-[#3f4b28] hover:bg-[#dce3bc] focus-visible:outline-2 focus-visible:outline-focus"
+											href={link({
+												session: id,
+												after: null,
+												trace: null,
+												span: null,
+												capture: null,
+												spanAfter: null,
+											})}
+										>
+											{id}
+										</a>
+									</li>
+								))}
+							</ul>
+							{sessions.data?.length === 50 && (
 								<a
-									className="underline"
-									href={link({ session: null, after: null })}
+									className="underline mr-4"
+									href={link({ sessionAfter: sessions.data[49] })}
 								>
-									Show all traces
+									Next sessions
 								</a>
-							</p>
-						)}
-						<h2 className="font-bold">Traces</h2>
-						<form action={url.pathname} method="get" className="mt-3">
-							{unscoped && (
-								<input type="hidden" name="scope" value="unscoped" />
+							)}
+							{sessionAfter && (
+								<a className="underline" href={link({ sessionAfter: null })}>
+									First sessions
+								</a>
 							)}
 							{sessionId && (
-								<input type="hidden" name="session" value={sessionId} />
+								<p className="mt-2 text-sm">
+									Session: {sessionId} ·{" "}
+									<a
+										className="underline"
+										href={link({ session: null, after: null })}
+									>
+										Show all traces
+									</a>
+								</p>
 							)}
-							<label className="block text-sm">
-								Trace ID starts with{" "}
-								<input
-									className="block border border-rule w-full"
-									name="prefix"
-									defaultValue={prefix}
-								/>
-							</label>
-							<label className="block text-sm">
-								Execution status{" "}
-								<select
-									className="block border border-rule"
-									name="outcome"
-									defaultValue={outcome}
+						</details>
+						<h2 className="mt-4 font-editorial text-xl font-bold">Traces</h2>
+						<details className="mt-2 border-b border-rule pb-3">
+							<summary className="cursor-pointer text-xs font-semibold text-body-muted">
+								Filter or find a trace
+							</summary>
+							<form
+								action={url.pathname}
+								method="get"
+								className="mt-3 grid grid-cols-2 items-end gap-2"
+							>
+								{unscoped && (
+									<input type="hidden" name="scope" value="unscoped" />
+								)}
+								{sessionId && (
+									<input type="hidden" name="session" value={sessionId} />
+								)}
+								<label
+									htmlFor="trace-prefix"
+									className="block text-xs font-medium text-body-muted"
 								>
-									<option value="">Any</option>
-									<option value="unknown">Unknown</option>
-									<option value="running">Running</option>
-									<option value="succeeded">Succeeded</option>
-									<option value="failed">Failed</option>
-									<option value="cancelled">Cancelled</option>
-								</select>
-							</label>
-							<button className="underline" type="submit">
-								Apply filters
-							</button>
-						</form>
-						<TraceLookup
-							onOpen={(id) => {
-								window.location.href = link({
-									trace: id,
-									session: null,
-									capture: null,
-									span: null,
-									spanAfter: null,
-								});
-							}}
-						/>
+									Trace ID starts with{" "}
+									<Input
+										id="trace-prefix"
+										className="mt-1.5 h-9 rounded-sm bg-white"
+										name="prefix"
+										defaultValue={prefix}
+									/>
+								</label>
+								<label className="block text-xs font-medium text-body-muted">
+									Execution status{" "}
+									<select
+										className="mt-1.5 block h-9 w-full rounded-sm border border-rule bg-white px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-focus"
+										name="outcome"
+										defaultValue={outcome}
+									>
+										<option value="">Any</option>
+										<option value="unknown">Unknown</option>
+										<option value="running">Running</option>
+										<option value="succeeded">Succeeded</option>
+										<option value="failed">Failed</option>
+										<option value="cancelled">Cancelled</option>
+									</select>
+								</label>
+								<Button
+									className="col-span-2 justify-self-start rounded-sm"
+									variant="secondary"
+									type="submit"
+								>
+									Apply filters
+								</Button>
+							</form>
+							<TraceLookup
+								onOpen={(id) => {
+									window.location.href = link({
+										trace: id,
+										session: null,
+										capture: null,
+										span: null,
+										spanAfter: null,
+									});
+								}}
+							/>
+						</details>
 						{traces.isPending && <p role="status">Loading traces…</p>}
 						{traces.isError && <p role="alert">{traces.error.message}</p>}
 						{traces.data?.length === 0 && (
@@ -388,11 +417,14 @@ export function Explore() {
 									: "No matching traces in the selected scope."}
 							</p>
 						)}
-						<ul>
+						<ul className="mt-2">
 							{traces.data?.map((trace) => (
-								<li key={trace.id} className="border-b border-rule py-3">
+								<li
+									key={trace.id}
+									className={`border-b border-rule px-2 py-3 ${traceId === trace.id ? "border-l-2 border-l-[#677732] bg-[#e9edcf]" : "hover:bg-[#efeee6]"}`}
+								>
 									<a
-										className="font-mono text-sm break-all underline"
+										className="font-mono text-sm font-semibold break-all text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
 										href={link({
 											trace: trace.id,
 											capture: null,
@@ -402,10 +434,12 @@ export function Explore() {
 									>
 										{trace.id}
 									</a>
-									<p className="text-xs text-body-muted">
-										Execution: {trace.outcome}
-									</p>
-									<p className="text-xs text-body-muted">
+									<p className="mt-1.5 text-xs text-body-muted">
+										<span
+											className={`mr-2 inline-block rounded-sm px-1.5 py-0.5 font-semibold ${trace.outcome === "failed" ? "bg-[#f2dfd9] text-[#803d2c]" : trace.outcome === "succeeded" ? "bg-[#e5eada] text-[#435533]" : "bg-[#e8e7df] text-[#55554d]"}`}
+										>
+											Execution: {trace.outcome}
+										</span>
 										{trace.session_id
 											? `Session: ${trace.session_id}`
 											: "No recorded session"}
@@ -437,7 +471,7 @@ export function Explore() {
 				}
 				details={
 					<section aria-label="Trace details">
-						<h2 className="font-bold">Trace details</h2>
+						<h2 className="font-editorial text-xl font-bold">Trace details</h2>
 						{!traceId && (
 							<p className="mt-4 text-sm">
 								Select a trace to inspect its operations.
@@ -458,7 +492,7 @@ export function Explore() {
 									</p>
 								)}
 								{shownTrace && !sessionMismatch && (
-									<dl className="mt-3 text-sm">
+									<dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 border-y border-rule py-4 text-sm [&_dt]:text-body-muted [&_dd]:min-w-0 [&_dd]:break-words">
 										<dt>Execution</dt>
 										<dd>{shownTrace.outcome}</dd>
 										<dt>Session</dt>

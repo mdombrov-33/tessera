@@ -45,10 +45,11 @@ export function ExplorerLayout({
 	}, [layout]);
 	return (
 		<>
-			<div className="mt-6 flex flex-wrap items-center gap-3 text-sm">
+			<div className="mt-3 flex shrink-0 flex-wrap items-center gap-3 border-b border-rule pb-3 text-xs text-body-muted">
 				<label>
 					Trace panel width{" "}
 					<input
+						className="mx-2 align-middle accent-[#677732]"
 						aria-label="Trace panel width"
 						type="range"
 						min="25"
@@ -61,14 +62,14 @@ export function ExplorerLayout({
 					{layout.width}%
 				</label>
 				<button
-					className="underline"
+					className="rounded border border-rule px-3 py-2 font-medium text-ink hover:bg-white/50 focus-visible:outline-2 focus-visible:outline-focus"
 					type="button"
 					onClick={() => setLayout({ ...layout, right: !layout.right })}
 				>
 					Move traces {layout.right ? "left" : "right"}
 				</button>
 				<button
-					className="underline"
+					className="rounded border border-rule px-3 py-2 font-medium text-ink hover:bg-white/50 focus-visible:outline-2 focus-visible:outline-focus"
 					type="button"
 					onClick={() => setLayout(initial)}
 				>
@@ -104,19 +105,19 @@ export function ExplorerLayout({
 				</button>
 			</div>
 			<div
-				className="explorer-layout grid gap-8 pt-6"
+				className="explorer-layout grid gap-4 pt-4 min-[901px]:min-h-0 min-[901px]:flex-1"
 				data-traces-right={layout.right}
 				style={{ "--trace-width": `${layout.width}%` } as React.CSSProperties}
 			>
 				<div
-					className={`${mobilePanel === "traces" ? "block" : "hidden"} min-[901px]:block ${layout.right ? "min-[901px]:order-2" : ""}`}
+					className={`${mobilePanel === "traces" ? "block" : "hidden"} min-w-0 border border-rule bg-[#f7f5ef] p-5 min-[901px]:block min-[901px]:overflow-y-auto ${layout.right ? "min-[901px]:order-2" : ""}`}
 				>
 					{traces}
 				</div>
 				<div
 					id="trace-details"
 					tabIndex={-1}
-					className={`${mobilePanel === "details" ? "block" : "hidden"} min-[901px]:block`}
+					className={`${mobilePanel === "details" ? "block" : "hidden"} min-w-0 border border-rule bg-[#f7f5ef] p-5 min-[901px]:block min-[901px]:overflow-y-auto`}
 				>
 					{details}
 				</div>
