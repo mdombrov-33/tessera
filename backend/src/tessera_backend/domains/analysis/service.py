@@ -75,6 +75,31 @@ def _initial_selection(cohort: Cohort) -> CreateCohort:
     )
 
 
+def _capture_members(
+    repo: AnalysisRepository, cohort: Cohort, trace_ids: list[str]
+) -> list[CohortMemberResult]:
+    """Bind traces to captures in the caller's authorized, project-locked transaction."""
+    environment = _initial_selection(cohort).environment_id
+    members = []
+    for trace_id in trace_ids:
+        try:
+            capture_id = create_locked_capture(
+                repo.session, cohort.project_id, trace_id, environment
+            )
+        except EvidenceNotFound as exc:
+            raise InvalidCohort("A selected trace is unavailable in the cohort scope") from exc
+        repo.add_member(
+            CohortMember(
+                project_id=cohort.project_id,
+                cohort_id=cohort.id,
+                trace_id=trace_id,
+                capture_id=capture_id,
+            )
+        )
+        members.append(CohortMemberResult(trace_id=trace_id, capture_id=capture_id))
+    return members
+
+
 class AnalysisService:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
@@ -174,18 +199,7 @@ class AnalysisService:
                 created_by=actor,
             )
             repo.add_cohort(cohort)
-            members = []
-            for trace in sorted(chosen, key=lambda item: item.id):
-                capture_id = create_locked_capture(session, project, trace.id, body.environment_id)
-                repo.add_member(
-                    CohortMember(
-                        project_id=project,
-                        cohort_id=cohort.id,
-                        trace_id=trace.id,
-                        capture_id=capture_id,
-                    )
-                )
-                members.append(CohortMemberResult(trace_id=trace.id, capture_id=capture_id))
+            members = _capture_members(repo, cohort, sorted(trace.id for trace in chosen))
             return CohortResult(
                 id=cohort.id,
                 study_id=study_id,
@@ -225,24 +239,7 @@ class AnalysisService:
                 raise InvalidCohort("All selected traces are already in the cohort")
             if len(existing) + len(new_ids) > MAX_COHORT_MEMBERS:
                 raise InvalidCohort("Cohort member limit exceeded")
-            selection = _initial_selection(cohort)
-            for trace_id in new_ids:
-                try:
-                    capture_id = create_locked_capture(
-                        session, project, trace_id, selection.environment_id
-                    )
-                except EvidenceNotFound as exc:
-                    raise InvalidCohort(
-                        "A selected trace is unavailable in the cohort scope"
-                    ) from exc
-                repo.add_member(
-                    CohortMember(
-                        project_id=project,
-                        cohort_id=cohort_id,
-                        trace_id=trace_id,
-                        capture_id=capture_id,
-                    )
-                )
+            _capture_members(repo, cohort, new_ids)
             repo.add_addition(
                 CohortAddition(
                     project_id=project,
