@@ -1,8 +1,8 @@
 # Personal installation CLI interaction design
 
-> Proposed design for review. The CLI and packaged installation do not yet exist. Names, sample paths and status values below illustrate the intended experience; they are not evidence of a running installation.
+> Target experience under [ADR 057](../adr/057-one-identity-for-workbench-and-cli.md). The examples are design sketches. See the [CLI reference](../reference/cli.md) for current behavior and the [visual reference](references.md#cli-setup-reference) for composition.
 
-This document explores a personal installation experience for FND-005. The [visual reference](references.md#cli-setup-reference) sets the mood, not the content or order of these screens. A repository-local project scaffold and the installation are separate: one installation may serve multiple projects, and a project can connect to an existing installation. The current experimental `init` prepares files and starts an authenticated local installation, but browser trust and recovery are unfinished. The intended experience completes setup without requiring users to manage certificates separately. The planned installation remains usable with Docker Compose directly.
+A person setting up Tessera needs to know where files will go, what permission they are granting and when they can open the workbench. A returning operator usually wants one answer quickly. Give setup a guided conversation and routine commands a short, durable report. Use the [same language and hierarchy](identity.md) in both.
 
 ## Design principles
 
@@ -19,133 +19,94 @@ The mockups below show content and hierarchy, not exact alignment, glyphs, palet
 
 ## Initialization journey
 
-The following is an early concept, not the current `init` command or a decision to put installation files in a project repository. The intended command will complete setup and start the application; the current implementation starts the app but does not yet finish browser setup. The proposed sequence is **Location → Settings → Review → Created**. Steps exist to organize real decisions, not to imitate the reference image.
+### Choose a location and owner
 
-### 1. Location
+Start with the workspace directory. Keep the private installation location visible and explain the difference. A workspace can connect to an existing installation. Identify conflicts before requesting credentials. On resume, name the installation being resumed and ask for the existing password. Treat an explicit password reset as a separate decision that signs out existing owner sessions.
 
-```text
-Tessera  /  Set up a personal installation
+### Review before writing
 
-  1  Location        Where should Tessera keep its installation files?
-  2  Settings
-  3  Review          Directory
-                     > ./tessera-installation
-
-                     Personal installations are available only on this computer.
-
-                     Enter Continue    Ctrl+C Cancel
-```
-
-The sample location is illustrative; an installation location has not been selected. Repository-local project files default to `./tessera/` independently of the installation location. Resolve and display each destination before writing. Validate that the destination can be used, without revealing sensitive path contents. If a destination contains files that would conflict, stop and identify the conflicts. Offer a different location or cancellation; never silently overwrite files. Creating a new directory or using an existing non-conflicting directory is allowed only after review.
-
-### 2. Settings
+On a wide terminal, keep the current decision beside a compact record of the choices so far. Use the same alignment as the workbench inspector. A narrow terminal can drop the left column and keep the heading and values.
 
 ```text
-Tessera  /  Set up a personal installation
+Tessera   /   Local setup                              Step 3 of 3
+──────────────────────────────────────────────────────────────────
+  Location    done       Create workspace and start Tessera?
+  Owner       done
+> Review                 Workspace       ./tessera
+                         Private files   ~/.tessera
+                         Local address   https://localhost:8443
+                         Owner           owner
 
-  ✓  Location        Personal installation
-  2  Settings
-  3  Review          Local address    127.0.0.1:8080  [Edit]
-                     Database         Managed by this installation
-                     Storage          Persistent local volumes
+                         Create project files, prepare the database
+                         and start the local workbench.
 
-                     These defaults can be changed in the installation settings.
+                         [ Create and start ]    Cancel
 
-                     Enter Continue    Backspace Back    Ctrl+C Cancel
+Enter  Confirm          Back  Edit choices          Esc  Cancel
 ```
 
-Only ask for choices the first release actually supports. Present a local address as a proposed setting, with an editable port when implemented; do not ask for database or storage internals unless necessary. Explain where configuration lives on the review and completion screens. A sample address is illustrative and availability is not guaranteed by displaying it. Do not offer shared mode, provider configuration or fictitious presets in this slice.
+The address is proposed until checked. Let the user inspect the files to be created. Going back retains safe values. Cancellation before writing leaves files untouched. After writing begins, identify completed changes and give a safe recovery step.
 
-### 3. Review and create
+### Start and decide about browser trust
+
+Replace the choice list with observed milestones. Show the current operation while it runs. Avoid a percentage when duration is unknown. If migration fails, stop there and explain where to resume. When HTTPS responds, ask separately about adding the installation's certificate authority. Name the actual trust store and explain that it will accept certificates signed by this authority. Give Trust and Skip equal visibility. Explain any separate operating system prompt.
+
+### Hand off to the workbench
+
+Leave a summary outside the interactive screen. For a successful start with trust skipped, the user should see something like this.
 
 ```text
-Tessera  /  Review installation
+Tessera   /   Local installation
 
-  ✓  Location        Create a personal installation
-  ✓  Settings
-  3  Review          Directory       /example/tessera-installation
-                     Local address   127.0.0.1:8080
+Workbench       Ready     https://localhost:8443
+Browser trust   Skipped   Your browser may warn about this address.
+Workspace                 ./tessera
 
-                     Files to create
-                       compose.yaml   Service configuration
-                       .env.example   Documented example settings
-                       .env           Local installation settings
-                       .gitignore     Keep local settings out of Git
-                       README         Start and troubleshooting guide
-
-                     No services will be started yet.
-
-                     Enter Create    Backspace Back    Ctrl+C Cancel
+To revisit trust, run tessera init again with the same paths.
+Sign in as owner once your browser trusts the local address.
 ```
 
-The exact generated files are subject to the implementation plan; the review must show the actual paths and operations rather than this illustrative list. A safe example file contains no real secret. Any generated local credentials must use an appropriate secure method and never be printed; ensure local sensitive settings are ignored by Git. Before writing, validate conflicts again. If a write fails, report what was created and how to recover; do not claim nothing changed unless that is true. Back returns to the preceding step with the user's selections intact. Cancel before creation writes nothing. No destructive replacement is included in the initial flow.
-
-### 4. Created
-
-```text
-Tessera  /  Installation created
-
-  ✓ Installation files created in /example/tessera-installation
-
-  Next
-    cd /example/tessera-installation
-    tessera up
-
-  Prefer Docker Compose? See the installation README.
-```
-
-Show a path and commands that match the actual installation and shell context. Do not state the application is ready at this point. Keep the final result in normal terminal scrollback so it can be copied.
+Use the actual paths and shell-safe retry command for custom locations. Keep passwords out of scrollback. If trust was installed, say which store changed without claiming that every browser accepts it. In the browser, show the same installation identity at sign-in. After sign-in, let a new owner start collecting evidence and a returning owner resume work. Never repeat completed setup questions in the browser.
 
 ## Start: `tessera up`
 
-Starting is a separate operation. Report meaningful stages only when they occur: validate configuration and prerequisites, start the database, run the controlled migration, start the application, and check the observed application state. A progress indicator must not imply a successful stage before evidence is available. The final success message appears only after the defined readiness check succeeds.
-
-```text
-Tessera  /  Starting installation
-
-  ✓ Configuration valid
-  ✓ Database ready
-  ✓ Migration completed
-  ✓ Application ready
-
-  Open  http://127.0.0.1:8080
-```
-
-If the command cannot establish readiness, report the last known state as starting, failed or unknown, as appropriate, and give the next useful diagnostic action. A migration failure stops startup and is reported as failure, not as a healthy application. Define interruption and cleanup behavior against the actual Compose implementation; never imply that interruption deletes persistent data. No secret values, connection strings with credentials or raw configuration are printed.
+For a completed installation, show the installation path, active startup operation and verified destination. Skip the setup wizard. If startup stops, distinguish a missing volume from a service still starting. Keep recovery guidance visible after the command exits. Never advise creating a fresh installation over missing data.
 
 ## Status: `tessera status`
 
-Status reports what can be observed at the time of the check, without changing the installation. This example is illustrative; show only components the installation actually contains.
+Lead with the answer to “Can I reach the workbench?” Include the path and Compose project so someone with two installations can identify the right one. A running container alone cannot establish readiness.
 
 ```text
-Tessera  /  Installation status
+Tessera   /   Workbench ready
+https://localhost:8443
 
-  Application   Ready      http://127.0.0.1:8080
-  Database      Ready
-  Migration     Complete
-
-  Checked just now
+Installation    ~/.tessera
+Compose project tessera-local
+Database        Healthy
+HTTPS           Verified against installation CA
+Migration       Unknown   No retained exit result
 ```
 
-Use **ready** only when the relevant readiness signal supports it; a running container alone is not proof that the application is ready. Distinguish starting, stopped, failed and unknown, and explain unavailable evidence. Show a URL only when configured and safe to display. For non-interactive use, define a stable machine-readable representation and exit outcomes in the implementation contract; do not infer the entire installation is healthy from one service.
+Keep unknown history visible even when the live service is reachable. For a missing installation, lead with the path that was checked and offer a choice between selecting an existing directory and starting setup.
 
 ## Diagnostics: `tessera doctor`
 
-Doctor checks prerequisites and configuration without creating an installation, modifying files, starting services or deleting data. Each check reports pass, fail or unknown with an actionable explanation; a skipped or unavailable check is never a pass. Avoid presenting diagnostics as a security certification.
+Lead with the issue the user can act on. Keep the remaining checks visible as supporting evidence. A stopped installation may pass diagnostics. A check that could not run remains unknown.
 
 ```text
-Tessera  /  Installation diagnostics
+Tessera   /   Installation diagnostics
+~/.tessera
 
-  ✓ Docker available
-  ✓ Docker Compose available
-  ✓ Installation configuration valid
-  ! Local port unavailable
+Fail      Docker daemon    No response
+          Start Docker or check the active Docker context.
+          Run tessera doctor again.
 
-  Port 8080 is already in use.
-  Change the configured port, then run tessera doctor again.
+Unknown   Services         Docker is unavailable
+Pass      Docker CLI
+Pass      Compose
 ```
 
-Provide similarly specific guidance for an unavailable Docker daemon, absent or invalid configuration and an installation that cannot be inspected. Report a migration failure when the installation exposes reliable evidence; otherwise say its state is unknown and point to an appropriate diagnostic path. Differentiate a definite failure from a check that could not run.
+Report only checks actually made or explicitly identified as unavailable. Keep the same result meanings in human and machine output. A failed check should be understandable in a pasted transcript with all styling removed.
 
 ## Interaction and automation contract
 
@@ -155,15 +116,13 @@ Provide similarly specific guidance for an unavailable Docker daemon, absent or 
 | Narrow terminal | Collapse the side-by-side setup into a single column; wrap text and keep every choice and error readable. |
 | No color or limited terminal | Honor standard no-color preferences and terminal capability; retain symbols or words for all states. No animation is required to understand progress. |
 | Non-interactive invocation | Never wait for a prompt. Use documented flags or explicit defaults; report missing required input with a nonzero exit and actionable message. |
-| Plain and structured output | Keep human-readable text usable without ANSI decoration. Provide documented machine-readable status and diagnostics when implemented, with stable field meanings and exit outcomes; send command results to stdout and diagnostics to stderr. |
+| Plain and structured output | Keep human-readable text usable without ANSI decoration. Keep JSON free of prompts, progress and styling. Send reports to stdout and invocation errors to stderr. Preserve documented exit outcomes. |
 | Existing files | Detect conflicts before confirmation and recheck before creation. Do not overwrite. Explain partial effects if a later write fails. |
 | Sensitive values | Do not echo credentials or print complete credential-bearing configuration. Restrict permissions for generated local secrets as supported by the platform. |
 
-Detailed flag names, JSON schema, exit codes, exact file set and recovery for partial creation must be finalized with the implementation contract and tested before they are presented as shipped behavior.
-
 ## Review scenarios
 
-Walk through these with a human reviewer before implementing the CLI:
+Review the following journeys across the terminal and browser.
 
 1. Create a personal installation in a new directory, review the actual files and start it.
 2. Navigate back, change a value and cancel before creating files.
@@ -172,5 +131,4 @@ Walk through these with a human reviewer before implementing the CLI:
 5. Encounter a migration failure and an application with unknown readiness; verify neither appears successful.
 6. Inspect status and diagnostics in wide, narrow and no-color terminals, then use the equivalent non-interactive command.
 7. Use the generated installation with Docker Compose directly and confirm the design does not imply the CLI is required.
-
-This review validates the interaction design only. Go tests, real Compose and packaged-installation smoke, security verification and feature acceptance remain FND-005 implementation work.
+8. Skip browser trust, confirm that the report distinguishes readiness from trust, resume setup, then open the workbench and identify the active project and environment.

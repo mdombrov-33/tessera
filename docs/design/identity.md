@@ -6,9 +6,35 @@ Visual identity, themes, customization and craftsmanship.
 
 ## Editorial Instrumentation
 
-The Paper-theme trace investigation concept is the approved visual direction. Tessera should feel like a professional developer workbench designed with the visual language of a scientific publication: warm paper surfaces, dark ink navigation, muted chartreuse brand/selection accent, editorial serif headings, readable sans-serif interface text and monospace technical identifiers/code/numbers where appropriate. Flat surfaces, fine rules, architectural grids and restrained corners replace nested generic cards. Distinct layouts by activity (debugger for traces, research notebook for analysis, comparison instrument for experiments, observatory for monitoring). Use a flat abstract two-dimensional mosaic mark, not a 3D cube/blockchain-style logo. Tessera Matrix is the signature functional visualization, supported by [Signature visual vocabulary with conventional foundations](visualizations.md#signature-visual-vocabulary-with-conventional-foundations). Theme families Paper, Graphite, Obsidian, Industrial; Paper is the signature/default public-facing direction. Brand/selection colors are independent of semantic success/failure/warning colors. Preserve contrast and non-color status cues. Avoid fake terminal decorations, default purple AI branding, gratuitous gradients/glows, glassmorphism, excessive whitespace, tiny illegible labels and duplicate execution trees. The reference's right-hand customization drawer is a concept, not a mandate to permanently occupy that space. Exact typefaces, logo geometry, spacing scales and final tokens remain open. Illustrative starting tokens: Paper #eeeae0, Ink #24251f, Chartreuse #cbd477, Success #758b65, Failure #bc7055, Warning #c5ad73; test accessible text/background pairings before adoption. The reference's example model names, evaluation data, layout quirks and labels are not domain or implementation commitments.
+[ADR 057](../adr/057-one-identity-for-workbench-and-cli.md) establishes one identity for the [workbench](workbench.md) and [CLI](cli.md). The first thing someone sees should answer the question that brought them here. For a developer opening a failed trace, that is the failing operation. For someone restarting Tessera, it is whether the workbench can be reached.
 
-**Approved visual concept (generated design reference; not an implemented screenshot):**
+## What carries across
+
+| Purpose | Workbench | Terminal |
+| --- | --- | --- |
+| Orientation | Project and environment in a persistent header | Operation and relevant path or address on the first lines |
+| Identity | A flat mosaic with one offset tile and a quiet wordmark | A small tile mark where supported, plain Tessera elsewhere |
+| Emphasis | One active row, a visible focus outline and a narrow accent | A leading pointer and a bold label, legible in monochrome |
+| Evidence | Aligned values, fine dividers, expandable detail | Aligned labels and values, wrapped guidance below the affected item |
+| Progress | Retain the surrounding view while the affected pane updates | Name the current operation and leave its final result in scrollback |
+| Recovery | Explain the problem beside the affected control and retain input | Say what changed, what stopped and which command safely resumes work |
+
+Use the same nouns and verbs across both surfaces. An installation hosts the service. A workspace directory holds project files. A project and environment scope the evidence being viewed. A service can be ready while browser trust is unknown. A trace can finish successfully while its quality remains unassessed. Always name the dimension that a status describes.
+
+## Appearance
+
+| Theme | Character | Selection |
+| --- | --- | --- |
+| Graphite · default | Soft charcoal surfaces, pale type, fine graphite rules | Muted chartreuse |
+| Paper | Warm off-white canvas, ink type, light neutral panes | Deep olive |
+| Obsidian | Near-black surfaces, cool grey type | Pale periwinkle |
+| Industrial | Green-black surfaces, warm grey type | Amber |
+
+Keep the accent scarce. A selected failed trace must retain both its selection marker and its failure label. Reserve a separate visual treatment for keyboard focus. Check text, dividers, controls, charts and selected states in every theme. Preserve the terminal user's palette and let unstyled output carry the same information.
+
+Use a compact sans serif for controls and headings, tabular numbers for comparisons, monospace for exact values, and occasional serif titles in longer study material. Keep icons optically consistent. Give traces, captures and cohorts distinct silhouettes based on a branching line, a fixed frame and a group of tiles. Use the Tessera Matrix only for real observations. Its cells must explain themselves on inspection.
+
+The Paper reference illustrates how much evidence can fit when panels share alignment and dividers. Its example data and controls are illustrative.
 
 ![Tessera — approved Editorial Instrumentation direction](assets/paper-workbench.png)
 

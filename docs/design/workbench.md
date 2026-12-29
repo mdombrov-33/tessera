@@ -4,6 +4,23 @@
 
 Navigation, docking, editors and actions.
 
+## The first working set
+
+Follow [ADR 057](../adr/057-one-identity-for-workbench-and-cli.md). Keep one stable frame. Put the project and environment at the top, with a compact demo label where relevant and a shortcut to search and commands. Show available workspaces and recent resources in a collapsible sidebar. Anchor Settings and account controls at its foot. Hide future destinations until usable. Show the current location once.
+
+- **Overview** helps someone resume work. Show recent traces and studies with recognizable names and visible outcomes. With no evidence, offer the first ingestion step. Keep long identifiers available to copy on demand.
+- **Explore** opens on a searchable trace list with a Sessions view. Give the selected trace the most space. Align span names with their timing bars in a single tree and show the selected operation's evidence alongside it. Surface missing timing explicitly. Put pane sizing on the divider and move reset and placement into a layout menu.
+- **Analyze** opens on a study and its cohorts. Show the question, member count, selection method and provenance together. Offer creation and additions on demand. A person opening a captured trace can return to the same cohort and row. Distinguish the initial sample from later targeted additions.
+- **Settings → Appearance** previews the four themes, system following, accent and density. Let people restore defaults without losing an investigation. Keep layout reset separate from appearance reset. Make keyboard shortcuts discoverable here and beside commands.
+
+On narrow screens, give the list or the selected item the full width. Back restores the prior row, filters and scroll. Hide desktop pane controls when only one pane is visible. On desktop the frame stays in place and long collections scroll within their panes.
+
+## Transitions and recovery
+
+Selection responds immediately. A short change of emphasis connects the active row to its inspector. Drawers enter from the edge they occupy. Avoid animating the entire page, replaying motion on refresh or making people wait for transitions. Reduced motion preserves focus and state changes without movement.
+
+Keep the shell in place between routes. Reserve the shape of slow content only after a perceptible delay. During refresh, keep existing results visible only for the same authorized scope and selection. Never display a previous trace under a new heading. Distinguish first use, no filter matches, inaccessible evidence and a failed request. Put the relevant action nearby, such as clearing filters or retrying a single pane.
+
 ## Hybrid domain workspaces with distinctive identity
 
 Organize primary navigation into Overview (health, activity, onboarding), Explore (traces, sessions, search, analytics), Analyze (studies, failure modes, review campaigns), Datasets (examples, versions, coverage), Evaluate (evaluators, suites, validation, runs), Experiments (comparisons, prompt refinement, regression suites, CI gates), Monitor (quality, drift, alerts, policies), and Improve (interventions, verification, reports). Settings, workspace/project/environment selection, notifications, recent resources, global search and command palette are cross-cutting. These workspaces are views of shared resources, not separate backend subsystems. Preserve context, filters and selections during cross-resource navigation; support deep links to resources and saved views, collapsible nested navigation and optional lifecycle guidance. Capability packs shape relevant views/templates/actions without fragmenting the application or requiring mandatory wizards. Avoid generic purple SaaS dashboard aesthetics and three-dimensional cube branding; follow the Editorial Instrumentation direction. No arbitrary user-defined navigation trees or frontend plugin platform initially; the docking specification allows substantial panel rearrangement within supported regions.
