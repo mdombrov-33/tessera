@@ -167,7 +167,7 @@ with tempfile.TemporaryDirectory(
             startup = subprocess.run(
                 up_command, cwd="cli", capture_output=True, text=True, check=True
             )
-            assert "Workbench is ready" in startup.stdout and origin in startup.stdout
+            assert "Workbench ready" in startup.stdout and origin in startup.stdout
         assert ca.read_bytes() == original_cert
         assert inspect_cli("status")["state"] == "ready"
         print(

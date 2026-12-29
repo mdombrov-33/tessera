@@ -1,4 +1,4 @@
-"""Transport contracts for the current metadata-only HTTP API."""
+"""Transport contracts for the native evidence HTTP API."""
 
 from typing import Literal
 
@@ -22,6 +22,8 @@ def ingestion_request_schema() -> dict[str, object]:
 
     def inline(value: object) -> object:
         if isinstance(value, dict):
+            if "discriminator" in value:
+                value = {key: item for key, item in value.items() if key != "discriminator"}
             if "$ref" in value:
                 name = str(value["$ref"]).removeprefix("#/$defs/")
                 return inline(definitions[name])

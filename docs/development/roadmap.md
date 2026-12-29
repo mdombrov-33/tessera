@@ -21,6 +21,10 @@ Deliver incremental vertical slices. Each slice includes relevant persistence, d
 | M14 — Advanced capabilities | v0.4 Improve | Extend multimodal, integration and advanced workflow coverage. |
 | M15 — Stabilization | v1.0 Stable | Verify compatibility, operations, security and release readiness. |
 
+## Application onboarding
+
+The first real application check uses the native evidence API in [TRC-006](../../harness/plans/active/TRC-006.md). [TRC-007](../../harness/plans/active/TRC-007.md) extends that journey from a downloaded CLI through repository initialization, scoped capture and inspection. It depends on the installation foundation and native content capture. TRC-005 covers broader SDK instrumentation and isolated demo onboarding. Use the [registry](../../harness/features.json) for current status.
+
 ## Release boundaries
 
 - v0.1 Analyze: usable evidence ingestion, error analysis, independent human review and curated datasets. Include safe installation, basic SDK/OTLP and privacy/authorization from first use. Precomputed demo, documented limitations and real screenshots.

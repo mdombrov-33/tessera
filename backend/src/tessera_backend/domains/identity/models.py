@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tessera_backend.database import Base
@@ -41,6 +41,8 @@ class Application(Base):
 
 class Environment(Base):
     __tablename__ = "environments"
+    __mapper_args__ = {"eager_defaults": False}
+    capture_content: Mapped[bool] = mapped_column(server_default=false(), deferred=True)
     __table_args__ = (UniqueConstraint("project_id", "name"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)

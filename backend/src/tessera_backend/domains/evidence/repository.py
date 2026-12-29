@@ -1,6 +1,6 @@
 """Persistence of current metadata, retained revisions and snapshot selections."""
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from tessera_backend.domains.evidence.contracts import EvaluationSnapshot
@@ -8,6 +8,8 @@ from tessera_backend.domains.evidence.ingestion_contract import (
     MAX_TRACE_REVISION,
     IngestSpan,
     IngestTrace,
+    SpanSummary,
+    TraceSummary,
 )
 from tessera_backend.domains.evidence.models import (
     StoredEvaluationSnapshot,
@@ -75,7 +77,7 @@ class EvidenceRepository:
         session_id: str | None = None,
         id_prefix: str | None = None,
         outcome: str | None = None,
-    ) -> list[IngestTrace]:
+    ) -> list[TraceSummary]:
         query = select(StoredTrace).where(StoredTrace.project_id == project_id)
         if unscoped:
             query = query.where(StoredTrace.environment_id.is_(None))
@@ -90,7 +92,9 @@ class EvidenceRepository:
         if after:
             query = query.where(StoredTrace.id > after)
         return [
-            IngestTrace.model_validate(row.metadata_json)
+            TraceSummary.model_validate(
+                {k: v for k, v in row.metadata_json.items() if k != "content"}
+            )
             for row in self.session.scalars(query.order_by(StoredTrace.id).limit(limit))
         ]
 
@@ -116,15 +120,28 @@ class EvidenceRepository:
 
     def spans(
         self, project_id: str, trace_id: str, limit: int, after: str | None
-    ) -> list[IngestSpan]:
+    ) -> list[SpanSummary]:
         query = select(StoredSpan).where(
             StoredSpan.project_id == project_id, StoredSpan.trace_id == trace_id
         )
         if after:
             query = query.where(StoredSpan.id > after)
+        return self._span_summaries(query.order_by(StoredSpan.id).limit(limit))
+
+    def capture_spans(self, project_id: str, trace_id: str, ids: list[str]) -> list[SpanSummary]:
+        query = select(StoredSpan).where(
+            StoredSpan.project_id == project_id,
+            StoredSpan.trace_id == trace_id,
+            StoredSpan.id.in_(ids),
+        )
+        return self._span_summaries(query.order_by(StoredSpan.id))
+
+    def _span_summaries(self, query: Select[StoredSpan]) -> list[SpanSummary]:
         return [
-            IngestSpan.model_validate(row.metadata_json)
-            for row in self.session.scalars(query.order_by(StoredSpan.id).limit(limit))
+            SpanSummary.model_validate(
+                {k: v for k, v in row.metadata_json.items() if k != "content"}
+            )
+            for row in self.session.scalars(query)
         ]
 
     def trace_revision(self, project_id: str, trace_id: str, revision: int) -> IngestTrace | None:

@@ -36,3 +36,16 @@ class AccessibleProject:
 class SessionIdentity:
     actor_id: str
     csrf_token: str
+
+
+@dataclass(frozen=True)
+class ApplicationConnection:
+    project_id: str
+    environment_id: str
+    credential_id: str
+    token_hash: str
+    project_name: str
+    environment_name: str
+    capture_content: bool
+    create_project: bool
+    create_environment: bool

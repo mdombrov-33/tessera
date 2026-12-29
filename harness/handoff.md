@@ -1,10 +1,10 @@
 # Work handoff
 
-1. Inspect Git status and the relevant pull request before changing a branch.
-2. Run `just next` and `just feature <id>`, then read the relevant active or
-   paused plan for the agreed scope, evidence, blockers and next action.
-3. Check the linked GitHub issue and pull requests for current review and merge
-   status. The registry and plans are updated through the repository workflow.
+1. Check `git status -sb` and compare the current branch with `origin/dev`. Identify local commits and review the linked PR before switching branches.
+2. Run `just next` and `just feature <id>`. Read the [active plan](plans/active/README.md) for the exact next action, evidence and blockers. Check [paused plans](plans/paused/README.md) for dependencies.
+3. Check the [issue tracker](../docs/agents/issue-tracker.md) and PRs. Distinguish local verification, user acceptance, integration into dev and promotion to main.
+4. Resume only the agreed scope. Record new results and the next action in the feature plan. Update the registry and plan indexes when status changes.
 
-Record feature-specific continuity in its plan. Keep this page as a guide so it
-does not duplicate changing feature or branch status.
+Keep project-specific instructions and test data in the appropriate plan. Keep credentials and captured application content out of Git and issue reports.
+
+The local application onboarding spike is in [TRC-007](plans/active/TRC-007.md). Use the installed CLI from Parcel Desk for the workbench on port 8544. See the plan for candidate provenance, the separate native development database, and remaining checks. Do not copy the password or ingestion tokens into Git.

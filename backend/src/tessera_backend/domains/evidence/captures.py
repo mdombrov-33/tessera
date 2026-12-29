@@ -9,7 +9,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from tessera_backend.domains.evidence.errors import EvidenceNotFound
-from tessera_backend.domains.evidence.ingestion_contract import IngestSpan, IngestTrace
+from tessera_backend.domains.evidence.ingestion_contract import IngestSpan, IngestTrace, SpanSummary
 from tessera_backend.domains.evidence.models import (
     StoredExplorerCapture,
     StoredExplorerCaptureSpan,
@@ -35,7 +35,7 @@ class CreateCapture(BaseModel):
 class ExplorerCapture(BaseModel):
     id: str
     trace: IngestTrace
-    spans: list[IngestSpan]
+    spans: list[SpanSummary]
     selected_span: IngestSpan | None = None
 
 
@@ -89,9 +89,7 @@ def _resolve(
     if after:
         query = query.where(StoredExplorerCaptureSpan.span_id > after)
     ids = list(session.scalars(query.order_by(StoredExplorerCaptureSpan.span_id).limit(50)))
-    spans = [
-        repo.span_version(capture.project_id, capture.trace_id, span_id, "1") for span_id in ids
-    ]
+    spans = repo.capture_spans(capture.project_id, capture.trace_id, ids)
     selected_span = None
     if selected and session.get(
         StoredExplorerCaptureSpan, (capture.project_id, capture.id, selected)
@@ -99,12 +97,12 @@ def _resolve(
         selected_span = repo.span_version(capture.project_id, capture.trace_id, selected, "1")
         if selected_span is None:
             raise EvidenceNotFound("Capture evidence unavailable")
-    if trace is None or any(span is None for span in spans):
+    if trace is None or len(spans) != len(ids):
         raise EvidenceNotFound("Capture evidence unavailable")
     return ExplorerCapture(
         id=capture.id,
         trace=trace,
-        spans=[span for span in spans if span is not None],
+        spans=spans,
         selected_span=selected_span,
     )
 

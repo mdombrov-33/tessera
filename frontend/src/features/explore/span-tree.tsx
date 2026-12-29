@@ -1,6 +1,6 @@
 import type { components } from "@/api/schema";
 
-type Span = components["schemas"]["IngestSpan"];
+type Span = components["schemas"]["SpanSummary"];
 
 export function SpanTree({
 	spans,

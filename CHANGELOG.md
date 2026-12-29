@@ -2,4 +2,6 @@
 
 ## Unreleased
 
-- Initial target product specifications, architectural decisions, visual design references, implementation roadmap and development harness. No application runtime or published release yet.
+- Capture native LLM trace content and inspect fixed evidence in Explore and Analyze.
+- Initialize multiple application repositories against one local workbench with environment-scoped ingestion credentials.
+- Package a versioned CLI and matching Linux Docker runtime archives for GitHub Releases.

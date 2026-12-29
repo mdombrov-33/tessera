@@ -31,7 +31,7 @@ func Create(directory string) (string, error) {
 	}
 	files := []struct{ name, content string }{
 		{"README.md", workspaceReadme},
-		{".gitignore", ".env\n.env.*\n!.env.example\n"},
+		{".gitignore", ".local.json\n.env\n.env.*\n!.env.example\n"},
 	}
 	for _, file := range files {
 		name := filepath.Join(path, file.name)

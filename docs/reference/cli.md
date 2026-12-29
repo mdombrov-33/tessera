@@ -4,15 +4,37 @@ Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/h
 
 The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. These are design targets. The command behavior below describes the current CLI.
 
-`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds select their matching registry image by digest and download it when needed. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
+`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds fetch their matching runtime from GitHub Releases, verify its archive checksum and load its pinned Docker image. Registry builds pull the pinned image by digest. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
 
-Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. Choose **Edit choices** to revise the workspace and re-enter credentials, or **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
+Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. The original installation bootstrap offers **Edit choices**. Use **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
 
-During interactive setup, Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. If trust fails or is skipped, the service can keep running. Rerun `init` with the same paths to retry. Non-interactive setup leaves user trust unchanged.
+During interactive setup, Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. If trust fails or is skipped, the service can keep running. For the original bootstrap, rerun `init --dir` with the same paths to retry. Non-interactive setup leaves user trust unchanged.
 
 The installation directory keeps a copy of the public CA as `local-ca.crt`. Keep the Compose `caddy_data` volume across restarts. It holds the CA private key and belongs exclusively to Caddy. Anyone with that key could issue certificates trusted by your browser. Before permanently removing an installation or resetting that volume, remove the corresponding CA from the user store using the saved certificate to identify it. To deliberately reset local HTTPS, remove the old CA from your browser or OS store, then remove the saved `local-ca.crt` and rerun setup against the replacement volume. On Linux, the entry starts with `Tessera Local HTTPS` and ends in the first 16 hex digits of its SHA-256 fingerprint.
 
 For non-interactive testing, `init --yes` reads `TESSERA_OWNER_PASSWORD` from its environment and uses `owner` as the account name. The password must have 12–1024 characters and no line breaks. Supply it through a protected environment, not a command-line argument or committed file. If startup fails after all setup files are created, rerunning `init` with the same workspace and installation paths resumes the installation; if the owner already exists, its password must match. To replace a forgotten password, rerun interactive setup with the same paths and `--reset-owner-password`. This signs out the owner’s existing sessions and preserves the project and database. Incomplete file creation is reported and requires inspection; existing files are not overwritten.
+
+## Initialize from an application repository
+
+Run `tessera init` from the application root. The CLI creates or reuses a local installation, signs in as the owner, and offers a new project named after the directory with a Development environment. For an existing installation, choose an available project and environment or create new ones. Review the workspace, installation, capture mode and files before confirming. A new environment starts with metadata only unless you explicitly enable content. An existing environment must already allow content before the CLI can collect it.
+
+```sh
+tessera init
+# Run your usual app command, then inspect the result.
+tessera open
+```
+
+The CLI writes `tessera/connection.json`, `trace.mjs`, `trace.d.mts` and an ignored `.local.json` pointing to the installation. The scoped token is in a private per-workspace record under the installation's `connections/` directory. The runtime verifies the saved local CA. Repeating init checks the saved credential. If setup stops after provisioning, repeat it with the same paths and options. Never commit the private installation, owner password or provider key.
+
+**Automatic capture** applies to non-streaming text chat completions sent with global fetch to OpenRouter and OpenAI. For Bun projects with a Bun lockfile and no existing bunfig.toml, init proposes a new preload configuration. Run the app normally. Existing Bun configuration is preserved. In Node or other Bun projects, use `tessera run -- node app.mjs` or `tessera run -- bun index.ts`. Each supported call creates one trace. Streaming, multimodal payloads, other transports and other providers require explicit instrumentation.
+
+**Application operations** use `RequestTrace` from `./tessera/trace.mjs`. Create one per request. Wrap actual calls with `step(name, kind, input, run, evidence, parentId)`. The callback receives a span ID and the result contains the ID and value. Pass that ID to child steps and use links for dependencies between siblings. Finish with `await trace.send(request, reply)` or omit the reply on failure. Model calls inside these steps skip automatic capture. Use `--manual` to skip the preload. Other languages can send evidence using the [native HTTP contract](../development/native-ingestion.md).
+
+Use only approved input. Set `TESSERA_REDACT` to mask a literal value in captured text, or pass a list via `new RequestTrace({redact: [...]})`. This is source filtering for known values. Avoid including sensitive fields, keys, operation names or IDs. The integration reports rejected and dropped traces on stderr. Delivery has a 1.5 second timeout and the app continues if delivery fails.
+
+Use `tessera open --print` to inspect the latest delivery link without launching a browser. `tessera open` checks the connection then opens Explore, using the last successful delivery if it was the most recent attempt. Use `tessera up` after a stop. The browser requires its own owner sign-in and certificate trust. `tessera disconnect` revokes the credential and leaves historical evidence available.
+
+The CLI uses the repository connection first, then `TESSERA_INSTALLATION_DIR`, then the absolute path in `tessera/default-installation` under the operating system's user configuration directory, then `~/.tessera`. An explicit `--installation-dir` takes precedence. A setup with only `--dir` uses the original installation bootstrap. For unattended app setup, use `--yes` with the protected owner password, optional `--capture-content`, and optional `--project` and `--environment` values. Use IDs for existing targets and names for new ones.
 
 ## Inspect a local installation
 
@@ -20,7 +42,7 @@ Use `tessera status` to check service state and find the configured workbench UR
 
 Use `tessera doctor` to check setup files, Docker and Compose, the installation's application image, Compose configuration and observable service and port state. A stopped installation can pass its checks if the configuration is valid and its port is free. A failure or an unknown check includes guidance. Neither command starts services or changes installation files.
 
-Human diagnostics group failures first, followed by unknown results and successful checks. JSON retains the original check order. Both commands accept `--installation-dir` for custom installations and `--json` for scripts. The default directory is `~/.tessera`.
+Human diagnostics group failures first, followed by unknown results and successful checks. JSON retains the original check order. Both commands accept `--installation-dir` for custom installations and `--json` for scripts. They use the same installation resolution as application init.
 
 | Command | JSON fields | Exit status |
 | --- | --- | --- |

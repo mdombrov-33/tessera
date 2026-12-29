@@ -524,6 +524,62 @@
       "evidence": []
     },
     {
+      "id": "TRC-006",
+      "milestone": "M02",
+      "title": "Capture and inspect LLM application content",
+      "status": "in-progress",
+      "depends_on": ["TRC-004", "ANA-002"],
+      "specifications": ["docs/product/execution-evidence.md"],
+      "acceptance_criteria": [
+        "Opt-in native traces preserve typed content and provenance across revisions",
+        "Explore and Analyze expose actual inputs and outputs for varied application workflows"
+      ],
+      "verification": ["Native HTTP, isolation, capture and browser journeys", "just check and just test-integration"],
+      "evidence": [
+        {
+          "check": "Project checks and generated contract",
+          "command": "just check",
+          "outcome": "passed",
+          "reference": "harness/plans/active/TRC-006.md"
+        },
+        {
+          "check": "Native capture, authorization and browser journeys",
+          "command": "TESSERA_ANALYSIS_BROWSER_TEST=1 TESSERA_EXPLORE_BROWSER_TEST=1 TESSERA_SHARED_BROWSER_TEST=1 just test-integration",
+          "outcome": "passed",
+          "reference": "harness/plans/active/TRC-006.md"
+        }
+      ]
+    },
+    {
+      "id": "TRC-007",
+      "milestone": "M02",
+      "title": "Initialize an application and inspect its first real trace",
+      "status": "in-progress",
+      "depends_on": ["TRC-006", "FND-005"],
+      "specifications": [
+        "docs/product/installation.md",
+        "docs/reference/cli.md",
+        "docs/reference/sdk.md"
+      ],
+      "acceptance_criteria": [
+        "A downloaded CLI initializes an app repository and connects it to a scoped development environment",
+        "Two live requests produce distinct inspectable traces in Explore and Analyze",
+        "The app survives a Tessera outage and a second repository reuses the installation with isolated evidence"
+      ],
+      "verification": [
+        "Run the downloadable candidate and application acceptance journey in GitHub issue #58",
+        "Check scoped credentials, redaction, setup recovery and offline behavior"
+      ],
+      "evidence": [
+        {
+          "check": "Local development candidate and two-repository acceptance exercise",
+          "command": "scripts/verify_release_candidate.py and local application runs",
+          "outcome": "passed",
+          "reference": "harness/plans/active/TRC-007.md"
+        }
+      ]
+    },
+    {
       "id": "ANA-001",
       "milestone": "M03",
       "title": "Study cohorts and provenance",

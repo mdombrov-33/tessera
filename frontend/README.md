@@ -13,7 +13,7 @@ Press Cmd+K or Ctrl+K to navigate, reopen recent selections or search loaded tra
 
 Share a URL to reopen the same selection. A live trace can change. Use Create stable link for a capture. Analyze links to the versions selected for a cohort. Browser Back returns to that study. The sidebar remembers the last Explore and Analyze URLs within the current workbench session.
 
-For fictional examples run `just demo-setup`, then `just demo-backend` and `just demo-frontend` in separate terminals. Open http://127.0.0.1:5174.
+For fictional examples run `just demo-setup`, then `just demo-backend` and `just demo-frontend` in separate terminals. Open http://127.0.0.1:5174. In Explore, compare Carrier lookup and Write customer reply on the first two traces. The demo uses fictional records and deterministic responses. The Delivery promises study opens the same captured operations in Analyze. With the demo backend running, send a new fictional order through HTTP using `backend/.venv/bin/python scripts/seed_demo.py --order NL-8102 on-time` or substitute `delayed` for `on-time`. Refresh Explore and select the printed trace ID.
 
 ## Investigate an execution outcome
 

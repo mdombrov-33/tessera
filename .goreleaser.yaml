@@ -16,7 +16,12 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseImage={{ index .Env "TESSERA_RELEASE_IMAGE" }} -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseBuild={{ if .IsSnapshot }}false{{ else }}true{{ end }}
+      - >-
+        -s -w
+        -X github.com/mdombrov-33/tessera/cli/internal/commands.version={{ .Version }}
+        -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseRuntime={{ if eq .Arch "arm64" }}{{ index .Env "TESSERA_RUNTIME_ARM64" }}{{ else }}{{ index .Env "TESSERA_RUNTIME_AMD64" }}{{ end }}
+        -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseImage={{ index .Env "TESSERA_RELEASE_IMAGE" }}
+        -X github.com/mdombrov-33/tessera/cli/internal/installation.releaseBuild={{ if .IsSnapshot }}false{{ else }}true{{ end }}
     goos:
       - darwin
       - linux

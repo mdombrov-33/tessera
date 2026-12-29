@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from tessera_backend.api.browser_session import BrowserSession
@@ -15,7 +15,13 @@ from tessera_backend.api.evidence.schemas import (
 )
 from tessera_backend.domains.evidence.captures import CaptureService, CreateCapture, ExplorerCapture
 from tessera_backend.domains.evidence.contracts import EvaluationSnapshot
-from tessera_backend.domains.evidence.ingestion_contract import IngestBatch, IngestSpan, IngestTrace
+from tessera_backend.domains.evidence.ingestion_contract import (
+    IngestBatch,
+    IngestSpan,
+    IngestTrace,
+    SpanSummary,
+    TraceSummary,
+)
 from tessera_backend.domains.evidence.scope import has_evidence_scope
 from tessera_backend.domains.evidence.service import EvidenceService
 from tessera_backend.domains.evidence.snapshot_contract import CreateSnapshot
@@ -23,6 +29,11 @@ from tessera_backend.domains.evidence.snapshots import SnapshotService
 
 ResourceId = Annotated[str, Path(pattern=r"^[^\x00]+$")]
 Cursor = Annotated[str | None, Query(pattern=r"^[^\x00]*$")]
+
+
+class ContentPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool
 
 
 def evidence_router(
@@ -76,6 +87,15 @@ def evidence_router(
             selected,
         )
 
+    @router.put("/api/v1/projects/{project_id}/environments/{environment_id}/content-capture")
+    def configure_content(
+        project_id: ResourceId, environment_id: ResourceId, body: ContentPolicy, request: Request
+    ) -> ContentPolicy:
+        evidence.configure_content(
+            browser.require_csrf(request), project_id, environment_id, body.enabled
+        )
+        return body
+
     @router.post(INGEST_PATH, openapi_extra=ingestion_request_schema())
     async def ingest_evidence(project_id: ResourceId, request: Request) -> IngestResponse:
         header = request.headers.get("authorization", "")
@@ -89,18 +109,22 @@ def evidence_router(
             body.extend(part)
         try:
             batch = IngestBatch.model_validate_json(bytes(body))
-        except ValidationError as exc:
+        except (ValueError, RecursionError, OverflowError) as exc:
+            if not isinstance(exc, ValidationError):
+                raise HTTPException(status_code=422, detail="Invalid evidence batch") from None
             errors = exc.errors(include_input=False, include_context=False, include_url=False)
             reason = (
                 "Unsupported field in metadata batch"
                 if any(error["type"] == "extra_forbidden" for error in errors)
                 else "Invalid metadata batch"
             )
-            raise HTTPException(status_code=422, detail=reason) from exc
+            raise HTTPException(status_code=422, detail=reason) from None
         await run_in_threadpool(evidence.ingest, project_id, token, batch)
         return IngestResponse()
 
-    @router.get("/api/v1/projects/{project_id}/evidence/traces")
+    @router.get(
+        "/api/v1/projects/{project_id}/evidence/traces",
+    )
     def list_traces(
         project_id: ResourceId,
         request: Request,
@@ -111,7 +135,7 @@ def evidence_router(
         session_id: str | None = None,
         id_prefix: str | None = None,
         outcome: Literal["unknown", "running", "succeeded", "failed", "cancelled"] | None = None,
-    ) -> list[IngestTrace]:
+    ) -> list[TraceSummary]:
         if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.read(
@@ -203,7 +227,9 @@ def evidence_router(
             browser.actor(request), project_id, trace_id, span_id, version, environment_id, unscoped
         )
 
-    @router.get("/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans")
+    @router.get(
+        "/api/v1/projects/{project_id}/evidence/traces/{trace_id}/spans",
+    )
     def list_spans(
         project_id: ResourceId,
         trace_id: ResourceId,
@@ -212,7 +238,7 @@ def evidence_router(
         after: Cursor = None,
         environment_id: str | None = None,
         unscoped: bool = False,
-    ) -> list[IngestSpan]:
+    ) -> list[SpanSummary]:
         if not has_evidence_scope(environment_id, unscoped):
             raise HTTPException(status_code=422, detail="Choose one evidence scope")
         return evidence.spans(

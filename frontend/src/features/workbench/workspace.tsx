@@ -217,6 +217,10 @@ export function Workspace() {
 											}
 										>
 											{scope.projectName} / {scope.environmentName}
+											<span className="block text-xs font-normal text-body-muted">
+												{scope.projectId.slice(0, 8)} ·{" "}
+												{scope.environmentId.slice(0, 8)}
+											</span>
 										</button>
 									</li>
 								))}

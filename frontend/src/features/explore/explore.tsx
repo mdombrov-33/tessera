@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pending } from "@/components/ui/pending";
 import { getIdentity } from "@/features/identity/identity-api";
-import { Operation, useCapture } from "./captured-evidence";
+import { Operation, TraceExchange, useCapture } from "./captured-evidence";
 import { exploreLinks } from "./explore-links";
 import { ExplorerLayout, ShowTrace } from "./layout";
 import { SpanDiagnostics } from "./span-diagnostics";
@@ -217,8 +217,7 @@ export function Explore() {
 		}
 	}
 	const selected = captureId
-		? (capture.data?.selected_span ??
-			capture.data?.spans.find((span) => span.id === spanId))
+		? capture.data?.selected_span
 		: currentSpan.isError
 			? undefined
 			: currentSpan.data;
@@ -518,6 +517,9 @@ export function Explore() {
 										<dd>{shownTrace.ended_at ?? "Unavailable"}</dd>
 									</dl>
 								)}
+								{shownTrace && !sessionMismatch && (
+									<TraceExchange trace={shownTrace} />
+								)}
 								<div className="my-3 flex justify-between gap-2 items-center">
 									<p className="text-xs text-body-muted">
 										{captureId
@@ -602,7 +604,10 @@ export function Explore() {
 											</p>
 										)}
 										{selected && (
-											<Operation selected={selected}>
+											<Operation
+												selected={selected}
+												onSelect={(id) => go(links.span(id))}
+											>
 												<SpanDiagnostics
 													projectId={projectId}
 													environmentId={environmentId}

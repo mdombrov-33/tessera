@@ -884,6 +884,89 @@ def test_snapshot_racing_ingestion_has_coherent_selection(identity_database: Eng
         )
 
 
+def test_content_policy_and_immutable_details(identity_database: Engine) -> None:
+    owner = IdentityService(identity_database).personal_owner()
+    app = create_app(identity_engine=identity_database, mode="personal")
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 50000)) as client:
+        base = f"/api/v1/projects/{owner.project_id}"
+        scope = {"environment_id": owner.environment_id}
+        token = client.post(base + "/ingestion-credentials", json=scope).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        ingest = base + "/evidence/ingest"
+        policy = base + f"/environments/{owner.environment_id}/content-capture"
+        traces = base + "/evidence/traces"
+        detail = traces + "/run"
+        trace = {"id": "run", "outcome": "running", "content": {"request": "Private question"}}
+        span = {
+            "id": "lookup",
+            "trace_id": "run",
+            "name": "Query inventory",
+            "content": {
+                "kind": "tool",
+                "tool": "stock",
+                "arguments": {"sku": "S-1"},
+                "result": {"units": 0},
+            },
+        }
+        batch = {"traces": [trace, {"id": "another"}], "spans": [span]}
+        assert client.post(ingest, json=batch, headers=headers).status_code == 409
+        assert client.get(traces, params=scope).json() == []
+        assert client.put(policy, json={"enabled": True}).status_code == 200
+        unscoped = client.post(base + "/ingestion-credentials").json()["token"]
+        assert (
+            client.post(
+                ingest, json=batch, headers={"Authorization": "Bearer " + unscoped}
+            ).status_code
+            == 409
+        )
+        for _ in range(2):
+            assert client.post(ingest, json=batch, headers=headers).status_code == 200
+        assert "content" not in client.get(traces, params=scope).json()[0]
+        assert "content" not in client.get(detail + "/spans", params=scope).json()[0]
+        assert client.get(detail, params={"environment_id": "other"}).status_code == 404
+        assert client.get(detail + "/spans/lookup", params=scope).json()["content"]["result"] == {
+            "units": 0
+        }
+        captured = client.post(detail + "/captures", json=scope).json()
+        assert "content" not in captured["spans"][0]
+        assert captured["trace"]["content"]["request"] == "Private question"
+        revision = trace | {
+            "revision": 2,
+            "outcome": "succeeded",
+            "content": {"request": "Private question", "reply": "Sold out"},
+        }
+        late = span | {"id": "late", "content": {"kind": "custom", "input": [], "output": {}}}
+        assert (
+            client.post(
+                ingest, json={"traces": [revision], "spans": [late]}, headers=headers
+            ).status_code
+            == 200
+        )
+        assert client.get(detail, params=scope).json()["content"]["reply"] == "Sold out"
+        url = detail + "/captures/" + captured["id"]
+        original = client.get(url, params=scope | {"selected": "lookup"}).json()
+        assert original["trace"]["content"]["reply"] is None
+        assert original["selected_span"]["content"]["result"] == {"units": 0}
+        assert client.get(url, params=scope | {"selected": "late"}).json()["selected_span"] is None
+        assert (
+            client.post(
+                ingest,
+                json={"spans": [span | {"content": {"kind": "tool", "tool": "other"}}]},
+                headers=headers,
+            ).status_code
+            == 409
+        )
+        invalid = span | {
+            "id": "bad",
+            "content": {"kind": "generation", "output": "private", "unknown": True},
+        }
+        rejected = client.post(ingest, json={"spans": [invalid]}, headers=headers)
+        assert rejected.status_code == 422 and "private" not in rejected.text
+        assert client.put(policy, json={"enabled": False}).status_code == 200
+        assert client.post(ingest, json={"spans": [span]}, headers=headers).status_code == 409
+        assert client.get(url, params=scope | {"selected": "lookup"}).json() == original
+
+
 def test_explorer_capture_freezes_membership(identity_database: Engine) -> None:
     owner = IdentityService(identity_database).personal_owner()
     app = create_app(identity_engine=identity_database, mode="personal")

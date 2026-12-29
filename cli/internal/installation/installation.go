@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -57,7 +58,11 @@ func Create(directory, workspace string, port int, image string) (string, error)
 		return "", fmt.Errorf("installation creation incomplete at %s: resolve workspace: %w", path, err)
 	}
 	settings := fmt.Sprintf("TESSERA_POSTGRES_PASSWORD=%s\nTESSERA_DATABASE_URL=postgresql://tessera:%s@postgres:5432/tessera\nTESSERA_HTTPS_PORT=%d\n", password, password, port)
-	manifest, err := json.Marshal(manifest{Version: 1, Workspace: workspacePath, Port: port, Image: image})
+	saved := manifest{Version: 1, Workspace: workspacePath, Port: port, Image: image}
+	if ids, err := runtimeImages(releaseRuntime); err == nil && slices.Contains(ids, image) {
+		saved.Runtime = releaseRuntime
+	}
+	manifest, err := json.Marshal(saved)
 	if err != nil {
 		return "", fmt.Errorf("encode installation metadata: %w", err)
 	}
@@ -93,6 +98,16 @@ type manifest struct {
 	Workspace string `json:"workspace"`
 	Port      int    `json:"port"`
 	Image     string `json:"image,omitempty"`
+	Runtime   string `json:"runtime,omitempty"`
+}
+
+// Existing returns the pinned installation independently of its first workspace.
+func Existing(directory string) (string, int, error) {
+	saved, err := readManifest(directory)
+	if err != nil {
+		return "", 0, err
+	}
+	return saved.Workspace, saved.Port, nil
 }
 
 // Resume recognizes only complete installation scaffolds tied to this workspace.
@@ -135,6 +150,11 @@ func readManifest(directory string) (manifest, error) {
 	if json.Unmarshal(data, &saved) != nil || saved.Version != 1 ||
 		saved.Port < 1 || saved.Port > 65535 || !filepath.IsAbs(saved.Workspace) || (saved.Image != "" && !validImage(saved.Image)) {
 		return saved, errors.New("installation setup metadata is invalid")
+	}
+	if saved.Runtime != "" {
+		if ids, err := runtimeImages(saved.Runtime); err != nil || !slices.Contains(ids, saved.Image) {
+			return saved, errors.New("installation runtime does not match the saved image")
+		}
 	}
 	for _, name := range []string{"compose.yaml", ".env"} {
 		if info, err := os.Stat(filepath.Join(directory, name)); err != nil || !info.Mode().IsRegular() {
