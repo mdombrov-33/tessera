@@ -163,9 +163,10 @@ jobs:
         with:
           go-version-file: cli/go.mod
           cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - name: Verify clean public Go resolution
-        working-directory: ${{ runner.temp }}
-        run: |
-          export GOBIN="$RUNNER_TEMP/bin" GOMODCACHE="$RUNNER_TEMP/modules"
-          go install github.com/mdombrov-33/tessera@latest
-          "$GOBIN/tessera" --version | grep -Fx "tessera version ${GITHUB_REF_NAME#v}"
+        env:
+          GOMODCACHE: ${{ runner.temp }}/public-go-modules
+        run: python scripts/verify_distribution.py go "$GITHUB_REF_NAME" "$GITHUB_SHA" linux_amd64

@@ -217,6 +217,33 @@ urllib.request.urlopen = registry
             else:
                 self.assertIn("alpha tag", retry.stderr)
 
+    def test_go_release_requires_successful_dev_checks_without_native_assets(self):
+        gh = self.root / "gh"
+        gh.write_text("""#!/bin/sh
+case "$*" in
+  *status=success*) echo "$DEV_RUN";;
+  *artifacts*) exit 1;;
+  *) echo failure;;
+esac
+""")
+        gh.chmod(0o755)
+        for run in ("", "123"):
+            result = subprocess.run(
+                ["sh", SCRIPTS / "verified_dev_run.sh", "a" * 40],
+                check=False,
+                cwd=SCRIPTS.parent,
+                capture_output=True,
+                text=True,
+                env=os.environ
+                | {"DEV_RUN": run, "PATH": f"{self.root}:{os.environ['PATH']}"},
+            )
+            if run:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), run)
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("failure", result.stderr)
+
     def test_preflight_distinguishes_waiting_from_failed_checks(self):
         gh = self.root / "gh"
         gh.write_text("""#!/bin/sh

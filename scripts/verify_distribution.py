@@ -109,11 +109,14 @@ def main():
     parser.add_argument("revision")
     parser.add_argument("target", choices=TARGETS)
     args = parser.parse_args()
-    if not re.fullmatch(
+    go_only = args.channel == "go" and args.tag == "v0.1.0-alpha.2.go.1"
+    if not go_only and not re.fullmatch(
         r"v[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?", args.tag
-    ) or not re.fullmatch(r"[a-f0-9]{40}", args.revision):
+    ):
+        parser.error("Unexpected release tag")
+    if not re.fullmatch(r"[a-f0-9]{40}", args.revision):
         parser.error("Expected a release tag and full source commit")
-    verified = release(args.tag, args.revision)
+    verified = None if args.channel == "go" else release(args.tag, args.revision)
     version = args.tag[1:]
     with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
         install(args, version, verified)
@@ -148,13 +151,14 @@ def install(args, version, verified):
         }
         if commits.get(ref + "^{}", commits.get(ref)) != args.revision:
             raise SystemExit("Public Go tag differs from release revision")
-        os.environ.update(GOCACHE=str(Path.cwd() / "build"))
+        bin_dir = Path.cwd() / "bin"
+        os.environ.update(GOBIN=str(bin_dir), GOCACHE=str(Path.cwd() / "build"))
         info = json.loads(output("go", "list", "-m", "-json", MODULE + "@latest"))
         if info["Path"] != MODULE or info["Version"] != args.tag:
             raise SystemExit("Unexpected Go module or default version")
         output("go", "install", MODULE + "@latest")
-        launcher = shutil.which("tessera")
-        if not launcher or not any(
+        launcher = bin_dir / ("tessera.exe" if os.name == "nt" else "tessera")
+        if not launcher.is_file() or not any(
             line.split()[:3] == ["mod", MODULE, args.tag]
             for line in output("go", "version", "-m", launcher).splitlines()
         ):
@@ -167,6 +171,8 @@ def install(args, version, verified):
     if not launcher:
         raise SystemExit("Installed command missing from PATH")
     command = [sys.executable, SMOKE, "--launcher", launcher, "--tag", args.tag]
+    if args.channel == "go":
+        command.extend(["--go-runtime", "v0.1.0-alpha.2"])
     if args.channel in ("npm", "npx"):
         command.extend(["--node-channel", args.channel])
     subprocess.run(command, check=True)
