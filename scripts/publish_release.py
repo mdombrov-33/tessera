@@ -1,0 +1,106 @@
+"""Resume an alpha release draft. Never overwrite an existing asset."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from assemble_release import digest, manifest
+
+
+def find_release(version):
+    pages = json.loads(
+        subprocess.check_output(
+            ["gh", "api", "--paginate", "--slurp", "repos/{owner}/{repo}/releases"]
+        )
+    )
+    matches = [
+        release for page in pages for release in page if release["tag_name"] == version
+    ]
+    if len(matches) > 1:
+        raise SystemExit("Multiple drafts for this tag require review")
+    return matches[0] if matches else None
+
+
+def remaining(release, expected):
+    if not release["prerelease"]:
+        raise SystemExit("Refusing to change a stable release")
+    pending = expected.copy()
+    for asset in release["assets"]:
+        if asset["name"] not in pending or asset.get(
+            "digest"
+        ) != "sha256:" + pending.pop(asset["name"]):
+            raise SystemExit(
+                f"Unexpected or changed asset {asset['name']}. Review before retrying."
+            )
+    if pending and not release["draft"]:
+        raise SystemExit("Published release incomplete. Review before retrying.")
+    return pending
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("version")
+    parser.add_argument("directory", type=Path)
+    args = parser.parse_args()
+    tag = args.version
+    if not re.fullmatch(r"v\d+\.\d+\.\d+-alpha\.\d+", tag):
+        parser.error("Only alpha releases are supported")
+    name = f"tessera_{tag[1:]}_checksums.txt"
+    expected = manifest(args.directory, name)
+    expected[name] = digest(args.directory / name)
+    if os.environ.get("TESSERA_NATIVE_ACCEPTED_TAG") != tag:
+        parser.error(
+            f"Native acceptance required. Set TESSERA_NATIVE_ACCEPTED_TAG={tag} after review"
+        )
+    release = find_release(tag)
+    if release is None:
+        notes = f"""Download the personal launcher for your OS and architecture or use the
+corresponding .pkg, .deb or .msi installer. Run `tessera init` inside your app.
+First use downloads the matching standalone runtime. Compose archives are for existing deployments.
+
+[Installation and recovery](https://github.com/{os.environ["GH_REPO"]}/blob/{tag}/docs/reference/cli.md)
+"""
+        subprocess.run(
+            [
+                "gh",
+                "release",
+                "create",
+                tag,
+                "--verify-tag",
+                "--draft",
+                "--prerelease",
+                "--title",
+                f"Tessera {tag}",
+                "--notes",
+                notes,
+            ],
+            check=True,
+        )
+        release = find_release(tag)
+    pending = remaining(release, expected)
+    if pending:
+        subprocess.run(
+            [
+                "gh",
+                "release",
+                "upload",
+                tag,
+                *(args.directory / file for file in pending),
+            ],
+            check=True,
+        )
+        release = find_release(tag)
+        if remaining(release, expected):
+            raise SystemExit("Draft incomplete. Retry publication.")
+    if release["draft"]:
+        subprocess.run(
+            ["gh", "release", "edit", tag, "--draft=false", "--prerelease"], check=True
+        )
+    print(f"Verified {len(expected)} GitHub assets for {tag}")
+
+
+if __name__ == "__main__":
+    main()

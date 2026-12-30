@@ -69,9 +69,9 @@ def direct_executables(assets, version):
         if archive.name.endswith(".zip"):
             output = assets / archive.name.removesuffix(".zip")
             with zipfile.ZipFile(archive) as source:
-                Path(str(output) + ".exe").write_bytes(source.read("tessera.exe"))
+                Path(str(output) + "_compose.exe").write_bytes(source.read("tessera.exe"))
         elif archive.name.endswith(".tar.gz"):
-            output = assets / archive.name.removesuffix(".tar.gz")
+            output = assets / (archive.name.removesuffix(".tar.gz") + "_compose")
             with tarfile.open(archive) as source:
                 output.write_bytes(source.extractfile("tessera").read())
             output.chmod(0o755)

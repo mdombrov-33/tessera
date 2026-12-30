@@ -1,18 +1,41 @@
 # Command-line interface
 
-Go standalone binary: Cobra, Huh, Bubble Tea, Lip Gloss, Bubbles, standard net/http, oapi-codegen, slog, native tests/Testify and GoReleaser. Native macOS ARM64 and AMD64 distributions; Linux and Windows archives. No Python/Node runtime requirement. No parallel evaluation engine and no complete terminal replacement for the browser workbench.
-
-The [personal installation interaction design](../design/cli.md) proposes the setup, startup, status and diagnostic flows. The [CLI visual reference](../design/references.md#cli-setup-reference) records their visual direction. These are design targets. The command behavior below describes the current CLI.
-
 ## Standalone builds
 
-The [onboarding work](../../harness/plans/active/FND-005.md) targets macOS and Linux on ARM64 and AMD64, plus Windows x64. Once published, the release page provides one install command for Bash and Zsh on macOS, Linux and WSL, and Git Bash on Windows x64. PowerShell has its own installer. It downloads the versioned executable, verifies its checksum and activates the command in the current terminal and future sessions. Run the same command again to resume an interrupted download. The installer refuses to overwrite a different executable.
+**Available today** — Download the `_standalone` executable from [v0.1.0-alpha.2](https://github.com/mdombrov-33/tessera/releases/tag/v0.1.0-alpha.2). Choose `darwin` for macOS, `linux` for Linux or WSL, and `windows` for Windows. Choose `arm64` for Apple Silicon or Linux ARM64 and `amd64` for Intel or AMD x64. Windows requires x64. Compare the file’s SHA-256 with the release checksums before running it. This build includes the runtime. No Docker, Go, Node or separate database setup is needed for Tessera.
 
-Contributors can run `make personal VERSION=v0.1.0-alpha.2` on macOS and Linux. The Windows job uses MSVC to build pgvector against the pinned PostgreSQL distribution. The [build matrix](../../.github/workflows/personal.yml) runs package smoke tests in disposable homes.
+For a direct download, use the full path to the executable in place of `tessera` below. On macOS and Linux allow execution in file properties first. For example, from your app on Apple Silicon, run `~/Downloads/tessera_0.1.0-alpha.2_darwin_arm64_standalone init`. A download alone does not install a global command.
 
-The native service uses an owner-only Unix socket on macOS and Linux. Windows uses a private installation directory and SCRAM authentication over IPv4 loopback. Browser trust is separate from CLI verification. On Linux the current Chromium trust path requires NSS certutil. Windows uses the current user's TrustedPeople store for the localhost leaf. Native browser approval still needs testing on both platforms.
+### Planned installation options
 
-In the application directory, run `tessera init`. Select Python, TypeScript or both, confirm the entry points and choose metadata or content capture. Review the files before connecting. The CLI starts the private workbench under `~/.tessera-personal` and offers to trust its localhost certificate. After approval it opens the project using a one-use login. Start the application normally. Explore checks for a first trace. Use `tessera doctor` for delivery status, `tessera open` to reopen and `tessera down` to stop.
+**Pending publication and public checks.** The next candidate is v0.1.0-alpha.3. These are distribution targets. Choose one once available, then run `tessera init` inside your application unless using npx.
+
+| Channel | Install or start | Prerequisite |
+| --- | --- | --- |
+| Go | `go install github.com/mdombrov-33/tessera@latest` | Go 1.22+ with Go commands on PATH |
+| npm | `npm install -g @tessera/cli` | Node.js and npm with global commands on PATH |
+| npx | `npx @tessera/cli init` inside your app | Node.js with npx. Use `npx @tessera/cli` for every command |
+| Homebrew | `brew install tessera` | Homebrew on macOS or Linux, pending stable core acceptance |
+| GitHub Releases | Download the launcher or install the matching package for a persistent command | macOS `.pkg`, Debian-compatible Linux `.deb` or Windows x64 `.msi` |
+
+Use Linux tools inside WSL. On Windows use PowerShell, Command Prompt or Git Bash. Check the resolved version with `tessera --version` and usage with `tessera --help`. The launcher downloads and verifies its matching standalone build on the first operational command. Allow network access and disk space for that download.
+
+### Inspect your first request
+
+Run `tessera init`. Confirm Python, TypeScript or both and the entry points. Choose metadata or approved content capture and review the proposed files before connecting. Approve localhost certificate trust only for your own installation. Linux Chromium trust needs NSS `certutil`. Complete the one-use browser login and check the selected project and environment.
+
+Start your app normally and send a supported request. Find its trace in Explore, then inspect the captured evidence in Analyze. Missing evidence remains unassessed. If the browser failed to open, retry with `tessera open`. Use `tessera status` for service state and `tessera doctor` to check delivery after sending a request.
+
+### Stop, recover or change installations
+
+- Use `tessera down` to stop, `tessera up` to restart and `tessera open` to return. Repeat init in the same repository to resume setup. Run it in another app for a separate project.
+- Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. A cached launcher and its verified runtime can reopen offline. npx may still need the registry if its cache is gone.
+- Before upgrading or switching channels, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account and installation directory. Check restore and migration compatibility before changing versions. For a refused downgrade, return to the compatible version.
+- For an existing alpha.2 installation, keep the original executable or use the new launcher with `tessera --runtime v0.1.0-alpha.2 up`. Repeat the prefix for each command, including `open`, `init` and `down`. The first use needs the public alpha.2 download unless already cached. The installation stores a bundle digest without a release number, so the launcher cannot infer the old version. The runtime refuses to start a different bundle. Keep the original installation directory and credentials. Never edit its manifest to force a match. Moving the data to a newer runtime still requires a tested migration and backup recovery.
+- Replace the download or rerun the Go or npm installation command. For Homebrew use `brew upgrade tessera`. For native upgrades, run the newer installer. Before switching channels remove the old command with its original manager. In a fresh terminal check `tessera --version`. If it differs, locate competing commands with `type -a tessera` in Bash or `where.exe tessera` on Windows.
+- To uninstall, remove just the downloaded or Go executable, use `npm uninstall -g @tessera/cli`, `brew uninstall tessera` or remove the Debian package or Windows app. For the macOS package, confirm the installed file belongs to Tessera before removing `/usr/local/bin/tessera`. npx needs no global uninstall. Removing the command leaves projects, evidence and credentials in the private installation, plus app edits and any approved certificate trust. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
+
+### Supported application capture
 
 The standalone integration currently covers non-streaming text requests over Python HTTPX and JavaScript fetch for the three supported endpoint families. Python needs HTTPX in the application environment. Ambiguous entry points require an explicit import. Framework-specific instrumentation remains in progress.
 

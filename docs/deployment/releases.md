@@ -6,14 +6,32 @@ Apache-2.0 for first-party platform, CLI and SDKs; third-party dependencies, fon
 |---|---|
 | Source | GitHub |
 | Platform image | GitHub Container Registry, ARM64/AMD64 via Buildx |
-| CLI | GitHub Releases via GoReleaser; Homebrew tap; Linux/Windows archives |
+| CLI | [Personal installation channels](../reference/cli.md#standalone-builds) and separate Compose archives |
 | Python SDK | PyPI |
 | TypeScript SDK | npm |
 | Documentation | Markdown initially, customized VitePress/GitHub Pages when useful |
 
 Semantic Versioning, initial public `v0.1.0`; synchronize component versions initially, revisit once compatibility demands it. GitHub Actions, pinned dependencies/images, release checksums, provenance/attestations, SBOM, vulnerability scans, install/upgrade smoke tests and explicit compatibility policy. No package publication until applicable tests and review pass. No automatic migration rollback assumption. Keep changelog and security disclosure instructions current. Publish real screenshots and reproducible examples only, no fabricated benchmarks or unshipped functionality claims.
 
-## Verify a personal installation candidate
+## Publish a personal prerelease
+
+The public standalone baseline is [alpha.2](https://github.com/mdombrov-33/tessera/releases/tag/v0.1.0-alpha.2). The [release workflow](../../.github/workflows/release.yml) targets alpha.3 next.
+
+1. Set the candidate in [backend.yml](../../.github/workflows/backend.yml) before review. For local rehearsal on macOS or Debian-compatible Linux use `make personal VERSION=v0.1.0-alpha.3`. The [native jobs](../../.github/workflows/personal.yml) build and smoke-test the standalone packages. Before tagging, record human review of fresh installation and command discovery, trust, authentication, persistence, recovery and upgrade on all five native targets under [ADR 058](../adr/058-standalone-personal-runtime.md). Only then set the repository variable `TESSERA_NATIVE_ACCEPTED_TAG` to the exact reviewed tag including `v`. Missing or stale approval blocks GitHub release publication and dependent jobs. The public Go tag itself becomes visible on push.
+2. After approval, wait for successful checks on the exact `dev` revision. Queued runners are still pending. With authenticated GitHub CLI and a clean checkout tracking that upstream commit, run `make release VERSION=v0.1.0-alpha.3` **only when authorized to publish**. This pushes the tag. The workflow reuses the five native builds, stages installers and package channels, publishes the GitHub prerelease and checks public downloads and Go resolution.
+3. Enable `TESSERA_PUBLISH_NPM` as a repository variable set to `true` only after confirming scope ownership and configuring npm trusted publishing for all six packages. The npm job uses OIDC and publishes platform packages before the wrapper under `alpha`. Reserve `latest` for stable. A skipped job leaves npm and npx pending.
+4. For a publication failure rerun failed jobs with the retained artifacts. Inspect digest conflicts before retrying. The draft and npm publishers skip matching uploads and refuse changed bytes. Never replace a public version or move its tag. Candidate artifacts expire after 14 days. If they expire before tagging, repeat checks at the same revision.
+5. Record the commit, run, checksums, provenance, resolved versions, failed or skipped jobs and clean-host outcomes. Go `@latest` prefers stable tags when available. Verify the actual version. Pinned npm checks do not establish default resolution. The [binary formula](../../packaging/README.md) is for staging. Homebrew core needs an eligible stable source release and separate acceptance. Keep [#72](https://github.com/mdombrov-33/tessera/issues/72) open through public testing of all five channels and human review.
+
+### Check native upgrades and public resolution
+
+The native jobs install an older launcher fixture built from the same source with version `v0.0.0-alpha.1`, upgrade to the candidate, remove it and reinstall it. They check command discovery, version, help and removal. Test retained data and recovery from the actual published alpha.2 installation separately before granting native approval.
+
+After publication, manually run [Verify public Tessera distribution](../../.github/workflows/verify-distribution.yml) in Actions. Supply `tag` as the published version including `v` and `revision` as its reviewed 40-character commit SHA. The workflow checks release provenance, public resolution and the installed launcher lifecycle. The inputs specify expected results. They do not override package manager defaults.
+
+Record all 24 results across macOS and Linux on both architectures and Windows x64, excluding Homebrew on Windows. The GitHub jobs download launchers directly. Keep interactive onboarding, OS trust, browser handoff, WSL and live application testing separate. An alpha release alone cannot satisfy the stable Homebrew and default npm checks.
+
+## Verify a Compose candidate
 
 Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
 

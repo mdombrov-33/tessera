@@ -56,15 +56,143 @@ jobs:
           python scripts/package_personal.py dist/personal-runtime dist/personal $env:VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/smoke_personal_package.py dist/personal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/package_native.py dist/personal
         env:
           VERSION: ${{ inputs.version }}
       - if: runner.os != 'Windows'
         run: make personal
         env:
           VERSION: ${{ inputs.version }}
+      - name: Build an older launcher fixture outside the release
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          test "$HOST_TYPE" = github-hosted
+          mkdir dist/previous
+          name="tessera_0.0.0-alpha.1_${TARGET/-/_}"
+          if [[ "$RUNNER_OS" == Windows ]]; then name+=.exe; fi
+          go build -trimpath -ldflags '-s -w -X main.version=v0.0.0-alpha.1' -o "dist/previous/$name" .
+          (
+            cd dist/previous
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              shasum -a 256 "$name"
+            else
+              sha256sum "$name" | sed 's/ \*/  /'
+            fi > tessera_0.0.0-alpha.1_checksums.txt
+          )
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python scripts/package_native.py dist/previous
+          else
+            python3 scripts/package_native.py dist/previous
+          fi
+      - name: Install, upgrade, remove and reinstall the native package
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          test "$HOST_TYPE" = github-hosted
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            command_path=/usr/local/bin/tessera
+            receipt=com.github.mdombrov-33.tessera.cli
+            if pkgutil --pkg-info "$receipt"; then exit 1; fi
+            install_package() { sudo installer -pkg "$1"/*.pkg -target /; }
+            remove_package() {
+              sudo rm "$command_path"
+              sudo pkgutil --forget "$receipt"
+            }
+            login_shell=/bin/zsh
+          else
+            command_path=/usr/bin/tessera
+            if dpkg-query -W tessera; then exit 1; fi
+            install_package() { sudo dpkg --install "$1"/*.deb; }
+            remove_package() { sudo dpkg --remove tessera; }
+            login_shell=/bin/bash
+          fi
+          fresh_shell() {
+            env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin "$login_shell" -lc "$1"
+          }
+          check_absent() {
+            test ! -e "$command_path"
+            test ! -L "$command_path"
+            if fresh_shell 'command -v tessera'; then exit 1; fi
+          }
+          check_installed() {
+            test "$(fresh_shell 'command -v tessera')" = "$command_path"
+            local identity
+            identity=$(fresh_shell 'tessera --version')
+            test "$identity" = "tessera version $1"
+            fresh_shell 'tessera --help' | grep 'Usage: tessera'
+          }
+          check_absent
+          install_package dist/previous
+          check_installed 0.0.0-alpha.1
+          for attempt in upgrade reinstall; do
+            echo "Checking $attempt"
+            install_package dist/personal
+            check_installed "${VERSION#v}"
+            remove_package
+            check_absent
+          done
+      - name: Install, upgrade, remove and reinstall the MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          if ($env:HOST_TYPE -ne 'github-hosted') { throw 'Requires a disposable hosted runner' }
+          $folder = Join-Path $env:ProgramFiles Tessera
+          $launcher = Join-Path $folder tessera.exe
+          $gitBash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+          $products = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          function Invoke-Installer($action, $directory) {
+            $msi = (Get-Item "$directory/*.msi").FullName
+            $process = Start-Process msiexec.exe -ArgumentList "$action `"$msi`" /qn /norestart" -Wait -PassThru
+            if ($process.ExitCode) { throw "msiexec failed with $($process.ExitCode)" }
+          }
+          function Test-CommandState($version) {
+            # A new terminal inherits the persisted machine and user paths.
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                        [Environment]::GetEnvironmentVariable('Path', 'User')
+            $command = Get-Command tessera -ErrorAction SilentlyContinue
+            $installed = @(Get-ItemProperty $products | Where-Object DisplayName -eq 'Tessera')
+            if (!$version) {
+              if ($command -or $installed.Count -or (Test-Path $launcher)) { throw 'Unexpected Tessera installation' }
+              if (($env:Path.Split(';') | ForEach-Object { $_.TrimEnd('\') }) -contains $folder) { throw 'Unexpected Tessera PATH entry' }
+              return
+            }
+            if ($installed.Count -ne 1 -or $command.Source -ne $launcher) { throw 'Expected one discoverable MSI installation' }
+            $expected = "tessera version $version"
+            $result = powershell.exe -NoProfile -Command 'tessera --version'
+            if ($LASTEXITCODE -or $result -ne $expected) { throw 'Wrong version in PowerShell' }
+            $result = cmd.exe /d /c tessera --version
+            if ($LASTEXITCODE -or $result -ne $expected) { throw 'Wrong version in Command Prompt' }
+            $result = & $gitBash -lc 'tessera --version'
+            if ($LASTEXITCODE -or $result -ne $expected) { throw 'Wrong version in Git Bash' }
+            $usage = tessera --help | Out-String
+            if ($LASTEXITCODE -or $usage -notmatch 'Usage: tessera') { throw 'Help failed' }
+          }
+          if (Test-Path $folder) { throw 'Tessera directory already exists' }
+          Test-CommandState
+          Invoke-Installer /i dist/previous
+          Test-CommandState '0.0.0-alpha.1'
+          foreach ($attempt in 'upgrade', 'reinstall') {
+            Write-Host "Checking $attempt"
+            Invoke-Installer /i dist/personal
+            Test-CommandState $env:VERSION.Substring(1)
+            Invoke-Installer /x dist/personal
+            Test-CommandState
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tessera-${{ matrix.target }}
           path: dist/personal/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 14

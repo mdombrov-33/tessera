@@ -14,11 +14,24 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      candidate: ${{ steps.candidate.outputs.run_id }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Select verified dev artifacts for the tagged revision
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run_id=$(sh scripts/release_candidate.sh "$GITHUB_SHA" "$GITHUB_REF_NAME")
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
           go-version-file: cli/go.mod
@@ -41,84 +54,118 @@ jobs:
       - run: make package
         env:
           VERSION: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+          pattern: tessera-*
+          path: personal
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify candidates and stage all channels
+        env:
+          VERSION: ${{ github.ref_name }}
+          CANDIDATE: ${{ steps.candidate.outputs.run_id }}
+        run: |
+          python3 scripts/assemble_release.py "$VERSION" "$GITHUB_SHA" "$CANDIDATE" dist/release personal
+          python3 scripts/package_channels.py "$VERSION" dist/release dist/channels
+          python3 scripts/publish_npm.py "$VERSION" dist/channels/npm
+          cp dist/channels/npm/integrity.json dist/release/npm-integrity.json
+          cp dist/channels/tessera.rb dist/release/
+          cd dist/release
+          sha256sum tessera.rb npm-integrity.json >> "tessera_${VERSION#v}_checksums.txt"
+          sha256sum -c "tessera_${VERSION#v}_checksums.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release
           path: dist/release/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 3
-
-  personal:
-    uses: ./.github/workflows/personal.yml
-    with:
-      version: ${{ github.ref_name }}
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: npm
+          path: |
+            dist/channels/npm/*.tgz
+            dist/channels/npm/integrity.json
+          if-no-files-found: error
+          retention-days: 14
 
   publish:
-    needs: [build, personal]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: release
           path: release
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: tessera-*
-          path: personal
-      - name: Verify and publish
-        working-directory: release
+      - name: Resume GitHub draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ github.ref_name }}
+          TESSERA_NATIVE_ACCEPTED_TAG: ${{ vars.TESSERA_NATIVE_ACCEPTED_TAG }}
+        run: python3 scripts/publish_release.py "$GITHUB_REF_NAME" release
+      - name: Compare public downloads with staged digests
+        working-directory: release
         run: |
-          checksums="tessera_${VERSION#v}_checksums.txt"
-          sha256sum -c "$checksums"
-          for platform in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
-            source="../personal/tessera-$platform"
-            (cd "$source" && sha256sum -c "$checksums")
-            binary="tessera_${VERSION#v}_${platform/-/_}_standalone"
-            test ! -e "$binary"
-            cp "$source/$binary" .
-            if [[ -e install.sh ]]; then
-              cmp install.sh "$source/install.sh"
-            else
-              cp "$source/install.sh" .
-              sha256sum install.sh >> "$checksums"
-            fi
-            sha256sum "$binary" >> "$checksums"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          checksums="tessera_${GITHUB_REF_NAME#v}_checksums.txt"
+          curl --retry 3 -fsSL "$base/$checksums" | cmp - "$checksums"
+          while read -r digest name; do
+            curl --retry 3 -fsSL "$base/$name" -o "$RUNNER_TEMP/download"
+            echo "$digest  $RUNNER_TEMP/download" | sha256sum -c -
+            echo "Verified $name" >> "$GITHUB_STEP_SUMMARY"
+          done < "$checksums"
+
+  npm:
+    needs: publish
+    if: vars.TESSERA_PUBLISH_NPM == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm
+          path: npm
+      - run: python3 scripts/publish_npm.py "$GITHUB_REF_NAME" npm --publish
+      - name: Verify pinned and alpha npm and npx resolution
+        working-directory: ${{ runner.temp }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for selector in "$version" alpha; do
+            npm install -g --prefix "$RUNNER_TEMP/global" "@tessera/cli@$selector"
+            "$RUNNER_TEMP/global/bin/tessera" --version | grep -Fx "tessera version $version"
+            npx --yes "@tessera/cli@$selector" --version | grep -Fx "tessera version $version"
           done
-          source=../personal/tessera-windows-amd64
-          (cd "$source" && sha256sum -c "$checksums")
-          binary="tessera_${VERSION#v}_windows_amd64_standalone.exe"
-          cp "$source/$binary" "$source/install.ps1" .
-          sha256sum "$binary" install.ps1 >> "$checksums"
-          sha256sum -c "$checksums"
-          command=$(printf 'eval "$(curl -fsSL https://github.com/%s/releases/download/%s/install.sh)"' "$GH_REPO" "$VERSION")
-          {
-            echo '## Install on macOS, Linux, WSL or Git Bash'
-            echo
-            echo 'Run this in Zsh, Bash or Git Bash. WSL installs the Linux build.'
-            echo
-            echo '```sh'
-            echo "$command"
-            echo '```'
-            echo
-            echo 'In your app directory, run `tessera init`. Tessera provides its own runtime.'
-            echo
-            echo '## Install on Windows x64 with PowerShell'
-            echo
-            echo 'Run this in PowerShell.'
-            echo
-            echo '```powershell'
-            printf 'Invoke-RestMethod https://github.com/%s/releases/download/%s/install.ps1 | Invoke-Expression\n' "$GH_REPO" "$VERSION"
-            echo '```'
-            echo
-            echo 'In your app directory, run `tessera init`.'
-          } > ../notes.md
-          gh release create "$VERSION" --verify-tag --prerelease --title "Tessera $VERSION" \
-            --notes-file ../notes.md \
-            ./*
+
+  go:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache: false
+      - name: Verify clean public Go resolution
+        working-directory: ${{ runner.temp }}
+        run: |
+          export GOBIN="$RUNNER_TEMP/bin" GOMODCACHE="$RUNNER_TEMP/modules"
+          go install github.com/mdombrov-33/tessera@latest
+          "$GOBIN/tessera" --version | grep -Fx "tessera version ${GITHUB_REF_NAME#v}"
