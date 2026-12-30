@@ -22,12 +22,29 @@ class Verification(unittest.TestCase):
         self.refuses("github", "Invalid release checksum for tessera_1.0.0_linux_amd64")
 
     def test_go_refuses_another_default_version(self):
-        self.refuses("go", "Unexpected Go module")
+        self.refuses("go", "Unexpected Go module", tag="v0.1.0-alpha.2.go.1")
 
-    def refuses(self, channel, reason):
+    def test_go_refuses_wrong_runtime_after_install(self):
+        tag = "v0.1.0-alpha.2.go.1"
+        self.refuses(
+            "go",
+            "tessera launcher v0.1.0-alpha.2.go.1 (runtime v0.1.0-alpha.2)",
+            tag=tag,
+            go=f"""case "$1" in
+            list) echo '{{"Path":"github.com/mdombrov-33/tessera","Version":"{tag}"}}';;
+            install)
+                test "$2" = 'github.com/mdombrov-33/tessera@latest' || exit 1
+                mkdir -p "$GOBIN"
+                echo '#!/bin/sh
+echo "tessera launcher {tag} (runtime v0.1.0-alpha.3)"' > "$GOBIN/tessera"
+                chmod +x "$GOBIN/tessera";;
+            version) echo 'mod github.com/mdombrov-33/tessera {tag}' ;;
+            *) exit 1;; esac""",
+        )
+
+    def refuses(self, channel, reason, tag="v1.0.0", go=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            tag = "v1.0.0"
             revision = "a" * 40
             (root / "provenance.json").write_text(
                 json.dumps({"version": tag, "revision": revision})
@@ -51,7 +68,8 @@ class Verification(unittest.TestCase):
                 print("0" * 64, "tessera_1.0.0_linux_amd64", sep="  ", file=checksums)
             for name, body in {
                 "git": f'echo "{revision} refs/tags/{tag}"',
-                "go": """if [ "$1" = list ]; then
+                "go": go
+                or """if [ "$1" = list ]; then
                     echo '{"Path":"github.com/mdombrov-33/tessera","Version":"v0.8.0"}'
                 else touch "$FIXTURES/executed"; fi""",
                 "curl": 'cat "$FIXTURES/${url##*/}"',
@@ -80,6 +98,7 @@ class Verification(unittest.TestCase):
                 env=os.environ
                 | {
                     "FIXTURES": directory,
+                    "GOBIN": str(root / "bin"),
                     "PATH": directory + os.pathsep + os.environ["PATH"],
                 },
                 cwd=root,

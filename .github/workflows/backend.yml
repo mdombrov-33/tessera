@@ -48,7 +48,7 @@ jobs:
       - name: Check launcher and release recovery
         run: |
           go test ./...
-          python3 -m unittest scripts.test_distribution_release
+          python3 -m unittest scripts.test_distribution_release scripts.test_verify_distribution
 
       - name: Verify harness, frontend and API contract
         run: just check-harness test-harness check-cli check-contracts lint-frontend test-frontend build-frontend

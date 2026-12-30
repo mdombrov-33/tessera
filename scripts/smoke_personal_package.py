@@ -131,7 +131,7 @@ def install_windows(assets, home):
     return home / "Tessera/bin/tessera.exe"
 
 
-def smoke(assets, launcher=None, tag=None, node_channel=None):
+def smoke(assets, launcher=None, tag=None, node_channel=None, go_runtime=None):
     windows = os.name == "nt"
     with tempfile.TemporaryDirectory(dir=None if windows else "/tmp") as folder:
         home = Path(folder).resolve()
@@ -203,8 +203,15 @@ def smoke(assets, launcher=None, tag=None, node_channel=None):
         try:
             if launcher:
                 env["HTTPS_PROXY"] = offline
-                if cli("--version").strip() != f"tessera version {tag[1:]}":
-                    raise RuntimeError("Launcher version disagrees with release tag")
+                expected = (
+                    f"tessera launcher {tag} (runtime {go_runtime})"
+                    if go_runtime
+                    else f"tessera version {tag[1:]}"
+                )
+                if cli("--version").strip() != expected:
+                    raise RuntimeError(
+                        f"Launcher version disagrees with expected {expected!r}"
+                    )
                 if "tessera init" not in cli("--help"):
                     raise RuntimeError("Missing offline onboarding help")
                 error = cli("init", "--yes", expect_success=False)
@@ -296,13 +303,17 @@ if __name__ == "__main__":
         "--launcher", type=Path, help="test against a published runtime"
     )
     parser.add_argument("--tag", help="expected launcher release, e.g. v0.1.0-alpha.2")
-    parser.add_argument("--node-channel", choices=["npm", "npx"])
+    channel = parser.add_mutually_exclusive_group()
+    channel.add_argument("--node-channel", choices=["npm", "npx"])
+    channel.add_argument("--go-runtime", help="expected Go launcher runtime tag")
     args = parser.parse_args()
-    if args.node_channel and not args.launcher:
-        parser.error("--node-channel requires --launcher")
+    if (args.node_channel or args.go_runtime) and not args.launcher:
+        parser.error("channel options require --launcher")
     if args.launcher:
         if not args.tag or not args.tag.startswith("v"):
             parser.error("--launcher requires --tag v<VERSION>")
-        smoke(None, args.launcher.absolute(), args.tag, args.node_channel)
+        smoke(
+            None, args.launcher.absolute(), args.tag, args.node_channel, args.go_runtime
+        )
     else:
         smoke(args.assets.resolve())
