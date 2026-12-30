@@ -6,19 +6,21 @@
 
 For a direct download, use the full path to the executable in place of `tessera` below. On macOS and Linux allow execution in file properties first. For example, from your app on Apple Silicon, run `~/Downloads/tessera_0.1.0-alpha.2_darwin_arm64_standalone init`. A download alone does not install a global command.
 
-### Planned installation options
+### Install the Go launcher during development
 
-**Pending publication and public checks.** The next candidate is v0.1.0-alpha.3. These are distribution targets. Choose one once available, then run `tessera init` inside your application unless using npx.
+After the launcher update merges into `dev`, use Go 1.22+ with its binary directory on `PATH`. Check `go env GOBIN`. If empty, use the `bin` directory under `go env GOPATH`. Use Linux tools inside WSL.
 
-| Channel | Install or start | Prerequisite |
-| --- | --- | --- |
-| Go | `go install github.com/mdombrov-33/tessera@latest` | Go 1.22+ with Go commands on PATH |
-| npm | `npm install -g @tessera/cli` | Node.js and npm with global commands on PATH |
-| npx | `npx @tessera/cli init` inside your app | Node.js with npx. Use `npx @tessera/cli` for every command |
-| Homebrew | `brew install tessera` | Homebrew on macOS or Linux, pending stable core acceptance |
-| GitHub Releases | Download the launcher or install the matching package for a persistent command | macOS `.pkg`, Debian-compatible Linux `.deb` or Windows x64 `.msi` |
+```sh
+go install github.com/mdombrov-33/tessera@dev
+tessera --version
+tessera --help
+```
 
-Use Linux tools inside WSL. On Windows use PowerShell, Command Prompt or Git Bash. Check the resolved version with `tessera --version` and usage with `tessera --help`. The launcher downloads and verifies its matching standalone build on the first operational command. Allow network access and disk space for that download.
+The development branch moves. For a reviewed build, wait for [publication and public verification](../deployment/releases.md#publish-the-go-launcher) of `v0.1.0-alpha.2.go.1` before using `go install github.com/mdombrov-33/tessera@latest`. Check the installed launcher version before continuing.
+
+The first operational command downloads the standalone **alpha.2** runtime for your platform and checks its SHA-256 against the digest embedded in the launcher. Allow network access and disk space for that download. Existing alpha.2 installations use the same runtime without an extra flag.
+
+npm, npx, Homebrew and new native installers and downloads are deferred until after development.
 
 ### Inspect your first request
 
@@ -29,11 +31,10 @@ Start your app normally and send a supported request. Find its trace in Explore,
 ### Stop, recover or change installations
 
 - Use `tessera down` to stop, `tessera up` to restart and `tessera open` to return. Repeat init in the same repository to resume setup. Run it in another app for a separate project.
-- Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. A cached launcher and its verified runtime can reopen offline. npx may still need the registry if its cache is gone.
-- Before upgrading or switching channels, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account and installation directory. Check restore and migration compatibility before changing versions. For a refused downgrade, return to the compatible version.
-- For an existing alpha.2 installation, keep the original executable or use the new launcher with `tessera --runtime v0.1.0-alpha.2 up`. Repeat the prefix for each command, including `open`, `init` and `down`. The first use needs the public alpha.2 download unless already cached. The installation stores a bundle digest without a release number, so the launcher cannot infer the old version. The runtime refuses to start a different bundle. Keep the original installation directory and credentials. Never edit its manifest to force a match. Moving the data to a newer runtime still requires a tested migration and backup recovery.
-- Replace the download or rerun the Go or npm installation command. For Homebrew use `brew upgrade tessera`. For native upgrades, run the newer installer. Before switching channels remove the old command with its original manager. In a fresh terminal check `tessera --version`. If it differs, locate competing commands with `type -a tessera` in Bash or `where.exe tessera` on Windows.
-- To uninstall, remove just the downloaded or Go executable, use `npm uninstall -g @tessera/cli`, `brew uninstall tessera` or remove the Debian package or Windows app. For the macOS package, confirm the installed file belongs to Tessera before removing `/usr/local/bin/tessera`. npx needs no global uninstall. Removing the command leaves projects, evidence and credentials in the private installation, plus app edits and any approved certificate trust. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
+- Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. The launcher can reopen a cached, verified runtime offline.
+- Before upgrading, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account, installation directory and credentials. If the runtime refuses a different bundle, return to the compatible executable. Never edit the installation manifest to force a match. A runtime upgrade requires tested migration and recovery.
+- To update the launcher, rerun the Go installation command. Check `tessera --version` in a fresh terminal. To find competing commands, use `type -a tessera` in Bash or `where.exe tessera` on Windows.
+- To uninstall, remove only the downloaded executable or the launcher from Go’s binary directory. Projects, evidence, credentials, app edits and any approved certificate trust remain. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
 
 ### Supported application capture
 
