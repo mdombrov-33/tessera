@@ -51,6 +51,10 @@ def main():
     name = f"tessera_{tag[1:]}_checksums.txt"
     expected = manifest(args.directory, name)
     expected[name] = digest(args.directory / name)
+    if os.environ.get("TESSERA_NATIVE_ACCEPTED_TAG") != tag:
+        parser.error(
+            f"Native acceptance required. Set TESSERA_NATIVE_ACCEPTED_TAG={tag} after review"
+        )
     release = find_release(tag)
     if release is None:
         notes = f"""Download the personal launcher for your OS and architecture or use the

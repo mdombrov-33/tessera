@@ -10,15 +10,10 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
+from package_channels import TARGETS
+
 REGISTRY = "https://registry.npmjs.org"
-PACKAGES = [
-    "cli-darwin-arm64",
-    "cli-darwin-x64",
-    "cli-linux-arm64",
-    "cli-linux-x64",
-    "cli-win32-x64",
-    "cli",
-]
+PACKAGES = [f"cli-{system}-{cpu}" for system, cpu in TARGETS.values()] + ["cli"]
 
 
 def integrity(archive):
@@ -37,11 +32,13 @@ def published(name, version, checksum):
             return False
         raise
     current = metadata["versions"].get(version)
+    alpha = metadata["dist-tags"].get("alpha")
     if current:
         if current["dist"]["integrity"] != checksum:
             raise SystemExit(f"Registry integrity conflict for {name}@{version}")
+        if alpha != version:
+            raise SystemExit(f"Review {name} alpha tag {alpha}, expected {version}")
         return True
-    alpha = metadata["dist-tags"].get("alpha")
     if alpha and (
         not re.fullmatch(r"\d+\.\d+\.\d+-alpha\.\d+", alpha)
         or list(map(int, re.findall(r"\d+", alpha)))

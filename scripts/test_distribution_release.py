@@ -63,6 +63,7 @@ class DistributionRelease(unittest.TestCase):
                 "release",
                 "personal",
             ],
+            check=False,
             cwd=self.root,
             text=True,
             capture_output=True,
@@ -120,21 +121,26 @@ state.write_text(json.dumps(release))
 """)
         gh.chmod(0o755)
 
-        def publish():
+        def publish(accepted=VERSION):
             return subprocess.run(
                 [sys.executable, SCRIPTS / "publish_release.py", VERSION, "release"],
+                check=False,
                 cwd=self.root,
                 env=os.environ
                 | {
                     "PATH": f"{self.root}:{os.environ['PATH']}",
                     "GH_REPO": "owner/repo",
+                    "TESSERA_NATIVE_ACCEPTED_TAG": accepted,
                 },
                 text=True,
                 capture_output=True,
             )
 
-        self.assertNotEqual(publish().returncode, 0)
         registry = self.root / "registry.json"
+        for tag in ("", "v0.1.0-alpha.2"):
+            self.assertIn("TESSERA_NATIVE_ACCEPTED_TAG", publish(tag).stderr)
+            self.assertFalse(registry.exists())
+        self.assertNotEqual(publish().returncode, 0)
         self.assertTrue(json.loads(registry.read_text())["draft"])
         for _ in range(2):
             result = publish()
@@ -163,6 +169,7 @@ state.write_text(json.dumps(release))
         result = subprocess.run(
             [sys.executable, SCRIPTS / "publish_npm.py", VERSION, packages],
             env=os.environ | {"npm_config_cache": str(self.root / "cache")},
+            check=False,
             cwd=self.root,
             text=True,
             capture_output=True,
@@ -172,6 +179,43 @@ state.write_text(json.dumps(release))
         self.assertTrue(
             result.stdout.rstrip().endswith("@tessera/cli@0.1.0-alpha.3 --tag alpha")
         )
+
+        (self.root / "sitecustomize.py").write_text("""
+import io, json, os, urllib.request
+from pathlib import Path
+def registry(url, timeout):
+    integrity = json.loads(Path("channels/npm/integrity.json").read_text())
+    name = urllib.parse.unquote(url.split("/")[-1])
+    version = {"dist": {"integrity": integrity[name]}}
+    return io.StringIO(json.dumps({
+        "versions": {"0.1.0-alpha.3": version},
+        "dist-tags": {"alpha": os.environ["ALPHA"]},
+    }))
+urllib.request.urlopen = registry
+""")
+        for alpha in ("0.1.0-alpha.4", "0.1.0-alpha.3"):
+            retry = subprocess.run(
+                [
+                    sys.executable,
+                    SCRIPTS / "publish_npm.py",
+                    VERSION,
+                    packages,
+                    "--publish",
+                ],
+                check=False,
+                cwd=self.root,
+                env={
+                    "PYTHONPATH": str(self.root),
+                    "ALPHA": alpha,
+                    "PATH": str(self.root),
+                },
+                capture_output=True,
+                text=True,
+            )
+            if alpha == VERSION[1:]:
+                self.assertEqual(retry.returncode, 0, retry.stderr)
+            else:
+                self.assertIn("alpha tag", retry.stderr)
 
     def test_preflight_distinguishes_waiting_from_failed_checks(self):
         gh = self.root / "gh"
@@ -185,6 +229,7 @@ esac
         for state in ["queued", "failure"]:
             result = subprocess.run(
                 ["sh", SCRIPTS / "release_candidate.sh", "a" * 40, VERSION],
+                check=False,
                 cwd=SCRIPTS.parent,
                 capture_output=True,
                 text=True,

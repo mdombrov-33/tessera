@@ -140,7 +140,7 @@ func startNative(ctx context.Context, directory string, saved manifest, password
 		return errors.New("this installation requires its matching standalone runtime")
 	}
 	if saved.Bundle != bundleDigest() {
-		return errors.New("restore the matching Tessera executable before starting this installation")
+		return errors.New("restore the matching Tessera executable before starting this installation. For an alpha.2 installation, use the launcher with tessera --runtime v0.1.0-alpha.2 up and the same installation directory")
 	}
 	if checkWorkbench(ctx, directory, saved.Port) {
 		return nil
