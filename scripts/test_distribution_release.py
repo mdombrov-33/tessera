@@ -86,3 +86,61 @@ class DistributionRelease(unittest.TestCase):
         next(self.root.rglob("*.msi")).write_bytes(b"corrupted")
         self.assertIn("Checksum mismatch", self.assemble().stderr)
         self.assertEqual(len(list(self.assets.iterdir())), 2)
+
+    def test_retry_resumes_draft_and_never_replaces_public_assets(self):
+        import os
+
+        self.assertEqual(self.assemble().returncode, 0)
+        gh = self.root / "gh"
+        gh.write_text("""#!/usr/bin/env python3
+import hashlib,json,sys
+from pathlib import Path
+state = Path("registry.json")
+release = json.loads(state.read_text()) if state.exists() else None
+args = sys.argv[1:]
+if args[0] == 'api':
+    print(json.dumps([[release] if release else []]))
+elif args[:2] == ['release', 'create']:
+    assert release is None and '--draft' in args and '--prerelease' in args
+    release = dict(tag_name=args[2],draft=True,prerelease=True,assets=[])
+elif args[:2] == ['release', 'upload']:
+    assert release['draft'] and '--clobber' not in args
+    for file in map(Path,args[3:]):
+        assert file.name not in [a['name'] for a in release['assets']]
+        release['assets'].append(dict(name=file.name,digest='sha256:'+hashlib.sha256(file.read_bytes()).hexdigest()))
+        if len(release['assets']) == 2:
+            state.write_text(json.dumps(release))
+            sys.exit(1)
+elif args[:2] == ['release','edit']:
+    assert release['draft'] and '--draft=false' in args and len(release['assets']) == 20
+    release['draft'] = False
+else:
+    raise Exception(args)
+state.write_text(json.dumps(release))
+""")
+        gh.chmod(0o755)
+
+        def publish():
+            return subprocess.run(
+                [sys.executable, SCRIPTS / "publish_release.py", VERSION, "release"],
+                cwd=self.root,
+                env=os.environ
+                | {
+                    "PATH": f"{self.root}:{os.environ['PATH']}",
+                    "GH_REPO": "owner/repo",
+                },
+                text=True,
+                capture_output=True,
+            )
+
+        self.assertNotEqual(publish().returncode, 0)
+        registry = self.root / "registry.json"
+        self.assertTrue(json.loads(registry.read_text())["draft"])
+        for _ in range(2):
+            result = publish()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(json.loads(registry.read_text())["draft"])
+        changed = json.loads(registry.read_text())
+        changed["assets"][0]["digest"] = "sha256:" + "0" * 64
+        registry.write_text(json.dumps(changed))
+        self.assertNotEqual(publish().returncode, 0)
