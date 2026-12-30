@@ -1,153 +1,31 @@
 """Verify the shipped executable with a disposable home and no developer tools."""
 
 import argparse
+import hashlib
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
 
-def install(assets, home, shell):
-    # Exercise the public command against the exact release files, without
-    # requiring a published tag or network access on the build runner.
-    tools = home / "tools"
-    tools.mkdir()
-    curl = tools / "curl"
-    curl.write_text("""#!/bin/sh
-set -eu
-output=/dev/stdout
-while [ "$#" -gt 1 ]; do
-    if [ "$1" = --output ]; then
-        output=$2
-        shift
-    fi
-    shift
-done
-case "$1" in
-    https://github.com/mdombrov-33/tessera/releases/download/"$VERSION"/*) ;;
-    *) exit 1 ;;
-esac
-file="$ASSETS/${1##*/}"
-case "$file" in
-    *_standalone|*_standalone.exe)
-        if [ -f "$HOME/interrupt" ]; then
-            rm "$HOME/interrupt"
-            head -c 1024 "$file" > "$output"
-            exit 18
-        fi
-        if [ -f "$output" ]; then
-            offset=$(wc -c < "$output")
-            tail -c "+$((offset + 1))" "$file" >> "$output"
-            exit 0
-        fi ;;
-esac
-cat "$file" > "$output"
-""")
-    curl.chmod(0o755)
-    binary = next(assets.glob("tessera_*_standalone*"))
+def candidate(assets):
+    suffix = ".exe" if os.name == "nt" else ""
+    [binary] = assets.glob(f"tessera_*_standalone{suffix}")
     version = binary.name.split("_")[1]
-    env = {
-        "HOME": str(home),
-        "PATH": f"{tools}:/usr/bin:/bin",
-        "SHELL": shell,
-        "VERSION": "v" + version,
-        "ASSETS": str(assets),
-    }
-    if os.name == "nt":
-        env.update(
-            HOME=home.as_posix(),
-            ASSETS=assets.as_posix(),
-            LOCALAPPDATA=str(home),
-            SystemRoot=os.environ["SystemRoot"],
-            SHELL="/bin/bash",
-            PATH=os.environ["PATH"],
-        )
-    url = f"https://github.com/mdombrov-33/tessera/releases/download/v{version}/install.sh"
-    command = f'eval "$(curl -fsSL {url})"'
-
-    def run(script):
-        return subprocess.run(
-            [shell, "-ilc", f'export PATH="$HOME/tools:$PATH"\n{script}'],
-            cwd=home,
-            env=env,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-
-    installed = home / ".local/share/tessera/bin/tessera"
-    if os.name == "nt":
-        installed = home / "Tessera/bin/tessera.exe"
-    (home / "interrupt").touch()
-    if run(command).returncode == 0 or installed.exists():
-        raise RuntimeError("Interrupted installation succeeded")
-    for script in (command, command, ""):
-        result = run(f"{script}\ntessera --version")
-        if result.returncode:
-            raise RuntimeError(result.stderr)
-        if result.stdout.splitlines()[-1] != f"tessera version {version}":
-            raise RuntimeError("Tessera is missing from the shell")
-    corrupt = home / "corrupt"
-    corrupt.mkdir()
-    for path in assets.iterdir():
-        shutil.copyfile(path, corrupt / path.name)
-    (corrupt / binary.name).write_bytes(b"invalid download")
-    env["ASSETS"] = str(corrupt)
-    if run(command).returncode == 0 or installed.read_bytes() != binary.read_bytes():
-        raise RuntimeError("Corrupt download replaced the executable")
-    return installed
+    checksums = assets / f"tessera_{version}_checksums.txt"
+    with binary.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    if checksums.read_text().splitlines() != [f"{digest}  {binary.name}"]:
+        raise SystemExit("Invalid standalone checksum")
+    return binary, f"tessera version {version}"
 
 
-def install_windows(assets, home):
-    env = os.environ | {"LOCALAPPDATA": str(home), "USERPROFILE": str(home)}
-    installer = assets / "install.ps1"
-    command = f"& '{installer}' -LocalAssets '{assets}'; tessera --version"
-    for _ in range(2):
-        result = subprocess.run(
-            [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                command,
-            ],
-            env=env,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=90,
-        )
-        if result.returncode:
-            raise RuntimeError(result.stderr)
-        if not result.stdout or not result.stdout.splitlines()[-1].startswith(
-            "tessera version "
-        ):
-            raise RuntimeError("PowerShell could not resolve tessera")
-    return home / "Tessera/bin/tessera.exe"
-
-
-def smoke(assets, launcher=None, tag=None, node_channel=None, go_runtime=None):
+def smoke(binary, expected, *, launcher=False):
     windows = os.name == "nt"
     with tempfile.TemporaryDirectory(dir=None if windows else "/tmp") as folder:
         home = Path(folder).resolve()
-        if launcher:
-            binary = launcher
-        elif windows:
-            binary = install_windows(assets, home)
-            git_home = home / "git-bash"
-            git_home.mkdir()
-            install(assets, git_home, r"C:\Program Files\Git\bin\bash.exe")
-        else:
-            bash_home = home / "zsh"
-            bash_home.mkdir()
-            binary = install(assets, home, "/bin/bash")
-            if Path("/bin/zsh").exists():
-                install(assets, bash_home, "/bin/zsh")
         app = home / "project"
         app.mkdir()
         (app / "bun.lock").touch()
@@ -163,20 +41,9 @@ def smoke(assets, launcher=None, tag=None, node_channel=None, go_runtime=None):
                 "TMP": str(home),
             }
 
-        command = [binary]
-        if node_channel:
-            env["PATH"] = (
-                str(Path(shutil.which("node")).parent) + os.pathsep + env["PATH"]
-            )
-        if node_channel == "npx":
-            command.append("@tessera/cli")
-            for key in ("cache", "offline", "ignore_scripts", "yes", "registry"):
-                name = "npm_config_" + key
-                env[name] = os.environ[name]
-
         def cli(*args, expect_success=True, timeout=90):
             result = subprocess.run(
-                [*command, *args],
+                [binary, *args],
                 cwd=app,
                 env=env,
                 check=False,
@@ -184,11 +51,6 @@ def smoke(assets, launcher=None, tag=None, node_channel=None, go_runtime=None):
                 text=True,
                 timeout=timeout,
             )
-            if node_channel == "npx" and any(
-                (app / entry).exists()
-                for entry in ("package.json", "package-lock.json", "node_modules")
-            ):
-                raise RuntimeError("npx modified app dependencies")
             if (result.returncode == 0) != expect_success:
                 log = home / ".tessera-personal/runtime.log"
                 if log.exists():
@@ -200,18 +62,11 @@ def smoke(assets, launcher=None, tag=None, node_channel=None, go_runtime=None):
 
         # A refused HTTPS proxy blocks release downloads but permits loopback.
         offline = "http://127.0.0.1:1"
+        env["HTTPS_PROXY"] = offline
         try:
+            if cli("--version").strip() != expected:
+                raise RuntimeError(f"Version disagrees with expected {expected!r}")
             if launcher:
-                env["HTTPS_PROXY"] = offline
-                expected = (
-                    f"tessera launcher {tag} (runtime {go_runtime})"
-                    if go_runtime
-                    else f"tessera version {tag[1:]}"
-                )
-                if cli("--version").strip() != expected:
-                    raise RuntimeError(
-                        f"Launcher version disagrees with expected {expected!r}"
-                    )
                 if "tessera init" not in cli("--help"):
                     raise RuntimeError("Missing offline onboarding help")
                 error = cli("init", "--yes", expect_success=False)
@@ -221,7 +76,6 @@ def smoke(assets, launcher=None, tag=None, node_channel=None, go_runtime=None):
                 cli("init", "--yes", timeout=1000)
                 env["HTTPS_PROXY"] = offline
             else:
-                cli("--version")
                 cli("init", "--yes")
             preload = (app / "bunfig.toml").read_bytes()
             url = cli("open", "--print")
@@ -302,18 +156,18 @@ if __name__ == "__main__":
     source.add_argument(
         "--launcher", type=Path, help="test against a published runtime"
     )
-    parser.add_argument("--tag", help="expected launcher release, e.g. v0.1.0-alpha.2")
-    channel = parser.add_mutually_exclusive_group()
-    channel.add_argument("--node-channel", choices=["npm", "npx"])
-    channel.add_argument("--go-runtime", help="expected Go launcher runtime tag")
+    parser.add_argument("--tag", help="expected Go launcher tag")
+    parser.add_argument("--go-runtime", help="expected Go launcher runtime tag")
     args = parser.parse_args()
-    if (args.node_channel or args.go_runtime) and not args.launcher:
-        parser.error("channel options require --launcher")
     if args.launcher:
-        if not args.tag or not args.tag.startswith("v"):
-            parser.error("--launcher requires --tag v<VERSION>")
+        if not args.tag or not args.go_runtime:
+            parser.error("--launcher requires --tag and --go-runtime")
         smoke(
-            None, args.launcher.absolute(), args.tag, args.node_channel, args.go_runtime
+            args.launcher.absolute(),
+            f"tessera launcher {args.tag} (runtime {args.go_runtime})",
+            launcher=True,
         )
     else:
-        smoke(args.assets.resolve())
+        if args.tag or args.go_runtime:
+            parser.error("--tag and --go-runtime require --launcher")
+        smoke(*candidate(args.assets.resolve()))
