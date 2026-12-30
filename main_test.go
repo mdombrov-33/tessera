@@ -1,9 +1,14 @@
 package main_test
 
 import (
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -31,5 +36,45 @@ func TestOfflineDiscovery(t *testing.T) {
 	out, err = run("--help").CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "tessera init") {
 		t.Fatalf("%v %s", err, out)
+	}
+}
+func fixture(t *testing.T) (string, []byte) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "standalone.exe")
+	if out, err := exec.Command("go", "build", "-o", path, "./testdata/standalone.go").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	binary, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := "tessera_0.1.0-alpha.2_" + runtime.GOOS + "_" + runtime.GOARCH + "_standalone"
+	if runtime.GOOS == "windows" {
+		asset += ".exe"
+	}
+	return asset, binary
+}
+func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []byte) *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v0.1.0-alpha.2/tessera_0.1.0-alpha.2_checksums.txt", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%x  other.zip\n%x  %s\n", sha256.Sum256(nil), sha256.Sum256(binary), asset)
+	})
+	mux.HandleFunc("/v0.1.0-alpha.2/"+asset, serveBinary)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server
+}
+func TestVerifiedHandoffAndOfflineReuse(t *testing.T) {
+	asset, binary := fixture(t)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	run := launcher(t, "-X main.releases="+server.URL)
+	for i := 0; i < 2; i++ {
+		cmd := run("init", "two words", "$HOME")
+		cmd.Stdin = strings.NewReader("hello")
+		out, err := cmd.Output()
+		if cmd.ProcessState.ExitCode() != 23 || string(out) != `["init" "two words" "$HOME"] hello` {
+			t.Fatalf("%v %s", err, out)
+		}
+		server.Close()
 	}
 }

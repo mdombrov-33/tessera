@@ -33,6 +33,10 @@ Run tessera <command> --help for detailed options or tessera --version for the r
 		fmt.Println("tessera version", strings.TrimPrefix(version, "v"))
 		return
 	}
-	fmt.Fprintln(os.Stderr, "tessera: no standalone runtime")
+	path, err := provision(version)
+	if err == nil {
+		err = handoff(path)
+	}
+	fmt.Fprintln(os.Stderr, "tessera:", err)
 	os.Exit(1)
 }
