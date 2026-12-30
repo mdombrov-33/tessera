@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"crypto/sha256"
+	"debug/buildinfo"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +36,12 @@ func TestOfflineDiscovery(t *testing.T) {
 	out, err := run("--version").CombinedOutput()
 	if err != nil || string(out) != "tessera version 0.1.0-alpha.2\n" {
 		t.Fatalf("%v %s", err, out)
+	}
+	for _, command := range []string{"init", "up", "status", "doctor", "open", "down", "run", "disconnect"} {
+		out, err = run(command, "--help").CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "Usage: tessera "+command) {
+			t.Fatalf("%v %s", err, out)
+		}
 	}
 	out, err = run("--help").CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "tessera init") {
@@ -111,5 +118,51 @@ func TestConcurrentRetryAfterCorruptRelease(t *testing.T) {
 	}
 	if downloads.Load() != 2 {
 		t.Errorf("expected one download on retry, got %d", downloads.Load()-1)
+	}
+}
+
+func TestReleaseProvenance(t *testing.T) {
+	legacy, binary := fixture(t)
+	asset := strings.Replace(legacy, "alpha.2", "alpha.3", 1)
+	var revision atomic.Value
+	revision.Store("invalid")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		record := fmt.Sprintf(`{"version":"v0.1.0-alpha.3","revision":"%s"}`, revision.Load())
+		switch filepath.Base(r.URL.Path) {
+		case asset:
+			w.Write(binary)
+		case "provenance.json":
+			fmt.Fprint(w, record)
+		case "tessera_0.1.0-alpha.3_checksums.txt":
+			fmt.Fprintf(w, "%x  provenance.json\n%x  %s\n", sha256.Sum256([]byte(record)), sha256.Sum256(binary), asset)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	run := launcher(t, "-X main.version=v0.1.0-alpha.3 -X main.releases="+server.URL)
+	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "provenance") {
+		t.Fatalf("%v %s", err, out)
+	}
+
+	info, err := buildinfo.ReadFile(run("up").Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision.Store(strings.Repeat("a", 40))
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" {
+			if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "provenance") {
+				t.Fatalf("%v %s", err, out)
+			}
+			revision.Store(setting.Value)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		cmd := run("up")
+		if out, err := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 23 {
+			t.Fatalf("%v %s", err, out)
+		}
+		server.Close()
 	}
 }

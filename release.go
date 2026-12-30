@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -56,12 +58,14 @@ func provision(tag string) (string, error) {
 	}
 	path := filepath.Join(dir, asset)
 	checksum := path + ".sha256"
+	revision := sourceRevision()
 	if data, err := os.ReadFile(checksum); err == nil {
+		digest, cachedRevision, _ := strings.Cut(string(data), " ")
 		if file, err := os.Open(path); err == nil {
 			hash := sha256.New()
 			_, err = io.Copy(hash, file)
 			file.Close()
-			if err == nil && fmt.Sprintf("%x", hash.Sum(nil)) == string(data) {
+			if err == nil && fmt.Sprintf("%x", hash.Sum(nil)) == digest && (tag == legacyTag || matchesRevision(cachedRevision, revision)) {
 				return path, nil
 			}
 		}
@@ -77,15 +81,35 @@ func provision(tag string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var digest string
+	var digest, provenance string
 	for _, line := range strings.Split(string(data), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] == asset {
-			digest = fields[0]
+		if len(fields) == 2 {
+			switch fields[1] {
+			case asset:
+				digest = fields[0]
+			case "provenance.json":
+				provenance = fields[0]
+			}
 		}
 	}
 	if digest == "" {
 		return "", fmt.Errorf("missing checksum for %s", asset)
+	}
+	marker := digest
+	if tag != legacyTag {
+		record, err := download(url + "provenance.json")
+		if err != nil {
+			return "", err
+		}
+		data, err := io.ReadAll(io.LimitReader(record, 1<<16))
+		record.Close()
+		var info struct{ Version, Revision string }
+		if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != provenance ||
+			json.Unmarshal(data, &info) != nil || info.Version != tag || !matchesRevision(info.Revision, revision) {
+			return "", fmt.Errorf("invalid release provenance for %s; check the release and launcher revision", tag)
+		}
+		marker += " " + info.Revision
 	}
 	body, err := download(url + asset)
 	if err != nil {
@@ -112,7 +136,7 @@ func provision(tag string) (string, error) {
 	if err := os.Chmod(tmp.Name(), 0700); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(checksum, []byte(digest), 0600); err != nil {
+	if err := os.WriteFile(checksum, []byte(marker), 0600); err != nil {
 		return "", err
 	}
 	return path, os.Rename(tmp.Name(), path)
@@ -129,4 +153,21 @@ func download(url string) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("cannot download %s (HTTP %d); check release availability and retry", url, res.StatusCode)
 	}
 	return res.Body, nil
+}
+
+const legacyTag = "v0.1.0-alpha.2"
+
+func sourceRevision() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" {
+				return setting.Value
+			}
+		}
+	}
+	return ""
+}
+
+func matchesRevision(revision, expected string) bool {
+	return regexp.MustCompile("^[a-f0-9]{40}$").MatchString(revision) && (expected == "" || expected == revision)
 }

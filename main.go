@@ -18,6 +18,9 @@ func main() {
 		}
 	}
 	args := os.Args[1:]
+	if commandHelp(args) {
+		return
+	}
 	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h") {
 		fmt.Println(`Usage: tessera <command> [flags]
 
@@ -39,4 +42,52 @@ Run tessera <command> --help for detailed options or tessera --version for the r
 	}
 	fmt.Fprintln(os.Stderr, "tessera:", err)
 	os.Exit(1)
+}
+
+func commandHelp(args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	name := args[0]
+	if name == "help" {
+		name = args[1]
+	} else {
+		found := false
+		for _, arg := range args[1:] {
+			if arg == "--" {
+				break
+			}
+			if arg == "--help" || arg == "-h" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	usage, ok := map[string]string{
+		"init": `[flags]
+Connect the current application to a personal workbench.
+  --project NAME        Project name or ID
+  --environment NAME    Environment name or ID
+  --capture-content     Include approved model inputs and outputs
+  --manual              Use explicit instrumentation only
+  --port PORT           Local HTTPS port
+  --installation-dir PATH
+  -y, --yes             Skip interactive prompts
+  --dir PATH            Create a workspace (legacy Compose setup)
+  --reset-owner-password  Reset a local Compose owner password`,
+		"status":     "[--json] [--installation-dir PATH]\nShow installation status.",
+		"doctor":     "[--json] [--installation-dir PATH]\nDiagnose installation problems.",
+		"up":         "[--installation-dir PATH]\nStart an existing installation.",
+		"open":       "[--print]\nOpen this application's latest trace or print its link.",
+		"down":       "\nStop the personal workbench.",
+		"run":        "-- <node|bun> [arguments...]\nRun with JavaScript model-call capture.",
+		"disconnect": "\nRevoke the application's ingestion credential.",
+	}[name]
+	if ok {
+		fmt.Printf("Usage: tessera %s %s\n", name, usage)
+	}
+	return ok
 }
