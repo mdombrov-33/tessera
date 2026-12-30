@@ -131,11 +131,13 @@ def install_windows(assets, home):
     return home / "Tessera/bin/tessera.exe"
 
 
-def smoke(assets):
+def smoke(assets, launcher=None, tag=None):
     windows = os.name == "nt"
     with tempfile.TemporaryDirectory(dir=None if windows else "/tmp") as folder:
         home = Path(folder).resolve()
-        if windows:
+        if launcher:
+            binary = launcher
+        elif windows:
             binary = install_windows(assets, home)
             git_home = home / "git-bash"
             git_home.mkdir()
@@ -161,7 +163,7 @@ def smoke(assets):
                 "TMP": str(home),
             }
 
-        def cli(*args, expect_success=True):
+        def cli(*args, expect_success=True, timeout=90):
             result = subprocess.run(
                 [binary, *args],
                 cwd=app,
@@ -169,7 +171,7 @@ def smoke(assets):
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=90,
+                timeout=timeout,
             )
             if (result.returncode == 0) != expect_success:
                 log = home / ".tessera-personal/runtime.log"
@@ -178,16 +180,34 @@ def smoke(assets):
                 raise RuntimeError(
                     f"Unexpected tessera {args[0]} result: {result.stderr}"
                 )
-            return result.stdout
+            return result.stdout if expect_success else result.stderr
 
-        cli("--version")
+        # A refused HTTPS proxy blocks release downloads but permits loopback.
+        offline = "http://127.0.0.1:1"
         try:
-            cli("init", "--yes")
+            if launcher:
+                env["HTTPS_PROXY"] = offline
+                if cli("--version").strip() != f"tessera version {tag[1:]}":
+                    raise RuntimeError("Launcher version disagrees with release tag")
+                if "tessera init" not in cli("--help"):
+                    raise RuntimeError("Missing offline onboarding help")
+                error = cli("init", "--yes", expect_success=False)
+                if "cannot download" not in error or "retry" not in error:
+                    raise RuntimeError("Missing offline recovery instructions")
+                del env["HTTPS_PROXY"]
+                cli("init", "--yes", timeout=1000)
+                env["HTTPS_PROXY"] = offline
+            else:
+                cli("--version")
+                cli("init", "--yes")
+            preload = (app / "bunfig.toml").read_bytes()
+            url = cli("open", "--print")
             cli("status")
             cli("init", "--yes")
-            if not (app / "bunfig.toml").exists():
-                raise RuntimeError("Missing preload")
-            url = cli("open", "--print")
+            if not preload or (app / "bunfig.toml").read_bytes() != preload:
+                raise RuntimeError("Missing or changed preload after repeat init")
+            if not url.strip() or cli("open", "--print") != url:
+                raise RuntimeError("Connection changed after repeat init")
             cli("down")
             cli("status", expect_success=False)
             if cli("open", "--print") != url:
@@ -254,5 +274,16 @@ trace.send("When?", "Friday")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("assets", type=Path)
-    smoke(parser.parse_args().assets.resolve())
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("assets", nargs="?", type=Path)
+    source.add_argument(
+        "--launcher", type=Path, help="test against a published runtime"
+    )
+    parser.add_argument("--tag", help="expected launcher release, e.g. v0.1.0-alpha.2")
+    args = parser.parse_args()
+    if args.launcher:
+        if not args.tag or not args.tag.startswith("v"):
+            parser.error("--launcher requires --tag v<VERSION>")
+        smoke(None, args.launcher.resolve(), args.tag)
+    else:
+        smoke(args.assets.resolve())
