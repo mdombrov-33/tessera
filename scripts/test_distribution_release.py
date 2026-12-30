@@ -63,6 +63,7 @@ class DistributionRelease(unittest.TestCase):
                 "release",
                 "personal",
             ],
+            check=False,
             cwd=self.root,
             text=True,
             capture_output=True,
@@ -123,6 +124,7 @@ state.write_text(json.dumps(release))
         def publish(accepted=VERSION):
             return subprocess.run(
                 [sys.executable, SCRIPTS / "publish_release.py", VERSION, "release"],
+                check=False,
                 cwd=self.root,
                 env=os.environ
                 | {
@@ -167,6 +169,7 @@ state.write_text(json.dumps(release))
         result = subprocess.run(
             [sys.executable, SCRIPTS / "publish_npm.py", VERSION, packages],
             env=os.environ | {"npm_config_cache": str(self.root / "cache")},
+            check=False,
             cwd=self.root,
             text=True,
             capture_output=True,
@@ -199,6 +202,7 @@ urllib.request.urlopen = registry
                     packages,
                     "--publish",
                 ],
+                check=False,
                 cwd=self.root,
                 env={
                     "PYTHONPATH": str(self.root),
@@ -225,6 +229,7 @@ esac
         for state in ["queued", "failure"]:
             result = subprocess.run(
                 ["sh", SCRIPTS / "release_candidate.sh", "a" * 40, VERSION],
+                check=False,
                 cwd=SCRIPTS.parent,
                 capture_output=True,
                 text=True,

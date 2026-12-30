@@ -71,9 +71,10 @@ jobs:
           python3 scripts/assemble_release.py "$VERSION" "$GITHUB_SHA" "$CANDIDATE" dist/release personal
           python3 scripts/package_channels.py "$VERSION" dist/release dist/channels
           python3 scripts/publish_npm.py "$VERSION" dist/channels/npm
+          cp dist/channels/npm/integrity.json dist/release/npm-integrity.json
           cp dist/channels/tessera.rb dist/release/
           cd dist/release
-          sha256sum tessera.rb >> "tessera_${VERSION#v}_checksums.txt"
+          sha256sum tessera.rb npm-integrity.json >> "tessera_${VERSION#v}_checksums.txt"
           sha256sum -c "tessera_${VERSION#v}_checksums.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
