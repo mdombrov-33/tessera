@@ -8,6 +8,25 @@ import unittest
 from pathlib import Path
 
 
+class RuntimePins(unittest.TestCase):
+    def test_go_release_uses_launcher_runtime(self):
+        from scripts.verify_distribution import RUNTIME
+
+        root = Path(__file__).resolve().parents[1]
+        self.assertIn(
+            f'const runtimeVersion = "{RUNTIME}"', (root / "release.go").read_text()
+        )
+        escaped = RUNTIME.replace(".", r"\.")
+        self.assertIn(
+            f're.fullmatch(r"{escaped}\\.go\\.[1-9][0-9]*"',
+            (root / "Makefile").read_text(),
+        )
+        self.assertIn(
+            f'tags: ["{RUNTIME}.go.[1-9]*"]',
+            (root / ".github/workflows/verify-distribution.yml").read_text(),
+        )
+
+
 @unittest.skipUnless(os.name == "posix", "uses POSIX fixture commands")
 class Verification(unittest.TestCase):
     def test_corrupt_candidate_is_never_executed(self):
@@ -50,6 +69,27 @@ class Verification(unittest.TestCase):
                 mkdir -p "$GOBIN"
                 echo '#!/bin/sh
 echo "tessera launcher {tag} (runtime v0.1.0-alpha.3)"' > "$GOBIN/tessera"
+                chmod +x "$GOBIN/tessera";;
+            version) echo 'mod github.com/mdombrov-33/tessera {tag}' ;;
+            *) exit 1;; esac""",
+        )
+
+    def test_go_checks_help_with_install_directory_on_path(self):
+        tag = "v0.1.0-alpha.2.go.1"
+        self.refuses(
+            "Missing offline onboarding help",
+            tag=tag,
+            go=f"""case "$1" in
+            list) echo '{{"Path":"github.com/mdombrov-33/tessera","Version":"{tag}"}}';;
+            install)
+                mkdir -p "$GOBIN"
+                echo '#!/bin/sh
+test "$(command -v tessera)" = "$0" || exit 2
+case "$1" in
+    --version) echo "tessera launcher {tag} (runtime v0.1.0-alpha.2)";;
+    --help) echo "missing usage";;
+    *) exit 1;;
+esac' > "$GOBIN/tessera"
                 chmod +x "$GOBIN/tessera";;
             version) echo 'mod github.com/mdombrov-33/tessera {tag}' ;;
             *) exit 1;; esac""",

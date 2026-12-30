@@ -1,9 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -35,16 +39,77 @@ func TestPublishedRuntime(t *testing.T) {
 		}
 	}
 	stem := "tessera_" + runtimeVersion[1:] + "_"
-	if uploaded[stem+"checksums.txt"] == "" {
-		t.Fatalf("missing checksums for %s", tag)
+	checksums := stem + "checksums.txt"
+	body, err := download(releases + "/" + tag + "/" + checksums)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer body.Close()
+	manifest, err := io.ReadAll(io.LimitReader(body, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uploaded[checksums] != fmt.Sprintf("sha256:%x", sha256.Sum256(manifest)) {
+		t.Fatalf("missing or changed checksums for %s", tag)
+	}
+	pins := map[string]string{}
 	for platform, hash := range runtimeDigests {
 		name := stem + platform + "_standalone"
 		if platform == "windows_amd64" {
 			name += ".exe"
 		}
+		pins[name] = hash
 		if uploaded[name] != "sha256:"+hash {
 			t.Errorf("missing or changed runtime asset %s", name)
 		}
+	}
+	if err := checkRuntimeManifest(string(manifest), pins); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkRuntimeManifest(manifest string, pins map[string]string) error {
+	seen := map[string]bool{}
+	for _, line := range strings.Split(manifest, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) != 2 {
+			return fmt.Errorf("malformed checksum entry")
+		}
+		name := fields[1]
+		if seen[name] {
+			return fmt.Errorf("duplicate checksum for %s", name)
+		}
+		seen[name] = true
+		if pin, ok := pins[name]; ok && fields[0] != pin {
+			return fmt.Errorf("checksum mismatch for %s", name)
+		}
+	}
+	for name := range pins {
+		if !seen[name] {
+			return fmt.Errorf("missing checksum for %s", name)
+		}
+	}
+	return nil
+}
+
+func TestRuntimeManifest(t *testing.T) {
+	pins := map[string]string{"linux": "aaa", "windows.exe": "bbb"}
+	for _, test := range []struct {
+		name, manifest string
+		valid          bool
+	}{
+		{"complete", "aaa  linux\nbbb  windows.exe\nccc  provenance.json\n", true},
+		{"wrong", "aaa  linux\nccc  windows.exe\n", false},
+		{"missing", "aaa  linux\n", false},
+		{"duplicate", "aaa  linux\nbbb  windows.exe\naaa  linux\n", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := checkRuntimeManifest(test.manifest, pins); (err == nil) != test.valid {
+				t.Fatalf("expected valid=%v, got %v", test.valid, err)
+			}
+		})
 	}
 }

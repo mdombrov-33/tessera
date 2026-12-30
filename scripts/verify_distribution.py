@@ -19,6 +19,7 @@ TARGETS = (
     "windows_amd64",
 )
 
+RUNTIME = "v0.1.0-alpha.2"
 MODULE = "github.com/mdombrov-33/tessera"
 SMOKE = Path(__file__).with_name("smoke_personal_package.py").resolve()
 
@@ -35,7 +36,7 @@ def main():
     parser.add_argument("revision")
     parser.add_argument("target", choices=TARGETS)
     args = parser.parse_args()
-    if not re.fullmatch(r"v0\.1\.0-alpha\.2\.go\.[1-9][0-9]*", args.tag):
+    if not re.fullmatch(re.escape(RUNTIME) + r"\.go\.[1-9][0-9]*", args.tag):
         parser.error("Unexpected release tag")
     if not re.fullmatch(r"[a-f0-9]{40}", args.revision):
         parser.error("Expected a release tag and full source commit")
@@ -74,7 +75,7 @@ def install(args):
             "--tag",
             args.tag,
             "--go-runtime",
-            "v0.1.0-alpha.2",
+            RUNTIME,
         ],
         check=True,
     )

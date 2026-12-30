@@ -41,9 +41,16 @@ def smoke(binary, expected, *, launcher=False):
                 "TMP": str(home),
             }
 
+        if launcher:
+            env["PATH"] = str(binary.parent) + os.pathsep + env["PATH"]
+            shell = ["cmd.exe", "/d", "/c"] if windows else ["/bin/sh", "-c"]
+
         def cli(*args, expect_success=True, timeout=90):
+            command = [binary, *args]
+            if launcher and args in (("--version",), ("--help",)):
+                command = [*shell, "tessera " + args[0]]
             result = subprocess.run(
-                [binary, *args],
+                command,
                 cwd=app,
                 env=env,
                 check=False,
