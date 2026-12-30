@@ -7,7 +7,15 @@ run=$(gh api --method GET 'repos/{owner}/{repo}/actions/workflows/backend.yml/ru
     -f branch=dev -f event=push -f status=success -f head_sha="$revision" \
     --jq '.workflow_runs[0].id // empty')
 if [ -z "$run" ]; then
-    echo "Wait for the successful dev checks for $revision before tagging." >&2
+    state=$(gh api --method GET 'repos/{owner}/{repo}/actions/workflows/backend.yml/runs' \
+        -f branch=dev -f event=push -f head_sha="$revision" \
+        --jq '.workflow_runs[0] | .conclusion // .status // "missing"')
+    case "$state" in
+        queued|waiting|pending|requested|in_progress)
+            echo "Dev checks for $revision are $state. Wait for runners before tagging." >&2 ;;
+        *)
+            echo "Dev checks for $revision: $state. Inspect and rerun unsuccessful jobs." >&2 ;;
+    esac
     exit 1
 fi
 artifacts=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" \

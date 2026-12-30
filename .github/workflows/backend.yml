@@ -45,6 +45,11 @@ jobs:
         working-directory: frontend
         run: bun install --frozen-lockfile
 
+      - name: Check launcher and release recovery
+        run: |
+          go test ./...
+          python3 -m unittest scripts.test_distribution_release
+
       - name: Verify harness, frontend and API contract
         run: just check-harness test-harness check-cli check-contracts lint-frontend test-frontend build-frontend
 
@@ -99,4 +104,4 @@ jobs:
   personal:
     uses: ./.github/workflows/personal.yml
     with:
-      version: v0.1.0-alpha.2
+      version: v0.1.0-alpha.3

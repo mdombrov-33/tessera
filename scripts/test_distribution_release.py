@@ -173,3 +173,24 @@ state.write_text(json.dumps(release))
         self.assertTrue(
             result.stdout.rstrip().endswith("@tessera/cli@0.1.0-alpha.3 --tag alpha")
         )
+
+    def test_preflight_distinguishes_waiting_from_failed_checks(self):
+        gh = self.root / "gh"
+        gh.write_text("""#!/bin/sh
+case "$*" in
+  *status=success*) ;;
+  *) echo "$RUN_STATE";;
+esac
+""")
+        gh.chmod(0o755)
+        for state in ["queued", "failure"]:
+            result = subprocess.run(
+                ["sh", SCRIPTS / "release_candidate.sh", "a" * 40, VERSION],
+                cwd=SCRIPTS.parent,
+                capture_output=True,
+                text=True,
+                env=os.environ
+                | {"RUN_STATE": state, "PATH": f"{self.root}:{os.environ['PATH']}"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(state, result.stderr)

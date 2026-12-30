@@ -56,6 +56,10 @@ jobs:
           python scripts/package_personal.py dist/personal-runtime dist/personal $env:VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/smoke_personal_package.py dist/personal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/package_native.py dist/personal
         env:
           VERSION: ${{ inputs.version }}
       - if: runner.os != 'Windows'

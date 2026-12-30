@@ -64,6 +64,25 @@ def package(bundle, assets, version):
             cwd=source,
             check=True,
         )
+    launcher = assets / name.replace("_standalone", "")
+    subprocess.run(
+        [
+            "go",
+            "build",
+            "-trimpath",
+            "-ldflags",
+            f"-s -w -X main.version={version}",
+            "-o",
+            launcher,
+            ".",
+        ],
+        env={**os.environ, "CGO_ENABLED": "0"},
+        cwd=ROOT,
+        check=True,
+    )
+    identity = subprocess.check_output([launcher, "--version"], text=True).strip()
+    if identity != f"tessera version {version[1:]}":
+        raise ValueError("Launcher version does not match the standalone runtime")
     scripts = ["install.sh"]
     if system == "windows":
         scripts.append("install.ps1")
