@@ -166,3 +166,28 @@ func TestReleaseProvenance(t *testing.T) {
 		server.Close()
 	}
 }
+
+func TestConcurrentInitializations(t *testing.T) {
+	asset, binary := fixture(t)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	run := launcher(t, "-X main.releases="+server.URL)
+	done := make(chan *exec.Cmd, 2)
+	for i := 0; i < 2; i++ {
+		go func() { cmd := run("init"); cmd.Run(); done <- cmd }()
+	}
+	for i := 0; i < 2; i++ {
+		if cmd := <-done; cmd.ProcessState.ExitCode() != 23 {
+			t.Errorf("overlapping setup: %v", cmd.ProcessState)
+		}
+	}
+}
+
+func TestRecoverLegacyInstallation(t *testing.T) {
+	asset, binary := fixture(t)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	run := launcher(t, "-X main.version=v0.1.0-alpha.3 -X main.releases="+server.URL)
+	cmd := run("--runtime", "v0.1.0-alpha.2", "up")
+	if out, err := cmd.Output(); cmd.ProcessState.ExitCode() != 23 || string(out) != `["up"] ` {
+		t.Fatalf("%v %s", err, out)
+	}
+}

@@ -4,6 +4,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 )
@@ -18,6 +19,15 @@ func main() {
 		}
 	}
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "--runtime" {
+		if len(args) < 3 || args[1] != legacyTag {
+			fmt.Fprintln(os.Stderr, "Recovery usage: tessera --runtime "+legacyTag+" <command>")
+			os.Exit(1)
+		}
+		version = legacyTag
+		args = args[2:]
+		os.Args = append(os.Args[:1], args...)
+	}
 	if commandHelp(args) {
 		return
 	}
@@ -28,6 +38,7 @@ Run tessera init inside your application to set up the personal workbench.
 Use up, status, doctor, open and down to manage the installation.
 Use run or disconnect to manage application capture.
 
+For an existing alpha.2 installation use tessera --runtime v0.1.0-alpha.2 up.
 The first command downloads and verifies the matching standalone executable.
 Run tessera <command> --help for detailed options or tessera --version for the release.`)
 		return
@@ -38,7 +49,7 @@ Run tessera <command> --help for detailed options or tessera --version for the r
 	}
 	path, err := provision(version)
 	if err == nil {
-		err = handoff(path)
+		err = launch(path)
 	}
 	fmt.Fprintln(os.Stderr, "tessera:", err)
 	os.Exit(1)
@@ -90,4 +101,22 @@ Connect the current application to a personal workbench.
 		fmt.Printf("Usage: tessera %s %s\n", name, usage)
 	}
 	return ok
+}
+
+// Keep the user-wide setup lock until the standalone process exits. The
+// download lock alone ends before setup can inspect or write the workspace.
+func launch(path string) error {
+	if os.Args[1] == "init" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return err
+		}
+		lock, err := lockRelease(filepath.Join(cache, "tessera", "standalone", "init.lock"))
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		return initialize(path)
+	}
+	return handoff(path)
 }

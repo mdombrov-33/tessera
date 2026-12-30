@@ -39,3 +39,5 @@ func lockRelease(path string) (*os.File, error) {
 		return os.NewFile(uintptr(handle), path), nil
 	}
 }
+
+func initialize(path string) error { return handoff(path) }
