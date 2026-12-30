@@ -141,13 +141,15 @@ jobs:
           name: npm
           path: npm
       - run: python3 scripts/publish_npm.py "$GITHUB_REF_NAME" npm --publish
-      - name: Verify pinned npm and npx resolution
+      - name: Verify pinned and alpha npm and npx resolution
         working-directory: ${{ runner.temp }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          npm install -g --prefix "$RUNNER_TEMP/global" "@tessera/cli@$version"
-          "$RUNNER_TEMP/global/bin/tessera" --version | grep -Fx "tessera version $version"
-          npx --yes "@tessera/cli@$version" --version | grep -Fx "tessera version $version"
+          for selector in "$version" alpha; do
+            npm install -g --prefix "$RUNNER_TEMP/global" "@tessera/cli@$selector"
+            "$RUNNER_TEMP/global/bin/tessera" --version | grep -Fx "tessera version $version"
+            npx --yes "@tessera/cli@$selector" --version | grep -Fx "tessera version $version"
+          done
 
   go:
     needs: publish

@@ -177,6 +177,42 @@ state.write_text(json.dumps(release))
             result.stdout.rstrip().endswith("@tessera/cli@0.1.0-alpha.3 --tag alpha")
         )
 
+        (self.root / "sitecustomize.py").write_text("""
+import io, json, os, urllib.request
+from pathlib import Path
+def registry(url, timeout):
+    integrity = json.loads(Path("channels/npm/integrity.json").read_text())
+    name = urllib.parse.unquote(url.split("/")[-1])
+    version = {"dist": {"integrity": integrity[name]}}
+    return io.StringIO(json.dumps({
+        "versions": {"0.1.0-alpha.3": version},
+        "dist-tags": {"alpha": os.environ["ALPHA"]},
+    }))
+urllib.request.urlopen = registry
+""")
+        for alpha in ("0.1.0-alpha.4", "0.1.0-alpha.3"):
+            retry = subprocess.run(
+                [
+                    sys.executable,
+                    SCRIPTS / "publish_npm.py",
+                    VERSION,
+                    packages,
+                    "--publish",
+                ],
+                cwd=self.root,
+                env={
+                    "PYTHONPATH": str(self.root),
+                    "ALPHA": alpha,
+                    "PATH": str(self.root),
+                },
+                capture_output=True,
+                text=True,
+            )
+            if alpha == VERSION[1:]:
+                self.assertEqual(retry.returncode, 0, retry.stderr)
+            else:
+                self.assertIn("alpha tag", retry.stderr)
+
     def test_preflight_distinguishes_waiting_from_failed_checks(self):
         gh = self.root / "gh"
         gh.write_text("""#!/bin/sh
