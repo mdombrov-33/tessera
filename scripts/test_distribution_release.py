@@ -120,7 +120,7 @@ state.write_text(json.dumps(release))
 """)
         gh.chmod(0o755)
 
-        def publish():
+        def publish(accepted=VERSION):
             return subprocess.run(
                 [sys.executable, SCRIPTS / "publish_release.py", VERSION, "release"],
                 cwd=self.root,
@@ -128,13 +128,17 @@ state.write_text(json.dumps(release))
                 | {
                     "PATH": f"{self.root}:{os.environ['PATH']}",
                     "GH_REPO": "owner/repo",
+                    "TESSERA_NATIVE_ACCEPTED_TAG": accepted,
                 },
                 text=True,
                 capture_output=True,
             )
 
-        self.assertNotEqual(publish().returncode, 0)
         registry = self.root / "registry.json"
+        for tag in ("", "v0.1.0-alpha.2"):
+            self.assertIn("TESSERA_NATIVE_ACCEPTED_TAG", publish(tag).stderr)
+            self.assertFalse(registry.exists())
+        self.assertNotEqual(publish().returncode, 0)
         self.assertTrue(json.loads(registry.read_text())["draft"])
         for _ in range(2):
             result = publish()

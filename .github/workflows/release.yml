@@ -108,6 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TESSERA_NATIVE_ACCEPTED_TAG: ${{ vars.TESSERA_NATIVE_ACCEPTED_TAG }}
         run: python3 scripts/publish_release.py "$GITHUB_REF_NAME" release
       - name: Compare public downloads with staged digests
         working-directory: release
