@@ -1,9 +1,8 @@
 # Personal installation: current status
 
-This is the single overview of the installation work completed so far and the
-checks to revisit before a public release. On 2026-12-11 the user chose to close
-the installation issues and focus on product development. Closing those issues
-does not mean every platform or release requirement passed. Work resumed under [#60](https://github.com/mdombrov-33/tessera/issues/60). The [active plan](../../harness/plans/active/FND-005.md) tracks the unverified standalone runtime and prior Compose evidence.
+The [Go launcher](../reference/cli.md#install-the-go-launcher) is the only planned personal CLI installation method. Neither the Go module nor its pinned runtime is public. The [active plan](../../harness/plans/active/FND-005.md) tracks standalone verification under [#60](https://github.com/mdombrov-33/tessera/issues/60) and [#72](https://github.com/mdombrov-33/tessera/issues/72).
+
+The remaining sections describe separate contributor checks and earlier Compose evidence. Closing the original installation issues on 2026-12-11 did not establish platform acceptance.
 
 ## What is built
 

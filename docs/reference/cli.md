@@ -1,26 +1,18 @@
 # Command-line interface
 
-## Standalone builds
+## Install the Go launcher
 
-**Available today** — Download the `_standalone` executable from [v0.1.0-alpha.2](https://github.com/mdombrov-33/tessera/releases/tag/v0.1.0-alpha.2). Choose `darwin` for macOS, `linux` for Linux or WSL, and `windows` for Windows. Choose `arm64` for Apple Silicon or Linux ARM64 and `amd64` for Intel or AMD x64. Windows requires x64. Compare the file’s SHA-256 with the release checksums before running it. This build includes the runtime. No Docker, Go, Node or separate database setup is needed for Tessera.
+**Public installation is unavailable.** Go is the only installation method for the personal CLI. The launcher and its pinned runtime both await [publication and verification](../deployment/releases.md#publish-the-go-launcher).
 
-For a direct download, use the full path to the executable in place of `tessera` below. On macOS and Linux allow execution in file properties first. For example, from your app on Apple Silicon, run `~/Downloads/tessera_0.1.0-alpha.2_darwin_arm64_standalone init`. A download alone does not install a global command.
-
-### Install the Go launcher during development
-
-After the launcher update merges into `dev`, use Go 1.22+ with its binary directory on `PATH`. Check `go env GOBIN`. If empty, use the `bin` directory under `go env GOPATH`. Use Linux tools inside WSL.
+Once verified, use Go 1.22+ with its binary directory on `PATH`. Check `go env GOBIN`. If empty, use the `bin` directory under `go env GOPATH`. Use Linux tools inside WSL.
 
 ```sh
-go install github.com/mdombrov-33/tessera@dev
+go install github.com/mdombrov-33/tessera@latest
 tessera --version
 tessera --help
 ```
 
-The development branch moves. For a reviewed build, wait for [publication and public verification](../deployment/releases.md#publish-the-go-launcher) of `v0.1.0-alpha.2.go.1` before using `go install github.com/mdombrov-33/tessera@latest`. Check the installed launcher version before continuing.
-
-The first operational command downloads the standalone **alpha.2** runtime for your platform and checks its SHA-256 against the digest embedded in the launcher. Allow network access and disk space for that download. Existing alpha.2 installations use the same runtime without an extra flag.
-
-npm, npx, Homebrew and new native installers and downloads are deferred until after development.
+Compare the version with the verified launcher tag (candidate `v0.1.0-alpha.2.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download. The runtime includes its database and runs without Docker.
 
 ### Inspect your first request
 
@@ -34,7 +26,7 @@ Start your app normally and send a supported request. Find its trace in Explore,
 - Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. The launcher can reopen a cached, verified runtime offline.
 - Before upgrading, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account, installation directory and credentials. If the runtime refuses a different bundle, return to the compatible executable. Never edit the installation manifest to force a match. A runtime upgrade requires tested migration and recovery.
 - To update the launcher, rerun the Go installation command. Check `tessera --version` in a fresh terminal. To find competing commands, use `type -a tessera` in Bash or `where.exe tessera` on Windows.
-- To uninstall, remove only the downloaded executable or the launcher from Go’s binary directory. Projects, evidence, credentials, app edits and any approved certificate trust remain. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
+- To uninstall, remove only the launcher from Go’s binary directory. Projects, evidence, credentials, app edits and any approved certificate trust remain. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
 
 ### Supported application capture
 
@@ -54,9 +46,11 @@ with trace.step("Check delivery", input={"parcel": "A42"}) as (span_id, fields):
 trace.send("Where is my parcel?", reply)
 ```
 
-## Published alpha.1 and Compose
+## Compose for contributors and existing deployments
 
-`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds fetch their matching runtime from GitHub Releases, verify its archive checksum and load its pinned Docker image. Registry builds pull the pinned image by digest. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
+The following commands use the separate CLI built from `cli/`. The personal Go launcher manages the standalone runtime.
+
+`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Registry builds pull the pinned image by digest. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
 
 Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. The original installation bootstrap offers **Edit choices**. Use **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
 

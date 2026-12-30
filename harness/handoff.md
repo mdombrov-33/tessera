@@ -7,4 +7,4 @@
 
 Keep project-specific instructions and test data in the appropriate plan. Keep credentials and captured application content out of Git and issue reports.
 
-Resume the [standalone onboarding plan](plans/active/FND-005.md) for #72 under #60. Focus on the Go launcher and its pinned alpha.2 runtime. Resume other installation channels after development.
+Resume the [standalone onboarding plan](plans/active/FND-005.md) for #72 under #60. Go is the only personal CLI installation method. Public installation awaits approval to publish the pinned runtime assets and then the launcher. Follow the [release sequence](../docs/deployment/releases.md#publish-the-go-launcher).
