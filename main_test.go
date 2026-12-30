@@ -18,9 +18,14 @@ import (
 
 func launcher(t *testing.T, flags string) func(...string) *exec.Cmd {
 	t.Helper()
+	return buildLauncher(t, "-X main.version=v0.1.0-alpha.2 "+flags)
+}
+
+func buildLauncher(t *testing.T, flags string) func(...string) *exec.Cmd {
+	t.Helper()
 	home := t.TempDir()
 	path := filepath.Join(home, "tessera.exe")
-	if out, err := exec.Command("go", "build", "-ldflags", "-X main.version=v0.1.0-alpha.2 "+flags, "-o", path, ".").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-ldflags", flags, "-o", path, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
 	return func(args ...string) *exec.Cmd {
@@ -189,5 +194,43 @@ func TestRecoverLegacyInstallation(t *testing.T) {
 	cmd := run("--runtime", "v0.1.0-alpha.2", "up")
 	if out, err := cmd.Output(); cmd.ProcessState.ExitCode() != 23 || string(out) != `["up"] ` {
 		t.Fatalf("%v %s", err, out)
+	}
+}
+
+func TestModuleLauncherVersion(t *testing.T) {
+	run := buildLauncher(t, "-X main.releases=http://127.0.0.1:1")
+	cmd := run("--version")
+	info, err := buildinfo.ReadFile(cmd.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != "tessera launcher "+info.Main.Version+" (runtime v0.1.0-alpha.2)\n" {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
+func TestModuleLauncherRejectsSubstitutedRelease(t *testing.T) {
+	asset, binary := fixture(t)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	run := buildLauncher(t, "-X main.releases="+server.URL)
+	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch for "+asset) {
+		t.Fatalf("accepted substituted binary and matching manifest: %v %s", err, out)
+	}
+}
+
+func TestModuleLauncherRejectsSubstitutedCache(t *testing.T) {
+	asset, binary := fixture(t)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	flags := "-X main.releases=" + server.URL
+	// Seed the shared cache through a legacy build trusting the altered manifest.
+	seed := launcher(t, flags)("up")
+	if out, err := seed.CombinedOutput(); seed.ProcessState.ExitCode() != 23 {
+		t.Fatalf("seed cache: %v %s", err, out)
+	}
+	cmd := buildLauncher(t, flags)("up")
+	cmd.Env = seed.Env
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch for "+asset) {
+		t.Fatalf("expected rejection of cached substitute: %v %s", err, out)
 	}
 }

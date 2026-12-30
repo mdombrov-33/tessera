@@ -1,4 +1,4 @@
-// Command tessera launches the standalone personal CLI for this module version.
+// Command tessera launches the standalone personal CLI for the selected release.
 package main
 
 import (
@@ -13,9 +13,12 @@ import (
 var version string
 
 func main() {
-	if version == "" {
+	moduleBuild := version == ""
+	launcherVersion := "(devel)"
+	if moduleBuild {
+		version = legacyTag
 		if info, ok := debug.ReadBuildInfo(); ok {
-			version = info.Main.Version
+			launcherVersion = info.Main.Version
 		}
 	}
 	args := os.Args[1:]
@@ -32,22 +35,29 @@ func main() {
 		return
 	}
 	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h") {
-		fmt.Println(`Usage: tessera <command> [flags]
+		fmt.Print(`Usage: tessera <command> [flags]
 
 Run tessera init inside your application to set up the personal workbench.
 Use up, status, doctor, open and down to manage the installation.
 Use run or disconnect to manage application capture.
 
-For an existing alpha.2 installation use tessera --runtime v0.1.0-alpha.2 up.
-The first command downloads and verifies the matching standalone executable.
+`)
+		if !moduleBuild {
+			fmt.Println("For an existing alpha.2 installation use tessera --runtime v0.1.0-alpha.2 up.")
+		}
+		fmt.Println(`The first command downloads and verifies the matching standalone executable.
 Run tessera <command> --help for detailed options or tessera --version for the release.`)
 		return
 	}
 	if len(args) == 1 && (args[0] == "--version" || args[0] == "-v" || args[0] == "version") {
-		fmt.Println("tessera version", strings.TrimPrefix(version, "v"))
+		if moduleBuild {
+			fmt.Printf("tessera launcher %s (runtime %s)\n", launcherVersion, version)
+		} else {
+			fmt.Println("tessera version", strings.TrimPrefix(version, "v"))
+		}
 		return
 	}
-	path, err := provision(version)
+	path, err := provision(version, moduleBuild)
 	if err == nil {
 		err = launch(path)
 	}

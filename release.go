@@ -17,7 +17,17 @@ import (
 
 var releases = "https://github.com/mdombrov-33/tessera/releases/download"
 
-func provision(tag string) (string, error) {
+// GitHub release asset digests cross-checked against the alpha.2 manifest.
+// Update these pins together with the runtime selected by Go module builds.
+var alpha2Digests = map[string]string{
+	"darwin_amd64":  "55a66ac318e8b5a945b1c5935bbe8a20de1df002de835b9cd06e8f703a4b1251",
+	"darwin_arm64":  "c9b9f964d405f80e35e951eef72c0839db128906f2cff079fdef50738d42a4b4",
+	"linux_amd64":   "1004932998d6559f28bffd6e63f4e6eaf66745d09010acaed78253c0c921edec",
+	"linux_arm64":   "cd6f8391db8ef7499d455025709c6642935caf2c3a6f9c9e3b31d22296da63db",
+	"windows_amd64": "ad0740c96f0474dfa6d84fe1cba0ca424df826d7ded318646dcf8f8e340bb814",
+}
+
+func provision(tag string, moduleBuild bool) (string, error) {
 	if !regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$`).MatchString(tag) {
 		return "", fmt.Errorf("no release tag for %q; install github.com/mdombrov-33/tessera@latest", tag)
 	}
@@ -65,7 +75,11 @@ func provision(tag string) (string, error) {
 			hash := sha256.New()
 			_, err = io.Copy(hash, file)
 			file.Close()
-			if err == nil && fmt.Sprintf("%x", hash.Sum(nil)) == digest && (tag == legacyTag || matchesRevision(cachedRevision, revision)) {
+			trusted := tag == legacyTag || matchesRevision(cachedRevision, revision)
+			if moduleBuild {
+				trusted = digest == alpha2Digests[platform]
+			}
+			if err == nil && trusted && fmt.Sprintf("%x", hash.Sum(nil)) == digest {
 				return path, nil
 			}
 		}
@@ -95,6 +109,9 @@ func provision(tag string) (string, error) {
 	}
 	if digest == "" {
 		return "", fmt.Errorf("missing checksum for %s", asset)
+	}
+	if moduleBuild && digest != alpha2Digests[platform] {
+		return "", fmt.Errorf("checksum mismatch for %s against embedded runtime pin", asset)
 	}
 	marker := digest
 	if tag != legacyTag {
