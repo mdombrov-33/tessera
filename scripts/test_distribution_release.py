@@ -1,14 +1,13 @@
 """Exercise the release commands against disposable artifacts and registries."""
 
-import os
-
 import hashlib
 import json
-from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 VERSION = "v0.1.0-alpha.3"
@@ -147,20 +146,20 @@ state.write_text(json.dumps(release))
         self.assertNotEqual(publish().returncode, 0)
 
     def test_npm_dry_run_packs_platforms_before_cli(self):
-        packages = self.root / "npm"
-        for suffix in [
-            "",
-            "-darwin-arm64",
-            "-darwin-x64",
-            "-linux-arm64",
-            "-linux-x64",
-            "-win32-x64",
-        ]:
-            path = packages / ("cli" + suffix)
-            path.mkdir(parents=True)
-            (path / "package.json").write_text(
-                json.dumps(dict(name="@tessera/cli" + suffix, version=VERSION[1:]))
-            )
+        self.assertEqual(self.assemble().returncode, 0)
+        output = self.root / "channels"
+        subprocess.run(
+            [
+                sys.executable,
+                SCRIPTS / "package_channels.py",
+                VERSION,
+                self.assets,
+                output,
+            ],
+            check=True,
+        )
+        self.assertIn("0.1.0-alpha.3", (output / "tessera.rb").read_text())
+        packages = output / "npm"
         result = subprocess.run(
             [sys.executable, SCRIPTS / "publish_npm.py", VERSION, packages],
             env=os.environ | {"npm_config_cache": str(self.root / "cache")},
