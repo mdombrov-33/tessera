@@ -30,6 +30,21 @@ def manifest(directory, name):
     return entries
 
 
+def runtime_assets(version):
+    assets = {}
+    for target in (
+        "linux_amd64",
+        "linux_arm64",
+        "darwin_amd64",
+        "darwin_arm64",
+        "windows_amd64",
+    ):
+        extension = ".exe" if target.startswith("windows") else ""
+        filename = f"tessera_{version[1:]}_{target}_standalone{extension}"
+        assets[filename] = "tessera-" + target.replace("_", "-")
+    return assets
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
@@ -44,44 +59,25 @@ def main():
         or not args.candidate_run.isdecimal()
     ):
         parser.error("Expected an alpha version, full commit SHA and candidate run ID")
-    prefix = f"tessera_{args.version[1:]}_"
-    name = prefix + "checksums.txt"
-    entries = manifest(args.release, name)
-    copies = {}
-    for system, installer in (
-        ("linux", ".deb"),
-        ("darwin", ".pkg"),
-        ("windows", ".msi"),
-    ):
-        windows = system == "windows"
-        exe = ".exe" if windows else ""
-        for arch in ("amd64",) if windows else ("amd64", "arm64"):
-            stem = prefix + system + "_" + arch
-            directory = args.personal / f"tessera-{system}-{arch}"
-            candidate = manifest(directory, name)
-            for filename in (
-                stem + exe,
-                stem + "_standalone" + exe,
-                stem + installer,
-                "install.ps1" if windows else "install.sh",
-            ):
-                checksum = candidate[filename]
-                if filename in entries and (
-                    filename != "install.sh" or checksum != entries[filename]
-                ):
-                    raise ValueError(f"Conflicting asset {filename}")
-                entries[filename] = checksum
-                copies[filename] = directory / filename
-    for path in copies.values():
-        shutil.copyfile(path, args.release / path.name)
+    name = f"tessera_{args.version[1:]}_checksums.txt"
+    entries = {}
+    runtimes = runtime_assets(args.version)
+    for filename, target in runtimes.items():
+        candidate = manifest(args.personal / target, name)
+        if set(candidate) != {filename}:
+            raise ValueError(f"Expected only {filename} in {target}")
+        entries.update(candidate)
+    args.release.mkdir(parents=True)
+    for filename, target in runtimes.items():
+        shutil.copyfile(args.personal / target / filename, args.release / filename)
     provenance = args.release / "provenance.json"
     provenance.write_text(
         json.dumps(
-            dict(
-                version=args.version,
-                revision=args.revision,
-                candidate_run=args.candidate_run,
-            ),
+            {
+                "version": args.version,
+                "revision": args.revision,
+                "candidate_run": args.candidate_run,
+            },
             indent=2,
         )
         + "\n"

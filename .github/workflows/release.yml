@@ -1,8 +1,8 @@
-name: Release Tessera
+name: Release Tessera runtime
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"]
+    tags: ["runtime-v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"]
 
 permissions:
   contents: read
@@ -17,8 +17,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-    outputs:
-      candidate: ${{ steps.candidate.outputs.run_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,66 +28,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          run_id=$(sh scripts/release_candidate.sh "$GITHUB_SHA" "$GITHUB_REF_NAME")
+          run_id=$(sh scripts/release_candidate.sh "$GITHUB_SHA" "${GITHUB_REF_NAME#runtime-}")
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: cli/go.mod
-          cache-dependency-path: cli/go.sum
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.5"
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de
-        with:
-          version: v2.20.5
-          install-only: true
-      - uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6
-        with:
-          daemon-config: '{"features":{"containerd-snapshotter":true}}'
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
-      - run: bun install --frozen-lockfile
-        working-directory: frontend
-      - run: go test ./...
-        working-directory: cli
-      - run: make package
-        env:
-          VERSION: ${{ github.ref_name }}
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.run_id }}
           pattern: tessera-*
           path: personal
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - name: Verify candidates and stage all channels
+      - name: Verify and stage standalone runtimes
         env:
-          VERSION: ${{ github.ref_name }}
           CANDIDATE: ${{ steps.candidate.outputs.run_id }}
         run: |
-          python3 scripts/assemble_release.py "$VERSION" "$GITHUB_SHA" "$CANDIDATE" dist/release personal
-          python3 scripts/package_channels.py "$VERSION" dist/release dist/channels
-          python3 scripts/publish_npm.py "$VERSION" dist/channels/npm
-          cp dist/channels/npm/integrity.json dist/release/npm-integrity.json
-          cp dist/channels/tessera.rb dist/release/
+          version="${GITHUB_REF_NAME#runtime-}"
+          python3 scripts/assemble_release.py "$version" "$GITHUB_SHA" "$CANDIDATE" dist/release personal
           cd dist/release
-          sha256sum tessera.rb npm-integrity.json >> "tessera_${VERSION#v}_checksums.txt"
-          sha256sum -c "tessera_${VERSION#v}_checksums.txt"
+          sha256sum -c "tessera_${version#v}_checksums.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release
           path: dist/release/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: npm
-          path: |
-            dist/channels/npm/*.tgz
-            dist/channels/npm/integrity.json
-          if-no-files-found: error
           retention-days: 14
 
   publish:
@@ -110,63 +70,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TESSERA_NATIVE_ACCEPTED_TAG: ${{ vars.TESSERA_NATIVE_ACCEPTED_TAG }}
-        run: python3 scripts/publish_release.py "$GITHUB_REF_NAME" release
+        run: python3 scripts/publish_release.py "${GITHUB_REF_NAME#runtime-}" release
       - name: Compare public downloads with staged digests
         working-directory: release
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          checksums="tessera_${GITHUB_REF_NAME#v}_checksums.txt"
+          checksums="tessera_${GITHUB_REF_NAME#runtime-v}_checksums.txt"
           curl --retry 3 -fsSL "$base/$checksums" | cmp - "$checksums"
           while read -r digest name; do
             curl --retry 3 -fsSL "$base/$name" -o "$RUNNER_TEMP/download"
             echo "$digest  $RUNNER_TEMP/download" | sha256sum -c -
             echo "Verified $name" >> "$GITHUB_STEP_SUMMARY"
           done < "$checksums"
-
-  npm:
-    needs: publish
-    if: vars.TESSERA_PUBLISH_NPM == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - uses: actions/download-artifact@v4
-        with:
-          name: npm
-          path: npm
-      - run: python3 scripts/publish_npm.py "$GITHUB_REF_NAME" npm --publish
-      - name: Verify pinned and alpha npm and npx resolution
-        working-directory: ${{ runner.temp }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          for selector in "$version" alpha; do
-            npm install -g --prefix "$RUNNER_TEMP/global" "@tessera/cli@$selector"
-            "$RUNNER_TEMP/global/bin/tessera" --version | grep -Fx "tessera version $version"
-            npx --yes "@tessera/cli@$selector" --version | grep -Fx "tessera version $version"
-          done
-
-  go:
-    needs: publish
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: cli/go.mod
-          cache: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Verify clean public Go resolution
-        env:
-          GOMODCACHE: ${{ runner.temp }}/public-go-modules
-        run: python scripts/verify_distribution.py go "$GITHUB_REF_NAME" "$GITHUB_SHA" linux_amd64

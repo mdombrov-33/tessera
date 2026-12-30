@@ -21,7 +21,7 @@ class DistributionRelease(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.assets = self.root / "release"
-        self.candidate(self.assets, ["compose.tar.gz"])
+        self.runtimes = set()
         for target in (
             "darwin-arm64",
             "darwin-amd64",
@@ -31,18 +31,9 @@ class DistributionRelease(unittest.TestCase):
         ):
             stem = PREFIX + target.replace("-", "_")
             exe = ".exe" if target.startswith("windows") else ""
-            installer = {"darwin": ".pkg", "linux": ".deb", "windows": ".msi"}[
-                target.split("-")[0]
-            ]
-            self.candidate(
-                self.root / "personal" / ("tessera-" + target),
-                [
-                    stem + exe,
-                    stem + "_standalone" + exe,
-                    stem + installer,
-                    "install.ps1" if exe else "install.sh",
-                ],
-            )
+            runtime = stem + "_standalone" + exe
+            self.runtimes.add(runtime)
+            self.candidate(self.root / "personal" / ("tessera-" + target), [runtime])
 
     def candidate(self, directory, names):
         directory.mkdir(parents=True)
@@ -76,7 +67,10 @@ class DistributionRelease(unittest.TestCase):
         self.assertEqual(provenance["revision"], "a" * 40)
         self.assertEqual(provenance["candidate_run"], "123")
         self.assertEqual(provenance["version"], VERSION)
-        self.assertEqual(len((self.assets / CHECKSUMS).read_text().splitlines()), 19)
+        self.assertEqual(
+            {p.name for p in self.assets.iterdir()},
+            self.runtimes | {CHECKSUMS, "provenance.json"},
+        )
         subprocess.run(
             ["shasum", "-a", "256", "-c", CHECKSUMS],
             cwd=self.assets,
@@ -84,10 +78,10 @@ class DistributionRelease(unittest.TestCase):
             capture_output=True,
         )
 
-    def test_corrupt_installer_stops_before_staging(self):
-        next(self.root.rglob("*.msi")).write_bytes(b"corrupted")
+    def test_corrupt_runtime_stops_before_staging(self):
+        next(self.root.rglob("*_standalone.exe")).write_bytes(b"corrupted")
         self.assertIn("Checksum mismatch", self.assemble().stderr)
-        self.assertEqual(len(list(self.assets.iterdir())), 2)
+        self.assertFalse(self.assets.exists())
 
     def test_retry_resumes_draft_and_never_replaces_public_assets(self):
 
@@ -113,7 +107,7 @@ elif args[:2] == ['release', 'upload']:
             state.write_text(json.dumps(release))
             sys.exit(1)
 elif args[:2] == ['release','edit']:
-    assert release['draft'] and '--draft=false' in args and len(release['assets']) == 20
+    assert release['draft'] and '--draft=false' in args and len(release['assets']) == 7
     release['draft'] = False
 else:
     raise Exception(args)
@@ -121,7 +115,7 @@ state.write_text(json.dumps(release))
 """)
         gh.chmod(0o755)
 
-        def publish(accepted=VERSION):
+        def publish(accepted="runtime-" + VERSION):
             return subprocess.run(
                 [sys.executable, SCRIPTS / "publish_release.py", VERSION, "release"],
                 check=False,
@@ -137,7 +131,7 @@ state.write_text(json.dumps(release))
             )
 
         registry = self.root / "registry.json"
-        for tag in ("", "v0.1.0-alpha.2"):
+        for tag in ("", VERSION, "runtime-v0.1.0-alpha.2"):
             self.assertIn("TESSERA_NATIVE_ACCEPTED_TAG", publish(tag).stderr)
             self.assertFalse(registry.exists())
         self.assertNotEqual(publish().returncode, 0)
@@ -147,75 +141,10 @@ state.write_text(json.dumps(release))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(json.loads(registry.read_text())["draft"])
         changed = json.loads(registry.read_text())
+        self.assertEqual(changed["tag_name"], "runtime-" + VERSION)
         changed["assets"][0]["digest"] = "sha256:" + "0" * 64
         registry.write_text(json.dumps(changed))
         self.assertNotEqual(publish().returncode, 0)
-
-    def test_npm_dry_run_packs_platforms_before_cli(self):
-        self.assertEqual(self.assemble().returncode, 0)
-        output = self.root / "channels"
-        subprocess.run(
-            [
-                sys.executable,
-                SCRIPTS / "package_channels.py",
-                VERSION,
-                self.assets,
-                output,
-            ],
-            check=True,
-        )
-        self.assertIn("0.1.0-alpha.3", (output / "tessera.rb").read_text())
-        packages = output / "npm"
-        result = subprocess.run(
-            [sys.executable, SCRIPTS / "publish_npm.py", VERSION, packages],
-            env=os.environ | {"npm_config_cache": str(self.root / "cache")},
-            check=False,
-            cwd=self.root,
-            text=True,
-            capture_output=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(list(packages.glob("*.tgz"))), 6)
-        self.assertTrue(
-            result.stdout.rstrip().endswith("@tessera/cli@0.1.0-alpha.3 --tag alpha")
-        )
-
-        (self.root / "sitecustomize.py").write_text("""
-import io, json, os, urllib.request
-from pathlib import Path
-def registry(url, timeout):
-    integrity = json.loads(Path("channels/npm/integrity.json").read_text())
-    name = urllib.parse.unquote(url.split("/")[-1])
-    version = {"dist": {"integrity": integrity[name]}}
-    return io.StringIO(json.dumps({
-        "versions": {"0.1.0-alpha.3": version},
-        "dist-tags": {"alpha": os.environ["ALPHA"]},
-    }))
-urllib.request.urlopen = registry
-""")
-        for alpha in ("0.1.0-alpha.4", "0.1.0-alpha.3"):
-            retry = subprocess.run(
-                [
-                    sys.executable,
-                    SCRIPTS / "publish_npm.py",
-                    VERSION,
-                    packages,
-                    "--publish",
-                ],
-                check=False,
-                cwd=self.root,
-                env={
-                    "PYTHONPATH": str(self.root),
-                    "ALPHA": alpha,
-                    "PATH": str(self.root),
-                },
-                capture_output=True,
-                text=True,
-            )
-            if alpha == VERSION[1:]:
-                self.assertEqual(retry.returncode, 0, retry.stderr)
-            else:
-                self.assertIn("alpha tag", retry.stderr)
 
     def test_go_release_requires_successful_dev_checks_without_native_assets(self):
         gh = self.root / "gh"
