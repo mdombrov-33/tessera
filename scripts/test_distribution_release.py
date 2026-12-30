@@ -1,5 +1,7 @@
 """Exercise the release commands against disposable artifacts and registries."""
 
+import os
+
 import hashlib
 import json
 from pathlib import Path
@@ -88,7 +90,6 @@ class DistributionRelease(unittest.TestCase):
         self.assertEqual(len(list(self.assets.iterdir())), 2)
 
     def test_retry_resumes_draft_and_never_replaces_public_assets(self):
-        import os
 
         self.assertEqual(self.assemble().returncode, 0)
         gh = self.root / "gh"
@@ -144,3 +145,31 @@ state.write_text(json.dumps(release))
         changed["assets"][0]["digest"] = "sha256:" + "0" * 64
         registry.write_text(json.dumps(changed))
         self.assertNotEqual(publish().returncode, 0)
+
+    def test_npm_dry_run_packs_platforms_before_cli(self):
+        packages = self.root / "npm"
+        for suffix in [
+            "",
+            "-darwin-arm64",
+            "-darwin-x64",
+            "-linux-arm64",
+            "-linux-x64",
+            "-win32-x64",
+        ]:
+            path = packages / ("cli" + suffix)
+            path.mkdir(parents=True)
+            (path / "package.json").write_text(
+                json.dumps(dict(name="@tessera/cli" + suffix, version=VERSION[1:]))
+            )
+        result = subprocess.run(
+            [sys.executable, SCRIPTS / "publish_npm.py", VERSION, packages],
+            env=os.environ | {"npm_config_cache": str(self.root / "cache")},
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(list(packages.glob("*.tgz"))), 6)
+        self.assertTrue(
+            result.stdout.rstrip().endswith("@tessera/cli@0.1.0-alpha.3 --tag alpha")
+        )
