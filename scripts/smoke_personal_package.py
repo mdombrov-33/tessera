@@ -131,7 +131,7 @@ def install_windows(assets, home):
     return home / "Tessera/bin/tessera.exe"
 
 
-def smoke(assets, launcher=None, tag=None):
+def smoke(assets, launcher=None, tag=None, node_channel=None):
     windows = os.name == "nt"
     with tempfile.TemporaryDirectory(dir=None if windows else "/tmp") as folder:
         home = Path(folder).resolve()
@@ -163,9 +163,20 @@ def smoke(assets, launcher=None, tag=None):
                 "TMP": str(home),
             }
 
+        command = [binary]
+        if node_channel:
+            env["PATH"] = (
+                str(Path(shutil.which("node")).parent) + os.pathsep + env["PATH"]
+            )
+        if node_channel == "npx":
+            command.append("@tessera/cli")
+            for key in ("cache", "offline", "ignore_scripts", "yes", "registry"):
+                name = "npm_config_" + key
+                env[name] = os.environ[name]
+
         def cli(*args, expect_success=True, timeout=90):
             result = subprocess.run(
-                [binary, *args],
+                [*command, *args],
                 cwd=app,
                 env=env,
                 check=False,
@@ -173,6 +184,11 @@ def smoke(assets, launcher=None, tag=None):
                 text=True,
                 timeout=timeout,
             )
+            if node_channel == "npx" and any(
+                (app / entry).exists()
+                for entry in ("package.json", "package-lock.json", "node_modules")
+            ):
+                raise RuntimeError("npx modified app dependencies")
             if (result.returncode == 0) != expect_success:
                 log = home / ".tessera-personal/runtime.log"
                 if log.exists():
@@ -280,10 +296,13 @@ if __name__ == "__main__":
         "--launcher", type=Path, help="test against a published runtime"
     )
     parser.add_argument("--tag", help="expected launcher release, e.g. v0.1.0-alpha.2")
+    parser.add_argument("--node-channel", choices=["npm", "npx"])
     args = parser.parse_args()
+    if args.node_channel and not args.launcher:
+        parser.error("--node-channel requires --launcher")
     if args.launcher:
         if not args.tag or not args.tag.startswith("v"):
             parser.error("--launcher requires --tag v<VERSION>")
-        smoke(None, args.launcher.resolve(), args.tag)
+        smoke(None, args.launcher.absolute(), args.tag, args.node_channel)
     else:
         smoke(args.assets.resolve())

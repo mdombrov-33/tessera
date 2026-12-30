@@ -1,0 +1,68 @@
+name: Verify public Tessera distribution
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release expected from default resolution (vMAJOR.MINOR.PATCH or prerelease)
+        required: true
+        type: string
+      revision:
+        description: Reviewed release commit (full SHA)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  public:
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [go, npm, npx, brew, github]
+        host:
+          - {runner: macos-15, target: darwin_arm64}
+          - {runner: macos-15-intel, target: darwin_amd64}
+          - {runner: ubuntu-24.04, target: linux_amd64}
+          - {runner: ubuntu-24.04-arm, target: linux_arm64}
+          - {runner: windows-2025, target: windows_amd64}
+        exclude:
+          - channel: brew
+            host: {runner: windows-2025, target: windows_amd64}
+    name: ${{ matrix.channel }} / ${{ matrix.host.target }}
+    runs-on: ${{ matrix.host.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: matrix.channel == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache: false
+      - if: matrix.channel == 'npm' || matrix.channel == 'npx'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check public resolution and run the installed launcher lifecycle
+        shell: bash
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          TARGET: ${{ matrix.host.target }}
+          TAG: ${{ inputs.tag }}
+          REVISION: ${{ inputs.revision }}
+          HOST_TYPE: ${{ runner.environment }}
+          GOMODCACHE: ${{ runner.temp }}/public-go-modules
+        run: |
+          test "$HOST_TYPE" = github-hosted
+          if [[ "$CHANNEL" == brew && "$RUNNER_OS" == Linux ]]; then
+            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+          fi
+          if command -v tessera; then echo 'Expected a clean runner'; exit 1; fi
+          python scripts/verify_distribution.py "$CHANNEL" "$TAG" "$REVISION" "$TARGET"
+          echo "Passed $CHANNEL on $TARGET at $TAG ($REVISION). Launcher smoke only. Browser, WSL and interactive setup remain separate." >> "$GITHUB_STEP_SUMMARY"
