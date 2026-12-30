@@ -59,7 +59,11 @@ def main():
         )
     release = find_release(tag)
     if release is None:
-        notes = f"""The Go CLI downloads and verifies the matching runtime on first use.
+        notes = f"""Download the standalone executable for your platform below and verify its SHA-256 against `{name}`.
+Rename it to `tessera` (Windows: `tessera.exe`). On macOS and Linux run `chmod +x tessera`.
+Put it on your PATH to run `tessera` from any project.
+
+When available, the matching Go launcher downloads and verifies the same executable on first use.
 
 [Installation and recovery](https://github.com/{os.environ["GH_REPO"]}/blob/{tag}/docs/reference/cli.md)
 """

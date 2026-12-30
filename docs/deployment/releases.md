@@ -6,18 +6,18 @@ Apache-2.0 for first-party platform, CLI and SDKs; third-party dependencies, fon
 |---|---|
 | Source | GitHub |
 | Platform image | GitHub Container Registry, ARM64/AMD64 via Buildx |
-| CLI | [Go launcher](../reference/cli.md#install-the-go-launcher) only |
+| CLI | [Go launcher or standalone executable from GitHub Releases](../reference/cli.md#install-the-personal-cli) |
 | Python SDK | PyPI |
 | TypeScript SDK | npm |
 | Documentation | Markdown initially, customized VitePress/GitHub Pages when useful |
 
 Semantic Versioning, initial public `v0.1.0`; synchronize component versions initially, revisit once compatibility demands it. GitHub Actions, pinned dependencies/images, release checksums, provenance/attestations, SBOM, vulnerability scans, install/upgrade smoke tests and explicit compatibility policy. No package publication until applicable tests and review pass. No automatic migration rollback assumption. Keep changelog and security disclosure instructions current. Publish real screenshots and reproducible examples only, no fabricated benchmarks or unshipped functionality claims.
 
-## Publish the Go launcher
+## Publish the personal CLI
 
 Neither the launcher module nor its pinned runtime is public. The previous alpha.1 and alpha.2 releases and tags were removed. Runtime tags start with `runtime-` to keep them separate from Go module versions. Never recreate the removed tags.
 
-1. Before republishing alpha.2 under a new runtime tag, record passing release smoke, security and recovery checks and human acceptance under [ADR 058](../adr/058-standalone-personal-runtime.md) on macOS and Linux ARM64 and AMD64 and Windows x64. Test fresh installation, trust, authentication, persistence, recovery and upgrade on each native host with the exact pinned assets. Local checksum verification alone leaves this gate open. **Obtain explicit approval before publishing** those exact bytes and checksums under `runtime-v0.1.0-alpha.2`. Verify all five public assets and their published checksum entries against the launcher pins. A rebuild may change the bytes.
+1. Before republishing alpha.2 under a new runtime tag, record passing release smoke, security and recovery checks and human acceptance under [ADR 058](../adr/058-standalone-personal-runtime.md) on macOS and Linux ARM64 and AMD64 and Windows x64. Test fresh installation, trust, authentication, persistence, recovery and upgrade on each native host with the exact pinned assets. Local checksum verification alone leaves this gate open. **Obtain explicit approval before publishing** those exact bytes and checksums under `runtime-v0.1.0-alpha.2`. Verify all five public assets and their published checksum entries against the launcher pins. Direct downloads and the Go launcher use the same files. A rebuild may change the bytes. On each host, follow the [direct installation steps](../reference/cli.md#download-the-standalone-executable) and record the release, hash, version and help output.
 2. Confirm successful checks on the reviewed upstream `dev` commit. From a clean checkout of that commit, **only with explicit approval to publish the Go module**, run `make release-go VERSION=v0.1.0-alpha.2.go.1`. This pushes a public tag. Never move the tag or replace published assets.
 3. Check [public Go verification](../../.github/workflows/verify-distribution.yml) on macOS and Linux ARM64 and AMD64, plus Windows x64. The verifier starts a fresh shell with the Go installation directory on PATH and checks `tessera --version` and `tessera --help` offline. Record the resolved `@latest` version, full launcher revision, run and outcome for each host. Stable tags take precedence over prereleases. For a clean-host repeat with Python 3.11+, Git and Go, run `python3 scripts/verify_distribution.py v0.1.0-alpha.2.go.1 <full-launcher-SHA> <target>` using a workflow target such as `linux_amd64`.
 
@@ -31,7 +31,7 @@ After acceptance set the repository variable `TESSERA_NATIVE_ACCEPTED_TAG` to th
 
 ## Verify a Compose candidate
 
-These contributor checks are separate from Go installation. Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
+These contributor checks are separate from personal installation. Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
 
 To build a local multi-platform candidate without publishing it, run `docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,dest=/path/to/candidate.oci.tar .` from the repository root. Load the archive with `docker load --input /path/to/candidate.oci.tar` and use the reported image ID with the direct Compose smoke. Run each variant on native hardware for release acceptance; emulated runs are additional evidence.
 

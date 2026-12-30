@@ -1,10 +1,12 @@
 # Command-line interface
 
-## Install the Go launcher
+## Install the personal CLI
 
-**Public installation is unavailable.** Go is the only installation method for the personal CLI. The launcher and its pinned runtime both await [publication and verification](../deployment/releases.md#publish-the-go-launcher).
+**Neither route is public yet.** After [publication and verification](../deployment/releases.md#publish-the-personal-cli), choose the Go launcher or download the same standalone runtime directly from GitHub Releases. Both include the database and run without Docker. Inside WSL, use the Linux instructions.
 
-Once verified, use Go 1.22+ with its binary directory on `PATH`. Check `go env GOBIN`. If empty, use the `bin` directory under `go env GOPATH`. Use Linux tools inside WSL.
+### Install the Go launcher
+
+Use Go 1.22+ with its binary directory on `PATH`. Check `go env GOBIN`. If empty, use the `bin` directory under `go env GOPATH`.
 
 ```sh
 go install github.com/mdombrov-33/tessera@latest
@@ -12,7 +14,16 @@ tessera --version
 tessera --help
 ```
 
-Compare the version with the verified launcher tag (candidate `v0.1.0-alpha.2.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download. The runtime includes its database and runs without Docker.
+Compare the version with the verified launcher tag (candidate `v0.1.0-alpha.2.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download.
+
+### Download the standalone executable
+
+No Go toolchain is required. For the alpha.2 candidate, open `runtime-v0.1.0-alpha.2` in [GitHub Releases](https://github.com/mdombrov-33/tessera/releases).
+
+1. Download `tessera_0.1.0-alpha.2_checksums.txt` and the matching `tessera_0.1.0-alpha.2_<target>_standalone` executable. Use `darwin_arm64` (Apple Silicon), `darwin_amd64` (Intel Mac), `linux_arm64`, `linux_amd64` or `windows_amd64` (x64, filename ends in `.exe`).
+2. Before running it, replace `FILE` with the downloaded filename in `shasum -a 256 FILE` (macOS), `sha256sum FILE` (Linux) or `Get-FileHash FILE -Algorithm SHA256` (PowerShell). Stop unless the hash matches the single entry for that filename.
+3. Rename the file to `tessera` and run `chmod +x tessera` on macOS or Linux. On Windows rename it to `tessera.exe`. Put it in a directory on your `PATH` to run `tessera` from any project.
+4. In a fresh terminal, run `tessera --version` and `tessera --help`. Expect runtime version `0.1.0-alpha.2`.
 
 ### Inspect your first request
 
@@ -25,8 +36,8 @@ Start your app normally and send a supported request. Find its trace in Explore,
 - Use `tessera down` to stop, `tessera up` to restart and `tessera open` to return. Repeat init in the same repository to resume setup. Run it in another app for a separate project.
 - Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. The launcher can reopen a cached, verified runtime offline.
 - Before upgrading, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account, installation directory and credentials. If the runtime refuses a different bundle, return to the compatible executable. Never edit the installation manifest to force a match. A runtime upgrade requires tested migration and recovery.
-- To update the launcher, rerun the Go installation command. Check `tessera --version` in a fresh terminal. To find competing commands, use `type -a tessera` in Bash or `where.exe tessera` on Windows.
-- To uninstall, remove only the launcher from Go’s binary directory. Projects, evidence, credentials, app edits and any approved certificate trust remain. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
+- To update, rerun the Go installation command or verify the new standalone executable before replacing the old one. Check `tessera --version` in a fresh terminal. To find competing commands, use `type -a tessera` in Bash or `where.exe tessera` on Windows.
+- To uninstall, remove only the Go launcher or the standalone executable you installed. Projects, evidence, credentials, app edits and any approved certificate trust remain. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
 
 ### Supported application capture
 
