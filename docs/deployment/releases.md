@@ -23,6 +23,14 @@ The public standalone baseline is [alpha.2](https://github.com/mdombrov-33/tesse
 4. For a publication failure rerun failed jobs with the retained artifacts. Inspect digest conflicts before retrying. The draft and npm publishers skip matching uploads and refuse changed bytes. Never replace a public version or move its tag. Candidate artifacts expire after 14 days. If they expire before tagging, repeat checks at the same revision.
 5. Record the commit, run, checksums, provenance, resolved versions, failed or skipped jobs and clean-host outcomes. Go `@latest` prefers stable tags when available. Verify the actual version. Pinned npm checks do not establish default resolution. The [binary formula](../../packaging/README.md) is for staging. Homebrew core needs an eligible stable source release and separate acceptance. Keep [#72](https://github.com/mdombrov-33/tessera/issues/72) open through public testing of all five channels and human review.
 
+### Check native upgrades and public resolution
+
+The native jobs install an older launcher fixture built from the same source with version `v0.0.0-alpha.1`, upgrade to the candidate, remove it and reinstall it. They check command discovery, version, help and removal. Test retained data and recovery from the actual published alpha.2 installation separately before granting native approval.
+
+After publication, manually run [Verify public Tessera distribution](../../.github/workflows/verify-distribution.yml) in Actions. Supply `tag` as the published version including `v` and `revision` as its reviewed 40-character commit SHA. The workflow checks release provenance, public resolution and the installed launcher lifecycle. The inputs specify expected results. They do not override package manager defaults.
+
+Record all 24 results across macOS and Linux on both architectures and Windows x64, excluding Homebrew on Windows. The GitHub jobs download launchers directly. Keep interactive onboarding, OS trust, browser handoff, WSL and live application testing separate. An alpha release alone cannot satisfy the stable Homebrew and default npm checks.
+
 ## Verify a Compose candidate
 
 Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
