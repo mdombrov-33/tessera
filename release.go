@@ -37,6 +37,23 @@ func provision(tag string) (string, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
+	lock, err := lockRelease(filepath.Join(dir, "install.lock"))
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
+	// Interrupted processes release the OS lock but may leave partial files.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".download-") && !entry.IsDir() {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+				return "", err
+			}
+		}
+	}
 	path := filepath.Join(dir, asset)
 	checksum := path + ".sha256"
 	if data, err := os.ReadFile(checksum); err == nil {

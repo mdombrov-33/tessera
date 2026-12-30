@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func launcher(t *testing.T, flags string) func(...string) *exec.Cmd {
@@ -27,6 +29,7 @@ func launcher(t *testing.T, flags string) func(...string) *exec.Cmd {
 		return cmd
 	}
 }
+
 func TestOfflineDiscovery(t *testing.T) {
 	run := launcher(t, "-X main.releases=http://127.0.0.1:1")
 	out, err := run("--version").CombinedOutput()
@@ -38,6 +41,7 @@ func TestOfflineDiscovery(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 }
+
 func fixture(t *testing.T) (string, []byte) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "standalone.exe")
@@ -54,6 +58,7 @@ func fixture(t *testing.T) (string, []byte) {
 	}
 	return asset, binary
 }
+
 func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []byte) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v0.1.0-alpha.2/tessera_0.1.0-alpha.2_checksums.txt", func(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +69,7 @@ func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []
 	t.Cleanup(server.Close)
 	return server
 }
+
 func TestVerifiedHandoffAndOfflineReuse(t *testing.T) {
 	asset, binary := fixture(t)
 	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
@@ -76,5 +82,34 @@ func TestVerifiedHandoffAndOfflineReuse(t *testing.T) {
 			t.Fatalf("%v %s", err, out)
 		}
 		server.Close()
+	}
+}
+
+func TestConcurrentRetryAfterCorruptRelease(t *testing.T) {
+	asset, binary := fixture(t)
+	var downloads atomic.Int32
+	server := release(t, func(w http.ResponseWriter, r *http.Request) {
+		if downloads.Add(1) == 1 {
+			w.Write([]byte("incomplete"))
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+		w.Write(binary)
+	}, asset, binary)
+	run := launcher(t, "-X main.releases="+server.URL)
+	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch") {
+		t.Fatalf("%v %s", err, out)
+	}
+	done := make(chan *exec.Cmd, 2)
+	for i := 0; i < 2; i++ {
+		go func() { cmd := run("up"); cmd.Run(); done <- cmd }()
+	}
+	for i := 0; i < 2; i++ {
+		if cmd := <-done; cmd.ProcessState.ExitCode() != 23 {
+			t.Errorf("unexpected exit %v", cmd.ProcessState)
+		}
+	}
+	if downloads.Load() != 2 {
+		t.Errorf("expected one download on retry, got %d", downloads.Load()-1)
 	}
 }

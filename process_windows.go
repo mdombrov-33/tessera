@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"syscall"
+	"time"
 )
 
 func handoff(path string) error {
@@ -17,4 +19,23 @@ func handoff(path string) error {
 	cmd.Wait()
 	os.Exit(cmd.ProcessState.ExitCode())
 	return nil
+}
+
+func lockRelease(path string) (*os.File, error) {
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	const sharingViolation = syscall.Errno(32)
+	for {
+		handle, err := syscall.CreateFile(name, syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+		if err == sharingViolation {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return os.NewFile(uintptr(handle), path), nil
+	}
 }
