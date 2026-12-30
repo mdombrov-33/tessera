@@ -1,4 +1,4 @@
-// Command tessera launches the standalone personal CLI for the selected release.
+// Command tessera launches the standalone personal CLI for the pinned runtime.
 package main
 
 import (
@@ -6,58 +6,33 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"strings"
 )
 
-// Release builds outside the Go module proxy supply their tag with -ldflags.
-var version string
-
 func main() {
-	moduleBuild := version == ""
-	launcherVersion := "(devel)"
-	if moduleBuild {
-		version = legacyTag
-		if info, ok := debug.ReadBuildInfo(); ok {
-			launcherVersion = info.Main.Version
-		}
-	}
 	args := os.Args[1:]
-	if len(args) > 0 && args[0] == "--runtime" {
-		if len(args) < 3 || args[1] != legacyTag {
-			fmt.Fprintln(os.Stderr, "Recovery usage: tessera --runtime "+legacyTag+" <command>")
-			os.Exit(1)
-		}
-		version = legacyTag
-		args = args[2:]
-		os.Args = append(os.Args[:1], args...)
-	}
 	if commandHelp(args) {
 		return
 	}
 	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h") {
-		fmt.Print(`Usage: tessera <command> [flags]
+		fmt.Println(`Usage: tessera <command> [flags]
 
 Run tessera init inside your application to set up the personal workbench.
 Use up, status, doctor, open and down to manage the installation.
 Use run or disconnect to manage application capture.
 
-`)
-		if !moduleBuild {
-			fmt.Println("For an existing alpha.2 installation use tessera --runtime v0.1.0-alpha.2 up.")
-		}
-		fmt.Println(`The first command downloads and verifies the matching standalone executable.
+The first command downloads and verifies the matching standalone executable.
 Run tessera <command> --help for detailed options or tessera --version for the release.`)
 		return
 	}
 	if len(args) == 1 && (args[0] == "--version" || args[0] == "-v" || args[0] == "version") {
-		if moduleBuild {
-			fmt.Printf("tessera launcher %s (runtime %s)\n", launcherVersion, version)
-		} else {
-			fmt.Println("tessera version", strings.TrimPrefix(version, "v"))
+		launcherVersion := "(devel)"
+		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+			launcherVersion = info.Main.Version
 		}
+		fmt.Printf("tessera launcher %s (runtime %s)\n", launcherVersion, runtimeVersion)
 		return
 	}
-	path, err := provision(version, moduleBuild)
+	path, err := provision()
 	if err == nil {
 		err = launch(path)
 	}
