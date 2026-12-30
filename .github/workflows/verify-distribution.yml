@@ -2,7 +2,7 @@ name: Verify public Go launcher
 
 on:
   push:
-    tags: ["v0.1.0-alpha.2.go.1"]
+    tags: ["v0.1.0-alpha.2.go.[1-9]*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -52,7 +52,6 @@ jobs:
           GOMODCACHE: ${{ runner.temp }}/public-go-modules
         run: |
           test "$HOST_TYPE" = github-hosted
-          test "$(go env GOOS)_$(go env GOARCH)" = "$TARGET"
           if command -v tessera; then echo 'Expected a clean runner'; exit 1; fi
-          python scripts/verify_distribution.py go "$TAG" "$REVISION" "$TARGET"
+          python scripts/verify_distribution.py "$TAG" "$REVISION" "$TARGET"
           echo "Passed Go on $TARGET at $TAG ($REVISION). Browser, WSL and interactive setup remain separate." >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,5 @@
-"""Check the public verifier at its command boundary with disposable registry responses."""
+"""Check the public verifier at its command boundary with isolated Go and Git fixtures."""
 
-import hashlib
-import json
 import os
 import subprocess
 import sys
@@ -12,22 +10,37 @@ from pathlib import Path
 
 @unittest.skipUnless(os.name == "posix", "uses POSIX fixture commands")
 class Verification(unittest.TestCase):
-    def test_npx_refuses_replaced_platform_package_before_execution(self):
-        self.refuses("npx", "Registry integrity mismatch for @tessera/cli-linux-x64")
-
-    def test_brew_refuses_unrelated_core_formula(self):
-        self.refuses("brew", "Unexpected Homebrew formula")
-
-    def test_github_refuses_corrupt_launcher(self):
-        self.refuses("github", "Invalid release checksum for tessera_1.0.0_linux_amd64")
+    def test_corrupt_candidate_is_never_executed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            assets = Path(directory)
+            marker = assets / "executed"
+            binary = assets / "tessera_0.1.0-alpha.2_linux_amd64_standalone"
+            binary.write_text(f'#!/bin/sh\ntouch "{marker}"\n')
+            binary.chmod(0o755)
+            (assets / "tessera_0.1.0-alpha.2_checksums.txt").write_text(
+                "0" * 64 + f"  {binary.name}\n"
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    Path(__file__).with_name("smoke_personal_package.py"),
+                    assets,
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Invalid standalone checksum", result.stderr)
+            self.assertFalse(marker.exists())
 
     def test_go_refuses_another_default_version(self):
-        self.refuses("go", "Unexpected Go module", tag="v0.1.0-alpha.2.go.1")
+        self.refuses("Unexpected Go module", tag="v0.1.0-alpha.2.go.12")
 
     def test_go_refuses_wrong_runtime_after_install(self):
         tag = "v0.1.0-alpha.2.go.1"
         self.refuses(
-            "go",
             "tessera launcher v0.1.0-alpha.2.go.1 (runtime v0.1.0-alpha.2)",
             tag=tag,
             go=f"""case "$1" in
@@ -42,54 +55,29 @@ echo "tessera launcher {tag} (runtime v0.1.0-alpha.3)"' > "$GOBIN/tessera"
             *) exit 1;; esac""",
         )
 
-    def refuses(self, channel, reason, tag="v1.0.0", go=None):
+    def refuses(self, reason, tag, go=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             revision = "a" * 40
-            (root / "provenance.json").write_text(
-                json.dumps({"version": tag, "revision": revision})
-            )
-            (root / "npm-integrity.json").write_text(
-                json.dumps(
-                    {
-                        "@tessera/cli": "sha512-wrapper",
-                        "@tessera/cli-linux-x64": "sha512-original",
-                    }
-                )
-            )
-            (root / "tessera_1.0.0_checksums.txt").write_text(
-                "".join(
-                    f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                    for p in root.glob("*.json")
-                )
-            )
-            (root / "tessera_1.0.0_linux_amd64").write_text("corrupt")
-            with (root / "tessera_1.0.0_checksums.txt").open("a") as checksums:
-                print("0" * 64, "tessera_1.0.0_linux_amd64", sep="  ", file=checksums)
             for name, body in {
                 "git": f'echo "{revision} refs/tags/{tag}"',
                 "go": go
                 or """if [ "$1" = list ]; then
                     echo '{"Path":"github.com/mdombrov-33/tessera","Version":"v0.8.0"}'
                 else touch "$FIXTURES/executed"; fi""",
-                "curl": 'cat "$FIXTURES/${url##*/}"',
-                "npm": """case "$2" in
-                @tessera/cli) echo '{"version":"1.0.0","dist.integrity":"sha512-wrapper"}';;
-                @tessera/cli-linux-x64@1.0.0) echo '{"version":"1.0.0","dist.integrity":"sha512-other"}';;
-                *) exit 1;; esac""",
-                "brew": """if [ "$1" = info ]; then
-                    echo '{"formulae":[{"tap":"homebrew/core","homepage":"https://example.com","versions":{"stable":"1.0.0"}}]}'
-                else touch "$FIXTURES/executed"; fi""",
-                "npx": 'touch "$FIXTURES/executed"',
             }.items():
+                if name == "go":
+                    body = (
+                        'if [ "$1" = env ]; then echo linux; echo amd64; exit; fi\n'
+                        + body
+                    )
                 tool = root / name
-                tool.write_text("#!/bin/sh\nfor url do :; done\n" + body + "\n")
+                tool.write_text("#!/bin/sh\n" + body + "\n")
                 tool.chmod(0o755)
             result = subprocess.run(
                 [
                     sys.executable,
                     Path(__file__).with_name("verify_distribution.py"),
-                    channel,
                     tag,
                     revision,
                     "linux_amd64",
