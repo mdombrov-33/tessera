@@ -1,10 +1,12 @@
 # Architecture
 
-Tessera is a self-hosted evaluation platform. The target architecture is a Python domain-oriented modular monolith with independent API, worker and scheduler entrypoints, PostgreSQL persistence, a compiled React web workbench, external application integrations, and a Go CLI. The repository is an early scaffold; see `just status` for implementation state. Use this map to find the sections and detailed specifications relevant to a change.
+Tessera is a self-hosted evaluation platform. Use the [registry](harness/features.json) or `just status` for implementation coverage and the [product specifications](docs/README.md) for future behavior.
 
-![Platform architecture](docs/diagrams/platform.svg)
+## Running system
 
-## Domain ownership
+The root Go launcher verifies and starts the standalone executable. The CLI manages a private runtime with PostgreSQL and pgvector, a Python API and the compiled React workbench. The backend serves the browser over loopback HTTPS. Application integrations send scoped evidence to the API. Explore and Analyze read that evidence through the same authorized service. Explicit Compose deployments use a separate build of the CLI.
+
+## Target domain ownership
 
 | Domain | Owns |
 |---|---|
@@ -20,29 +22,25 @@ Tessera is a self-hosted evaluation platform. The target architecture is a Pytho
 
 These are ownership boundaries, not mandatory independent services. Define public module interfaces before introducing cross-domain calls. HTTP handlers authorize/validate and delegate to application services; domain logic must not depend on FastAPI or UI. Persistence belongs to the owning module; do not reach into another module's private repository. Shared infrastructure contains generic mechanisms, not displaced domain logic. Frontend accesses public API only. Generate transport clients from the API contract. Native workers share domain logic; custom runners execute outside trusted core.
 
-![Conceptual domain model](docs/diagrams/domain-model.svg)
+## Source layout
 
-## Source layout (target, create as implementation begins)
-
-```text
-backend/       Python platform, migrations, domain and integration tests
-frontend/      React workbench, generated client, frontend tests
-cli/           Go CLI module
-sdks/          Python and TypeScript SDK packages
-contracts/     Generated OpenAPI / portable schemas
-deploy/       Compose profiles, packaging templates
-examples/      Runnable integrations using public APIs
-tests/        Cross-component and installation tests
-```
-
-Independent manifests and lockfiles, native language tooling, one Justfile. No Nx/Bazel/Turborepo, Storybook, mandatory Kubernetes, Redis, separate vector DB, or mandatory monitoring stack. Introduce dependencies only with implemented use and tests.
+| Path | Responsibility |
+| --- | --- |
+| [internal/launcher](internal/launcher) | Download and verify the pinned runtime |
+| [cli/internal](cli/internal) | Setup, capture integration, service lifecycle and browser access |
+| [scripts](scripts) | Package, serve and verify standalone runtimes |
+| [backend/src/tessera_backend/api](backend/src/tessera_backend/api) | HTTP routes, authentication and workbench serving |
+| [backend/src/tessera_backend/domains](backend/src/tessera_backend/domains) | Domain services and persistence |
+| [backend/migrations](backend/migrations) | Database revisions |
+| [frontend/src](frontend/src) | Workbench components, features and API access |
+| [tests](tests) | Cross-component and installation checks |
 
 ## Detailed specifications
 
 - [Consolidated technology stack](docs/architecture/stack.md)
 - [Backend module structure](docs/architecture/backend.md)
 - [Platform stack and persistence](docs/architecture/platform.md)
-- [Durable execution](docs/architecture/execution.md) · [execution diagram](docs/diagrams/execution.svg)
+- [Durable execution](docs/architecture/execution.md)
 - [Frontend architecture](docs/architecture/frontend.md)
 - [Identity and security](docs/security/identity.md) · [data governance](docs/security/data-governance.md) · [trust boundaries](docs/security/trust-boundaries.md)
 - [Deployment](docs/deployment/topology.md) and [release policy](docs/deployment/releases.md)

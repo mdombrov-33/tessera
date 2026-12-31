@@ -47,26 +47,24 @@ Enter  Confirm          Back  Edit choices          Esc  Cancel
 
 The address is proposed until checked. Let the user inspect the files to be created. Going back retains safe values. Cancellation before writing leaves files untouched. After writing begins, identify completed changes and give a safe recovery step.
 
-### Start and decide about browser trust
+### Verify the connection
 
-Replace the choice list with observed milestones. Show the current operation while it runs. Avoid a percentage when duration is unknown. If migration fails, stop there and explain where to resume. When HTTPS responds, ask separately about adding the installation's certificate authority. Name the actual trust store and explain that it will accept certificates signed by this authority. Give Trust and Skip equal visibility. Explain any separate operating system prompt.
-
-### Hand off to the workbench
-
-Leave a summary outside the interactive screen. For a successful start with trust skipped, the user should see something like this.
+Show observed startup milestones and explain how to resume after a failure. Once the service and connection are verified, leave a short summary outside the interactive screen.
 
 ```text
 Tessera   /   Local installation
 
 Workbench       Ready     https://localhost:8443
-Browser trust   Skipped   Your browser may warn about this address.
-Workspace                 ./tessera
+Project                   Parcel Desk
+Environment               Development
+Connection                Verified
 
-To revisit trust, run tessera init again with the same paths.
-Sign in as owner once your browser trusts the local address.
+Run tessera open to open the workbench.
 ```
 
-Use the actual paths and shell-safe retry command for custom locations. Keep passwords out of scrollback. If trust was installed, say which store changed without claiming that every browser accepts it. In the browser, show the same installation identity at sign-in. After sign-in, let a new owner start collecting evidence and a returning owner resume work. Never repeat completed setup questions in the browser.
+### Open the workbench
+
+Show the installation’s localhost certificate and the actual user trust store before requesting consent. Give Trust and Skip equal visibility. Explain any operating system prompt. If trust is skipped or launch fails, preserve the connection and show the retry command. Distinguish verified HTTPS, browser launch and confirmed Explore access. Keep passwords and grants out of scrollback.
 
 ## Start: `tessera up`
 
@@ -131,4 +129,4 @@ Review the following journeys across the terminal and browser.
 5. Encounter a migration failure and an application with unknown readiness; verify neither appears successful.
 6. Inspect status and diagnostics in wide, narrow and no-color terminals, then use the equivalent non-interactive command.
 7. Use the generated installation with Docker Compose directly and confirm the design does not imply the CLI is required.
-8. Skip browser trust, confirm that the report distinguishes readiness from trust, resume setup, then open the workbench and identify the active project and environment.
+8. Finish setup, skip trust during open, then retry and identify the active project and environment.

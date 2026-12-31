@@ -2,13 +2,11 @@
 
 Tessera is a self-hosted evaluation platform; target specifications are not shipped features. Inspect Git state before changes and preserve unrelated work. Work on an agreed, bounded slice; resolve unclear scope or architectural trade-offs explicitly.
 
-## Context
+## Start here
 
-- Use [architecture](ARCHITECTURE.md) and the [documentation map](docs/README.md) to find relevant context. Search [glossary](docs/GLOSSARY.md) for terms and read only applicable [ADRs](docs/adr/README.md).
-- For feature work, use `just next` and `just feature <id>`; consult its plan, linked issue and specifications as needed. Record current scope, blockers and next action in the feature plan. [Workflow](docs/development/workflow.md) scales planning and handoff to the work.
-- Consult [verification](docs/development/verification.md) for applicable checks and [toolchain](docs/development/toolchain.md) when initializing, generating, migrating or managing dependencies. Use native tools; never hand-edit lockfiles, generated clients, schemas or migration identifiers. Report unavailable generators.
-- For backend module structure follow [backend architecture](docs/architecture/backend.md). For backend logging follow [operational logging](docs/development/logging.md).
-- For UI work follow [identity](docs/design/identity.md) and [references](docs/design/references.md). Design the complete user flow, inspect and reuse suitable existing shadcn components, and review the actual screens in a browser with realistic, isolated example data. Check populated, empty, loading and error states, keyboard interaction and responsive layouts; refine the result rather than stopping at functional markup. Record what was reviewed and any gaps. For evaluation or statistical work consult [methodology](docs/methodology/README.md).
+- Use the [documentation index](docs/README.md), [architecture](ARCHITECTURE.md), [glossary](docs/GLOSSARY.md) and applicable [ADRs](docs/adr/README.md). Read the local guide for [CLI](cli/AGENTS.md), [backend](backend/AGENTS.md) or [frontend](frontend/AGENTS.md).
+- For features, run `just next` and `just feature <id>`. Consult the issue, plan and specifications. Follow the [workflow](docs/development/workflow.md) and [handoff](harness/handoff.md). Keep scope, blockers and next action current.
+- Follow [verification](docs/development/verification.md), [toolchain](docs/development/toolchain.md) and, for evaluation work, [methodology](docs/methodology/README.md). Use native generators for lockfiles, clients, schemas and migration identifiers. Report unavailable generators.
 
 ## Invariants
 

@@ -113,4 +113,4 @@ For a published candidate, set `TESSERA_RELEASE_IMAGE` to the matching versioned
 Source builds and snapshots without a configured release image use a locally built `tessera:local` image and record its local image ID. A local image ID cannot be pulled from a registry. Public image publication, independent provenance verification, security review and native platform acceptance are still needed before publication.
 
 
-For the current installation status and platform evidence, see the [personal installation summary](personal-installation-status.md).
+Use the [feature registry](../../harness/features.json) for status and the [FND-005 plan](../../harness/plans/active/FND-005.md) for platform evidence.

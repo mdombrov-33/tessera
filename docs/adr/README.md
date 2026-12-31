@@ -5,7 +5,7 @@ These are durable accepted design decisions, not claims of implementation. Super
 - [001 — Shared engine with guided and specialized experiences](001-shared-engine-with-guided-and-specialized-experiences.md)
 - [002 — Self-hosted evaluation boundary](002-self-hosted-evaluation-boundary.md)
 - [003 — Evidence-based evaluator trust with human authority](003-evidence-based-evaluator-trust-with-human-authority.md)
-- [004 — Scaffolded installation, versioned runtime](004-scaffolded-installation-versioned-runtime.md)
+- [004 — Scaffolded installation, versioned runtime](004-scaffolded-installation-versioned-runtime.md) · [058](058-standalone-personal-runtime.md) replaces the personal default
 - [005 — Open ingestion and external application execution](005-open-ingestion-and-external-application-execution.md)
 - [006 — Explicit configuration ownership and immutable run references](006-explicit-configuration-ownership-and-immutable-run-references.md)
 - [007 — Centralized provider connections, explicit judge identity](007-centralized-provider-connections-explicit-judge-identity.md)
@@ -52,7 +52,7 @@ These are durable accepted design decisions, not claims of implementation. Super
 - [048 — Python-first modular monolith and compiled CLI](048-python-first-modular-monolith-and-compiled-cli.md)
 - [049 — PostgreSQL-centric storage and execution](049-postgresql-centric-storage-and-execution.md)
 - [050 — Adapted shadcn React workbench](050-adapted-shadcn-react-workbench.md)
-- [051 — Compose-first distribution and practical engineering quality](051-compose-first-distribution-and-practical-engineering-quality.md)
+- [051 — Compose-first distribution and practical engineering quality](051-compose-first-distribution-and-practical-engineering-quality.md) · [058](058-standalone-personal-runtime.md) replaces the personal default
 - [052 — Standalone Go CLI](052-standalone-go-cli.md)
 - [053 — Versioned REST contract and composable SDKs](053-versioned-rest-contract-and-composable-sdks.md)
 - [054 — Harness-first monorepo](054-harness-first-monorepo.md)

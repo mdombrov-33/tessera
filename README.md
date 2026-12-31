@@ -10,4 +10,6 @@ Install the alpha with Go or download the standalone executable from [GitHub Rel
 go install github.com/mdombrov-33/tessera@latest
 ```
 
-Then run `tessera init` inside your application directory.
+Then run `tessera init` inside your application directory. Follow the [installation guide](docs/reference/cli.md#install-the-personal-cli) for checksums, browser trust and recovery.
+
+[Product purpose](PRODUCT.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)

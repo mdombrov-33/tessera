@@ -1,23 +1,26 @@
-# Tessera CLI
+# Build and test the CLI
 
-From the repository root, build the current development image and start setup:
+For a published installation follow the [personal CLI guide](../docs/reference/cli.md). Run these commands from the repository root.
 
-```sh
-docker build -t tessera:local .
-go run -C cli . init --dir "$PWD/tessera"
-```
-
-Choose a workspace directory and owner password. The installer starts the authenticated workbench and asks whether to add the local HTTPS CA to your browser's trust store. Open the URL printed by setup and sign in as `owner`.
-
-The workspace defaults to `./tessera`. Private installation files default to `~/.tessera`. Use `--dir`, `--installation-dir`, and `--port` to override these defaults. Run `init` with the same paths and owner password to resume. If you forgot the password, add `--reset-owner-password` and confirm the reset in the terminal. See the [CLI reference](../docs/reference/cli.md) for platform trust requirements and unattended setup.
-
-After setup, check the installation from the repository root:
+## Test both Go modules
 
 ```sh
-go run -C cli . status
-go run -C cli . doctor
+go test ./...
+go test -C cli ./...
 ```
 
-Use `go run -C cli . up` to restart a completed installation without entering your password again. Add `--installation-dir /path/to/installation` if you used a custom location. Both commands accept `--json`. See the [CLI reference](../docs/reference/cli.md#inspect-a-local-installation) for results and exit codes.
+The root module is the download launcher. The `cli/` module owns the application wizard and workbench commands. A plain `go build -C cli` builds the Compose variant. To exercise local standalone changes, package the embedded runtime below.
 
-Run the CLI tests with `just check-cli` from the repository root.
+## Build a standalone candidate
+
+Use a fresh checkout with no existing `dist/personal-runtime` or `dist/personal`. Install the [toolchain](../docs/development/toolchain.md) and the native build prerequisites in the [personal workflow](../.github/workflows/personal.yml). The build downloads verified dependencies and compiles the database locally.
+
+```sh
+uv python install 3.14.10
+(cd frontend && bun install --frozen-lockfile)
+make personal VERSION=v0.1.0-alpha.3
+```
+
+The Make target builds and packages the executable in `dist/personal/` and runs its smoke test. On Windows use the Visual Studio developer shell and the equivalent Python commands in the workflow.
+
+Run the executable from a disposable app directory with a fresh `--installation-dir` and unused port. Review the changes, send a request, check `status` and `doctor`, then use `open` and `down` with the same installation. Record the platform and browser outcome separately from smoke results. See the [release policy](../docs/deployment/releases.md) for publication requirements.

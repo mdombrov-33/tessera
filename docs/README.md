@@ -1,8 +1,14 @@
 # Documentation
 
-The documents describe the target product and engineering requirements. Implementation progress lives in [the feature registry](../harness/features.json); no planned feature is claimed shipped.
+- **Install and connect an app** — [Go launcher or standalone executable](reference/cli.md#install-the-personal-cli), [capture](reference/cli.md#supported-application-capture) and [recovery](reference/cli.md#stop-recover-or-change-installations).
+- **Contribute** — [Workflow](development/workflow.md), [toolchain](development/toolchain.md), [verification](development/verification.md) and [local CLI builds](../cli/README.md).
+- **Resume work** — [Handoff](../harness/handoff.md), [feature registry](../harness/features.json) and [active plans](../harness/plans/active/README.md). Run `just next` and `just feature <id>` for current status and dependencies.
+- **Understand the product** — [Purpose](../PRODUCT.md), [glossary](GLOSSARY.md), [running system](../ARCHITECTURE.md), [decisions](adr/README.md) and [roadmap](development/roadmap.md).
+- **Prepare a release** — [Release policy](deployment/releases.md), [changelog](../CHANGELOG.md) and [installation evidence](../harness/plans/active/FND-005.md).
 
-## Product, architecture and design
+The specifications below describe intended behavior. Check implementation status in the registry and use the linked plans for dated evidence.
+
+## Target specifications and engineering references
 
 - [Product scope and principles](product/overview.md) — Target product, audience, boundary and human authority.
 - [Installation and onboarding](product/installation.md) — Installation experience, integration, model connections and configuration ownership.
@@ -30,7 +36,7 @@ The documents describe the target product and engineering requirements. Implemen
 - [Backend module structure](architecture/backend.md) — Routes, schemas, services, persistence and dependency rules.
 - [Platform architecture and persistence](architecture/platform.md) — Language ownership, modular monolith, PostgreSQL and artifacts.
 - [Frontend architecture](architecture/frontend.md) — React workbench, dependency selection and state ownership.
-- [Deployment topology](deployment/topology.md) — Compose-first images, profiles, persistence and operations.
+- [Deployment topology](deployment/topology.md) — Standalone runtime, Compose profiles, persistence and operations.
 - [Backend operational logging](development/logging.md) — Logging configuration, safe events and contributor guidance.
 - [Native metadata ingestion](development/native-ingestion.md) — Current first-increment API and limitations.
 - [OTLP trace ingestion](development/otlp-ingestion.md) — In-progress receiver, mapping and capture limits.
@@ -38,15 +44,10 @@ The documents describe the target product and engineering requirements. Implemen
 
 ## Cross-cutting references
 
-- [Architecture map](../ARCHITECTURE.md) · [Technology stack](architecture/stack.md)
-- [Glossary](GLOSSARY.md)
+- [Technology stack](architecture/stack.md)
 - [Methodology](methodology/README.md) and [statistical contracts](methodology/statistical-contracts.md)
 - [Shared workbench and CLI design decision](adr/057-one-identity-for-workbench-and-cli.md)
 - [Visual references](design/references.md)
 - [Diagrams](diagrams/README.md)
 - [API](reference/api.md) · [SDK](reference/sdk.md) · [Telemetry](reference/telemetry.md) · [CLI](reference/cli.md)
-- [ADRs](adr/README.md)
-- [Roadmap](development/roadmap.md) · [Development workflow](development/workflow.md) · [Verification](development/verification.md)
-- [Personal installation status](deployment/personal-installation-status.md) — Delivered work, verification and remaining release checks.
-- [Release policy](deployment/releases.md)
 - [Local HTTPS and browser trust research](development/local-https-trust-research.md) — Options and trade-offs for personal installations.
