@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -42,11 +43,16 @@ func firstHint(root string, names ...string) string {
 	return ""
 }
 
+func supportsBun(root string) bool {
+	_, err := os.Lstat(filepath.Join(root, "bunfig.toml"))
+	return errors.Is(err, os.ErrNotExist) && firstHint(root, "bun.lock", "bun.lockb") != ""
+}
+
 func Discover(root string) *Discovery {
 	d := &Discovery{Root: root, Name: filepath.Base(root), Workspace: filepath.Join(root, "tessera")}
 	d.PythonEvidence = firstHint(root, "pyproject.toml", "requirements.txt")
 	d.TypeScriptEvidence = firstHint(root, "tsconfig.json", "package.json")
-	if _, err := os.Lstat(filepath.Join(root, "bunfig.toml")); errors.Is(err, os.ErrNotExist) {
+	if supportsBun(root) {
 		if lock := firstHint(root, "bun.lock", "bun.lockb"); lock != "" {
 			d.Bun = true
 			d.TypeScriptEvidence = lock
@@ -209,6 +215,10 @@ func ApplyImport(root, entry, digest string) error {
 	_, err = temp.WriteString(original[:offset] + line + original[offset:])
 	if err = errors.Join(err, temp.Chmod(info.Mode().Perm()), temp.Close()); err != nil {
 		return err
+	}
+	current, err := source(root, entry, strings.HasSuffix(entry, ".py"))
+	if err != nil || !bytes.Equal(raw, current) {
+		return errors.New("Entry changed during setup. Run tessera init to review it again")
 	}
 	return os.Rename(temp.Name(), path)
 }

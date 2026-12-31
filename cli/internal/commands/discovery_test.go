@@ -1,10 +1,13 @@
 package commands
 
 import (
+	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +48,40 @@ func TestMixedDiscoveryDoesNotExecuteApp(t *testing.T) {
 	plan, err := chooseIntegrations(nil, root, appOptions{yes: true})
 	if err != nil || !plan.Python || !plan.TypeScript || plan.TypeScriptEntry != "" || plan.PythonEntry != "" {
 		t.Fatal("unexpected mixed plan")
+	}
+}
+
+func TestStartupFailurePreservesApprovedConnection(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
+	installation := filepath.Join(root, "private")
+	args := []string{"init", "--yes", "--installation-dir", installation, "--project", "sample", "--capture-content"}
+	check := func(context.Context, string) (string, error) { return "sha256:" + strings.Repeat("a", 64), nil }
+	start := func(context.Context, string, string, string, int, bool) error { return errors.New("stopped") }
+	record := privateFile(installation, filepath.Join(repo, "tessera"))
+	var original []byte
+	for attempt := range 2 {
+		cmd := newRoot(check, start)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "startup stopped") {
+			t.Fatalf("unexpected result %v", err)
+		}
+		raw, err := os.ReadFile(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if attempt == 0 {
+			original = raw
+		} else if string(raw) != string(original) {
+			t.Fatal("retry replaced the approved connection")
+		}
 	}
 }
