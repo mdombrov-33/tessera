@@ -17,24 +17,39 @@ func VerifyBrowserEndpoint(ctx context.Context, directory string, port int) bool
 	return checkWorkbench(ctx, directory, port)
 }
 
-// BrowserTrust returns the certificate and a description of the current user's
-// trust store. The caller must obtain consent before calling the returned function.
+type BrowserTrustReview struct {
+	Path        string
+	Store       string
+	Fingerprint string
+	Scope       string
+	Approve     func(context.Context) error
+}
+
 func BrowserTrust(directory string, port int) (string, string, func(context.Context) error, error) {
+	review, err := ReviewBrowserTrust(directory, port)
+	return review.Path, review.Store, review.Approve, err
+}
+
+// ReviewBrowserTrust binds the displayed details to the certificate used after consent.
+func ReviewBrowserTrust(directory string, port int) (BrowserTrustReview, error) {
 	path := filepath.Join(directory, localCAFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", "", nil, err
+		return BrowserTrustReview{}, err
 	}
 	root, err := installationCertificate(directory, data)
 	if err != nil {
-		return "", "", nil, err
+		return BrowserTrustReview{}, err
 	}
 	digest := sha256.Sum256(root.Raw)
-	var store string
+	review := BrowserTrustReview{Path: path, Fingerprint: fmt.Sprintf("%X", digest)}
 	var install func(context.Context, string) error
 	switch runtime.GOOS {
 	case "darwin":
-		store = "your macOS user keychain"
+		review.Store = "default macOS user keychain"
+		if !root.IsCA {
+			review.Scope = "SSL for this certificate without a hostname policy. The certificate covers only localhost."
+		}
 		install = func(ctx context.Context, path string) error {
 			if !root.IsCA {
 				return installMacTrust(ctx, root, path, port, macSecurity)
@@ -54,7 +69,7 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			return nil
 		}
 	case "windows":
-		store = "your Windows user certificate store"
+		review.Store = "your Windows user certificate store"
 		install = func(ctx context.Context, path string) error {
 			storeName := "TrustedPeople"
 			if root.IsCA {
@@ -63,7 +78,7 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			return runTrustTool(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "certutil.exe"), "-user", "-addstore", storeName, path)
 		}
 	case "linux":
-		store = "your Chromium certificate store"
+		review.Store = "your Chromium certificate store"
 		install = func(ctx context.Context, path string) error {
 			trust := "P,,"
 			if root.IsCA {
@@ -72,9 +87,9 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			return installNSS(ctx, path, fmt.Sprintf("Tessera Local HTTPS %x", digest[:8]), trust)
 		}
 	default:
-		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
+		return BrowserTrustReview{}, errors.New("automatic browser trust is unavailable on this platform")
 	}
-	return path, store, func(ctx context.Context) error {
+	review.Approve = func(ctx context.Context) error {
 		current, err := os.ReadFile(path)
 		if err != nil || !bytes.Equal(current, data) {
 			return errors.New("the local certificate changed since review")
@@ -103,7 +118,8 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			return errors.New("the local certificate changed during trust setup")
 		}
 		return nil
-	}, nil
+	}
+	return review, nil
 }
 
 // BrowserTrusted checks the actual user trust policy, including expiration.

@@ -3,7 +3,9 @@ package installation
 import (
 	"context"
 	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -101,17 +103,26 @@ func TestBrowserTrustBindsConsentToCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, store, approve, err := BrowserTrust(dir, 9443)
+	review, err := ReviewBrowserTrust(dir, 9443)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if path != filepath.Join(dir, localCAFile) || !strings.Contains(store, "user") && !strings.Contains(store, "Chromium") {
+	path := filepath.Join(dir, localCAFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(data)
+	if review.Path != path || review.Store == "" || review.Fingerprint != fmt.Sprintf("%X", sha256.Sum256(block.Bytes)) {
 		t.Fatal("missing trust destination")
+	}
+	if runtime.GOOS == "darwin" && (!strings.Contains(review.Scope, "SSL") || !strings.Contains(review.Scope, "localhost")) {
+		t.Fatal("missing macOS SSL policy disclosure")
 	}
 	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := approve(t.Context()); err == nil || !strings.Contains(err.Error(), "certificate changed") {
+	if err := review.Approve(t.Context()); err == nil || !strings.Contains(err.Error(), "certificate changed") {
 		t.Fatalf("expected rejection before updating trust, got %v", err)
 	}
 }
