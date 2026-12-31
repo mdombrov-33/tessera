@@ -72,6 +72,22 @@ Keep AGENTS.md short. Add domain facts to the owning specification and update li
 
 Repository maintainers own the checked-in agent guides. Tessl is optional personal tooling. Keep its configuration and generated instructions outside the repository.
 
-Prefer a project profile where supported. Keep Go, browser testing, one design workflow and one Matt Pocock skill installation with `retro` discoverable. For Tessera, omit unused Vercel, Rust, document and media tools. With global-only settings, use an optional personal profile and preserve other projects’ tool choices.
+Prefer project-scoped tool selection. Keep Go, browser testing, one design workflow and one Matt Pocock skill installation. For Tessera, omit unused Vercel, Rust, document and media tools.
 
-After substantial PRs, run `retro` or review the corrections manually. Turn recurring mistakes into a focused check, regression test or concise local instruction. Keep private session details out of the repository.
+For an optional Codex profile, create `~/.codex/tessera.config.toml` (or `tessera.config.toml` under `$CODEX_HOME`). Use the plugin IDs from `codex plugin list` to disable unused tools for this profile. For example, if you use the Vercel plugin elsewhere, add
+
+```toml
+[plugins."vercel@claude-plugins-official"]
+enabled = false
+```
+
+Start Codex from the repository root with `codex --profile tessera`. This layers the file over your usual settings for that session.
+
+Check `codex plugin list` for an installed, enabled Matt Pocock plugin. If you already have the skills, reuse that installation. Otherwise, add the marketplace if absent and install the plugin once.
+
+```sh
+codex plugin marketplace add mattpocock/skills
+codex plugin add mattpocock-skills@mattpocock
+```
+
+Start a new session and type `$retro` to find the skill in the picker. Select `mattpocock-skills:retro` explicitly. After substantial PRs, run it on the coding session or review the corrections manually. Turn recurring mistakes into a focused check, regression test or concise local instruction. Keep private session details out of the repository.

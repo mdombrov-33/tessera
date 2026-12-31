@@ -3,10 +3,10 @@
 import argparse
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from contract_schema import ROOT, temporary_schema
+
 FRONTEND = ROOT / "frontend"
 
 
@@ -14,17 +14,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected", type=Path, default=FRONTEND / "src/api/schema.ts")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="tessera-contract-") as directory:
-        temporary = Path(directory)
-        schema = temporary / "openapi.json"
-        generated = temporary / "schema.ts"
-        with schema.open("w") as output:
-            subprocess.run(
-                [sys.executable, str(ROOT / "scripts/generate_personal_openapi.py")],
-                cwd=ROOT,
-                stdout=output,
-                check=True,
-            )
+    with temporary_schema() as schema:
+        generated = schema.with_name("schema.ts")
         subprocess.run(
             [
                 str(FRONTEND / "node_modules/.bin/openapi-typescript"),

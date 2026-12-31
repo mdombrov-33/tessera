@@ -3,10 +3,10 @@
 import argparse
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from contract_schema import ROOT, temporary_schema
+
 CLIENT = ROOT / "cli/internal/api/client.gen.go"
 GENERATOR = "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1"
 
@@ -19,20 +19,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory(prefix="tessera-contract-") as directory:
-        schema = Path(directory) / "identity.json"
-        generated = Path(directory) / "client.gen.go"
-        with schema.open("w") as output:
-            subprocess.run(
-                [
-                    sys.executable,
-                    str(ROOT / "scripts/generate_personal_openapi.py"),
-                    "--cli",
-                ],
-                cwd=ROOT,
-                stdout=output,
-                check=True,
-            )
+    with temporary_schema(cli=True) as schema:
+        generated = schema.with_name("client.gen.go")
         subprocess.run(
             [
                 "go",
