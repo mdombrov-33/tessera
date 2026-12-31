@@ -329,14 +329,8 @@ func validateTargets(workspaceDir, installationDir string) error {
 	if err != nil {
 		return fmt.Errorf("resolve installation directory: %w", err)
 	}
-	for _, paths := range [][2]string{{absWorkspace, absInstallation}, {absInstallation, absWorkspace}} {
-		rel, err := filepath.Rel(paths[0], paths[1])
-		if err != nil {
-			return fmt.Errorf("compare setup paths: %w", err)
-		}
-		if rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
-			return errors.New("workspace and installation directories must be separate")
-		}
+	if err := requireSeparate(absWorkspace, absInstallation); err != nil {
+		return err
 	}
 	for _, path := range []string{absWorkspace, absInstallation} {
 		if _, err := os.Lstat(path); err == nil {
@@ -361,4 +355,17 @@ func resolveTarget(path string) (string, error) {
 		return "", fmt.Errorf("parent directory must exist: %w", err)
 	}
 	return filepath.Join(parent, filepath.Base(abs)), nil
+}
+
+func requireSeparate(workspace, installation string) error {
+	for _, paths := range [][2]string{{workspace, installation}, {installation, workspace}} {
+		rel, err := filepath.Rel(paths[0], paths[1])
+		if err != nil {
+			return fmt.Errorf("compare setup paths: %w", err)
+		}
+		if rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
+			return errors.New("workspace and installation directories must be separate")
+		}
+	}
+	return nil
 }

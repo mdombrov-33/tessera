@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"charm.land/huh/v2"
@@ -104,22 +103,12 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			return errors.New("this workspace already has a different connection")
 		}
 	}
-	if !pending {
-		if fresh {
-			relative, err := filepath.Rel(filepath.Dir(path), directory)
-			if err != nil || relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {
-				return errors.New("keep the private installation outside the application")
-			}
-			if err := validateTargets(path, directory); err != nil {
-				return err
-			}
-		} else if first != path {
-			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-				return errors.New("workspace already exists; choose an unused directory")
-			}
-			if rel, err := filepath.Rel(filepath.Dir(path), directory); err != nil || rel == "." || (!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "..") {
-				return errors.New("keep the private installation outside the application")
-			}
+	if err := requireSeparate(filepath.Dir(path), directory); err != nil {
+		return errors.New("keep the private installation outside the application")
+	}
+	if fresh {
+		if err := validateTargets(path, directory); err != nil {
+			return err
 		}
 	}
 	if !opts.yes {
@@ -135,7 +124,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		plan.TypeScript, plan.Bun = true, saved.Automatic
 		saved.Plan = plan
 	}
-	if err := checkFiles(path, pending); err != nil {
+	if err := checkTargets(path, plan, pending); err != nil {
 		return err
 	}
 	if pending || opts.yes || opts.manual {
@@ -172,7 +161,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			}
 			saved.Plan = plan
 		}
-		if _, err := os.Stat(filepath.Join(path, "connection.json")); err == nil {
+		if _, err := os.Lstat(filepath.Join(path, "connection.json")); err == nil {
 			field(out, "Project", saved.Request.ProjectName)
 			field(out, "Environment", saved.Request.EnvironmentName)
 			if err := saved.verify(cmd.Context()); err != nil {
@@ -339,14 +328,14 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		if err != nil {
 			return err
 		}
+		if err := checkTargets(path, plan, pending); err != nil {
+			return err
+		}
 		if fresh {
 			if err := plan.Validate(filepath.Dir(path)); err != nil {
 				return err
 			}
-			if _, err := workspace.CreateApplication(path); err != nil {
-				return err
-			}
-			if _, err := installation.Create(directory, path, port, image); err != nil {
+			if _, err := installation.CreateForApplication(directory, path, port, image); err != nil {
 				return err
 			}
 		}
@@ -355,6 +344,9 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			if err != nil {
 				return err
 			}
+		}
+		if err := workspace.PrepareApplication(path, pending); err != nil {
+			return err
 		}
 		operation = "startup"
 		if !opts.yes {
@@ -378,17 +370,25 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			}
 		}
 	} else if !pending {
-		if _, err := workspace.CreateApplication(path); err != nil {
+		if err := checkTargets(path, plan, false); err != nil {
 			return err
 		}
-	}
-	if !pending && saved.Token == "" {
 		saved, err = newConnection(directory, path, origin, request, plan)
 		if err != nil {
 			return err
 		}
+		if err := workspace.PrepareApplication(path, false); err != nil {
+			return err
+		}
 	}
-	if err := plan.Validate(filepath.Dir(path)); err != nil {
+	if err := checkTargets(path, plan, true); err != nil {
+		return err
+	}
+	files, err := saved.files()
+	if err != nil {
+		return err
+	}
+	if err := files.Check(filepath.Dir(path), plan); err != nil {
 		return err
 	}
 	if !opts.yes {
@@ -452,34 +452,39 @@ func finishConnection(cmd *cobra.Command, c connection, quiet bool) error {
 	return nil
 }
 
-func checkFiles(path string, pending bool) error {
-	if !pending {
-		return nil
+func checkTargets(path string, plan setup.Plan, pending bool) error {
+	targets := []string{path}
+	if plan.Bun {
+		targets = append(targets, filepath.Join(filepath.Dir(path), "bunfig.toml"))
 	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() {
-		return errors.New("invalid workspace directory")
-	}
-	for _, name := range []string{"trace.py", "trace.mjs", "trace.d.mts", ".local.json", "connection.json"} {
-		info, err := os.Lstat(filepath.Join(path, name))
+	for _, target := range targets {
+		info, err := os.Lstat(target)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("invalid connection files")
+		if err != nil || !pending || target == path && !info.IsDir() {
+			return fmt.Errorf("unexpected setup target %s; inspect it before retrying", target)
 		}
 	}
 	return nil
 }
 
 func writeFiles(c connection) error {
-	public, err := json.MarshalIndent(map[string]any{"version": 1, "project": c.Request.ProjectId, "environment": c.Request.EnvironmentId, "capture_content": c.Request.CaptureContent}, "", "  ")
+	files, err := c.files()
 	if err != nil {
 		return err
 	}
+	return files.Apply(filepath.Dir(c.Workspace), c.Plan)
+}
+
+func (c connection) files() (setup.Files, error) {
+	public, err := json.MarshalIndent(map[string]any{"version": 1, "project": c.Request.ProjectId, "environment": c.Request.EnvironmentId, "capture_content": c.Request.CaptureContent}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
 	local, err := json.Marshal(c.Installation)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	files := setup.Files{{Path: filepath.Join(c.Workspace, ".local.json"), Data: local}}
 	// Recognize the previous shipped integration sources on repeat init.
@@ -496,7 +501,7 @@ func writeFiles(c connection) error {
 		files = append(files, setup.File{Path: filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), Data: []byte("preload = [\"./tessera/trace.mjs\"]\n")})
 	}
 	files = append(files, setup.File{Path: filepath.Join(c.Workspace, "connection.json"), Data: public})
-	return files.Apply(filepath.Dir(c.Workspace), c.Plan)
+	return files, nil
 }
 
 func showConnection(cmd *cobra.Command, c connection) error {

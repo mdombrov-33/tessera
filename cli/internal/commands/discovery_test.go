@@ -101,3 +101,63 @@ func TestInterruptedReceiptUsesNewestAcceptedTrace(t *testing.T) {
 		t.Fatalf("state %s latest %s error %v", state, latest, err)
 	}
 }
+
+func TestInterruptedWorkspaceScaffoldResumes(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
+	installation := filepath.Join(root, "private")
+	args := []string{"init", "--yes", "--installation-dir", installation}
+	check := func(context.Context, string) (string, error) { return "sha256:" + strings.Repeat("a", 64), nil }
+	start := func(context.Context, string, string, string, int, bool) error { return errors.New("stopped") }
+	for attempt := range 2 {
+		cmd := newRoot(check, start)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "startup stopped") {
+			t.Fatalf("unexpected result %v", err)
+		}
+		if attempt == 0 {
+			if err := os.Remove("tessera/.gitignore"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := os.Stat("tessera/.gitignore"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCreationConflictStopsBeforeStartup(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
+	if err := os.WriteFile("bun.lock", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(context.Context, string) (string, error) {
+		return "sha256:" + strings.Repeat("a", 64), os.WriteFile("bunfig.toml", []byte("user configuration"), 0600)
+	}
+	start := func(context.Context, string, string, string, int, bool) error {
+		t.Fatal("started despite an unreviewed bunfig.toml")
+		return nil
+	}
+	cmd := newRoot(check, start)
+	cmd.SetArgs([]string{"init", "--yes", "--installation-dir", filepath.Join(root, "private")})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "bunfig.toml") {
+		t.Fatalf("unexpected result %v", err)
+	}
+}

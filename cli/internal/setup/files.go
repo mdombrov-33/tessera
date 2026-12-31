@@ -69,7 +69,7 @@ func (p Plan) Validate(root string) error {
 	return nil
 }
 
-func (files Files) Apply(root string, p Plan) error {
+func (files Files) Check(root string, p Plan) error {
 	if err := p.Validate(root); err != nil {
 		return err
 	}
@@ -77,6 +77,13 @@ func (files Files) Apply(root string, p Plan) error {
 		if _, err := file.exists(); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (files Files) Apply(root string, p Plan) error {
+	if err := files.Check(root, p); err != nil {
+		return err
 	}
 	for _, file := range files {
 		if err := file.write(); err != nil {
