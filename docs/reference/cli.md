@@ -61,7 +61,7 @@ trace.send("Where is my parcel?", reply)
 
 The personal runtime requests consent for its localhost server certificate in the current user’s store. Check the installation and store before approving. macOS uses the default user keychain, Windows the current user’s Trusted People store and Linux Chromium the NSS database. Other profiles can use different stores.
 
-If trust is skipped or the browser warns, check the installation with `tessera status` and retry `tessera open` from the connected app. Check the active profile and certificate against the installation. A healthy service alone establishes no browser acceptance. Keep certificate validation enabled and preserve unrelated entries. Use `tessera open --print` to inspect the link without launching a browser.
+If trust is skipped or the browser warns, check the installation with `tessera status` and retry `tessera open` from the connected app. Check the active profile and certificate against the installation. A healthy service alone establishes no browser acceptance. Keep certificate validation enabled and preserve unrelated entries. Use `tessera open --print` to inspect the link without changing trust or launching a browser.
 
 ## Compose for contributors and existing deployments
 
@@ -71,7 +71,9 @@ The following commands use the separate CLI built from `cli/`. The personal Go l
 
 Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. The original installation bootstrap offers **Edit choices**. Use **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
 
-During interactive setup, Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. If trust fails or is skipped, the service can keep running. For the original bootstrap, rerun `init --dir` with the same paths to retry. Non-interactive setup leaves user trust unchanged.
+Interactive setup ends after startup. From an application repository, run `tessera open` to review browser trust. For a Compose scaffold created with `init --dir`, use `tessera open --installation-dir ~/.tessera` with the installation path shown by init. Use the same command to retry if you skip trust or the browser fails to launch.
+
+Tessera asks before adding the installation’s local CA to the current user’s trust store. The OS may request separate authorization. macOS uses the user keychain, Windows uses the current user’s root store, and Linux targets Chromium’s NSS database and requires NSS `certutil`. Other browser profiles may use separate trust stores. Sign in as owner after launch.
 
 The installation directory keeps a copy of the public CA as `local-ca.crt`. Keep the Compose `caddy_data` volume across restarts. It holds the CA private key and belongs exclusively to Caddy. Anyone with that key could issue certificates trusted by your browser. Before permanently removing an installation or resetting that volume, remove the corresponding CA from the user store using the saved certificate to identify it. To deliberately reset local HTTPS, remove the old CA from your browser or OS store, then remove the saved `local-ca.crt` and rerun setup against the replacement volume. On Linux, the entry starts with `Tessera Local HTTPS` and ends in the first 16 hex digits of its SHA-256 fingerprint.
 
