@@ -17,16 +17,16 @@ import (
 var releases = "https://github.com/mdombrov-33/tessera/releases/download"
 
 // Update the runtime version, source revision and asset pins together.
-const runtimeVersion = "v0.1.0-alpha.2"
-const runtimeRevision = "f8cfbf3423135cb378db2722ac8659d3aef07023"
+const runtimeVersion = "v0.1.0-alpha.3"
+const runtimeRevision = "0c79956e795a1ab2dedece6e80f3810aa1736358"
 
 // Separate linker symbols let process tests pin a local fixture at build time.
 var (
-	digest_darwin_amd64  = "55a66ac318e8b5a945b1c5935bbe8a20de1df002de835b9cd06e8f703a4b1251"
-	digest_darwin_arm64  = "c9b9f964d405f80e35e951eef72c0839db128906f2cff079fdef50738d42a4b4"
-	digest_linux_amd64   = "1004932998d6559f28bffd6e63f4e6eaf66745d09010acaed78253c0c921edec"
-	digest_linux_arm64   = "cd6f8391db8ef7499d455025709c6642935caf2c3a6f9c9e3b31d22296da63db"
-	digest_windows_amd64 = "ad0740c96f0474dfa6d84fe1cba0ca424df826d7ded318646dcf8f8e340bb814"
+	digest_darwin_amd64  = "1e5bb8a822619d8789f780c8a41a82f0dcf2484b3f69dd0663408e045e31251d"
+	digest_darwin_arm64  = "4c18cb3502dd93cfb10fa96e7cfa9bea8fadaf96cad4acb01e6399dbc36e037b"
+	digest_linux_amd64   = "46528d2279ad78f5ae87e89812e3036f9d63b34fc0cbb87e7c31443b65ec6be2"
+	digest_linux_arm64   = "a1ff403fb9d52ecd7a1aec1e6e5e3b554779997accf2eb25d61181bb11fb0721"
+	digest_windows_amd64 = "a20ca4f892950776c9337a66f73fc664d82474ee5676deefc99165cbdc5ecbba"
 )
 
 var runtimeDigests = map[string]string{

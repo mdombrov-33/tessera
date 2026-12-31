@@ -19,8 +19,8 @@ import (
 )
 
 const launcherPackage = "github.com/mdombrov-33/tessera/internal/launcher"
-const fixtureVersion = "v0.1.0-alpha.2"
-const fixtureRevision = "f8cfbf3423135cb378db2722ac8659d3aef07023"
+const fixtureVersion = "v0.1.0-alpha.3"
+const fixtureRevision = "0c79956e795a1ab2dedece6e80f3810aa1736358"
 
 func fixtureLauncher(t *testing.T, server *httptest.Server, binary []byte) func(...string) *exec.Cmd {
 	t.Helper()

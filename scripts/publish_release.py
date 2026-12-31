@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from assemble_release import digest, manifest, runtime_assets
@@ -22,6 +23,15 @@ def find_release(version):
     if len(matches) > 1:
         raise SystemExit("Multiple drafts for this tag require review")
     return matches[0] if matches else None
+
+
+def wait_for_release(tag):
+    for _ in range(12):
+        release = find_release(tag)
+        if release is not None:
+            return release
+        time.sleep(5)
+    raise SystemExit(f"GitHub has not returned {tag}. Retry publication.")
 
 
 def remaining(release, expected):
@@ -83,7 +93,7 @@ When available, the matching Go launcher downloads and verifies the same executa
             ],
             check=True,
         )
-        release = find_release(tag)
+        release = wait_for_release(tag)
     pending = remaining(release, expected)
     if pending:
         subprocess.run(
@@ -96,7 +106,7 @@ When available, the matching Go launcher downloads and verifies the same executa
             ],
             check=True,
         )
-        release = find_release(tag)
+        release = wait_for_release(tag)
         if remaining(release, expected):
             raise SystemExit("Draft incomplete. Retry publication.")
     if release["draft"]:
