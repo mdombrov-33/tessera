@@ -19,7 +19,12 @@ PINS = Path("internal/launcher/release.go")
 
 
 def run(*args):
-    return subprocess.check_output(args, text=True).strip()
+    result = subprocess.run(args, text=True, stdout=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise SystemExit(
+            result.stdout or f"{args[0]} failed with exit {result.returncode}"
+        )
+    return result.stdout.strip()
 
 
 def require(condition, message):
@@ -217,6 +222,7 @@ def main():
             return
         publish_launcher(version, revision)
         return
+    watch("backend.yml", "dev", revision)
     entries = publish_runtime(version, revision)
     branch = "chore/launcher-" + version.replace(".", "-")
     folder = tempfile.mkdtemp(prefix="tessera-release-")

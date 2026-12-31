@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parent
 VERSION = "v0.1.0-alpha.3"
@@ -59,6 +60,19 @@ class DistributionRelease(unittest.TestCase):
             text=True,
             capture_output=True,
         )
+
+    def test_release_stops_on_conflicting_public_tag(self):
+        from scripts import release_alpha
+
+        with (
+            patch.object(release_alpha, "run", return_value="123") as command,
+            patch.object(release_alpha, "remote_tag", return_value="b" * 40),
+        ):
+            with self.assertRaisesRegex(SystemExit, "already points"):
+                release_alpha.publish_runtime(VERSION, "a" * 40)
+            command.assert_called_once_with(
+                "sh", "scripts/release_candidate.sh", "a" * 40, VERSION
+            )
 
     def test_dry_run_binds_all_assets_to_one_revision(self):
         result = self.assemble()
