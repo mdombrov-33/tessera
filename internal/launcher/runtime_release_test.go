@@ -7,9 +7,49 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+// Verify the downloaded draft against the same pins used on first launch.
+func TestDraftRuntime(t *testing.T) {
+	dir := os.Getenv("TESSERA_DRAFT_DIR")
+	if dir == "" {
+		t.Skip("set TESSERA_DRAFT_DIR to verify a downloaded release")
+	}
+	platform := runtime.GOOS + "_" + runtime.GOARCH
+	pin, ok := runtimeDigests[platform]
+	if !ok {
+		t.Fatalf("unsupported platform %s", platform)
+	}
+	stem := "tessera_" + runtimeVersion[1:] + "_"
+	name := stem + platform + "_standalone"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	manifest, err := os.ReadFile(filepath.Join(dir, stem+"checksums.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRuntimeManifest(string(manifest), map[string]string{name: pin}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprintf("%x", hash.Sum(nil)) != pin {
+		t.Fatalf("runtime differs from launcher pin for %s", platform)
+	}
+	t.Logf("Verified %s %s", name, pin)
+}
 
 func TestPublishedRuntime(t *testing.T) {
 	if os.Getenv("TESSERA_CHECK_PUBLIC_RUNTIME") != "1" {
