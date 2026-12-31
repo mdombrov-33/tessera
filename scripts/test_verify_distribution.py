@@ -33,10 +33,10 @@ class Verification(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             assets = Path(directory)
             marker = assets / "executed"
-            binary = assets / "tessera_0.1.0-alpha.2_linux_amd64_standalone"
+            binary = assets / "tessera_0.1.0-alpha.3_linux_amd64_standalone"
             binary.write_text(f'#!/bin/sh\ntouch "{marker}"\n')
             binary.chmod(0o755)
-            (assets / "tessera_0.1.0-alpha.2_checksums.txt").write_text(
+            (assets / "tessera_0.1.0-alpha.3_checksums.txt").write_text(
                 "0" * 64 + f"  {binary.name}\n"
             )
             result = subprocess.run(
@@ -55,12 +55,12 @@ class Verification(unittest.TestCase):
             self.assertFalse(marker.exists())
 
     def test_go_refuses_another_default_version(self):
-        self.refuses("Unexpected Go module", tag="v0.1.0-alpha.2.go.12")
+        self.refuses("Unexpected Go module", tag="v0.1.0-alpha.3.go.12")
 
     def test_go_refuses_wrong_runtime_after_install(self):
-        tag = "v0.1.0-alpha.2.go.1"
+        tag = "v0.1.0-alpha.3.go.1"
         self.refuses(
-            "tessera launcher v0.1.0-alpha.2.go.1 (runtime v0.1.0-alpha.2)",
+            "tessera launcher v0.1.0-alpha.3.go.1 (runtime v0.1.0-alpha.3)",
             tag=tag,
             go=f"""case "$1" in
             list) echo '{{"Path":"github.com/mdombrov-33/tessera","Version":"{tag}"}}';;
@@ -75,7 +75,7 @@ echo "tessera launcher {tag} (runtime v0.1.0-alpha.999999)"' > "$GOBIN/tessera"
         )
 
     def test_go_checks_help_with_install_directory_on_path(self):
-        tag = "v0.1.0-alpha.2.go.1"
+        tag = "v0.1.0-alpha.3.go.1"
         self.refuses(
             "Missing offline onboarding help",
             tag=tag,
@@ -86,7 +86,7 @@ echo "tessera launcher {tag} (runtime v0.1.0-alpha.999999)"' > "$GOBIN/tessera"
                 echo '#!/bin/sh
 test "$(command -v tessera)" = "$0" || exit 2
 case "$1" in
-    --version) echo "tessera launcher {tag} (runtime v0.1.0-alpha.2)";;
+    --version) echo "tessera launcher {tag} (runtime v0.1.0-alpha.3)";;
     --help) echo "missing usage";;
     *) exit 1;;
 esac' > "$GOBIN/tessera"

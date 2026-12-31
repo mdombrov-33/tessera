@@ -19,7 +19,7 @@ TARGETS = (
     "windows_amd64",
 )
 
-RUNTIME = "v0.1.0-alpha.2"
+RUNTIME = "v0.1.0-alpha.3"
 MODULE = "github.com/mdombrov-33/tessera"
 SMOKE = Path(__file__).with_name("smoke_personal_package.py").resolve()
 

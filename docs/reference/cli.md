@@ -14,16 +14,16 @@ tessera --version
 tessera --help
 ```
 
-Compare the version with the published launcher tag (`v0.1.0-alpha.2.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download.
+Compare the version with the published launcher tag (`v0.1.0-alpha.3.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download.
 
 ### Download the standalone executable
 
-No Go toolchain is required. For alpha.2, open `runtime-v0.1.0-alpha.2` in [GitHub Releases](https://github.com/mdombrov-33/tessera/releases/tag/runtime-v0.1.0-alpha.2).
+No Go toolchain is required. For alpha.2, open `runtime-v0.1.0-alpha.3` in [GitHub Releases](https://github.com/mdombrov-33/tessera/releases/tag/runtime-v0.1.0-alpha.3).
 
-1. Download `tessera_0.1.0-alpha.2_checksums.txt` and the matching `tessera_0.1.0-alpha.2_<target>_standalone` executable. Use `darwin_arm64` (Apple Silicon), `darwin_amd64` (Intel Mac), `linux_arm64`, `linux_amd64` or `windows_amd64` (x64, filename ends in `.exe`).
+1. Download `tessera_0.1.0-alpha.3_checksums.txt` and the matching `tessera_0.1.0-alpha.3_<target>_standalone` executable. Use `darwin_arm64` (Apple Silicon), `darwin_amd64` (Intel Mac), `linux_arm64`, `linux_amd64` or `windows_amd64` (x64, filename ends in `.exe`).
 2. Before running it, replace `FILE` with the downloaded filename in `shasum -a 256 FILE` (macOS), `sha256sum FILE` (Linux) or `Get-FileHash FILE -Algorithm SHA256` (PowerShell). Stop unless the hash matches the single entry for that filename.
 3. Rename the file to `tessera` and run `chmod +x tessera` on macOS or Linux. On Windows rename it to `tessera.exe`. Put it in a directory on your `PATH` to run `tessera` from any project.
-4. In a fresh terminal, run `tessera --version` and `tessera --help`. Expect runtime version `0.1.0-alpha.2`.
+4. In a fresh terminal, run `tessera --version` and `tessera --help`. Expect runtime version `0.1.0-alpha.3`.
 
 ### Inspect your first request
 
