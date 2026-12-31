@@ -85,3 +85,19 @@ func TestStartupFailurePreservesApprovedConnection(t *testing.T) {
 		}
 	}
 }
+
+func TestInterruptedReceiptUsesNewestAcceptedTrace(t *testing.T) {
+	c := connection{Installation: t.TempDir(), Workspace: "app"}
+	file := privateFile(c.Installation, c.Workspace)
+	if err := os.Mkdir(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for suffix, id := range map[string]string{".accepted": "new", ".receipt": "old"} {
+		if err := os.WriteFile(file+suffix, []byte(`{"state":"accepted","id":"`+id+`"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state, latest, err := c.delivery(); err != nil || state != "accepted" || latest != "new" {
+		t.Fatalf("state %s latest %s error %v", state, latest, err)
+	}
+}

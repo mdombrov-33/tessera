@@ -47,15 +47,20 @@ func (c connection) delivery() (state, latest string, err error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", "", err
 	}
-	if last.State == "accepted" {
-		return last.State, last.ID, nil
-	}
 	accepted, err := readReceipt(file + ".accepted")
 	if errors.Is(err, os.ErrNotExist) {
+		if last.State == "accepted" {
+			return last.State, last.ID, nil
+		}
 		return last.State, "", nil
 	}
 	if err != nil || accepted.State != "accepted" {
 		return "", "", errors.New("invalid accepted delivery status")
+	}
+	// The SDK commits .accepted before .receipt. An interrupted second
+	// write can leave an older accepted ID in the last-attempt file.
+	if last.State == "" {
+		last.State = "accepted"
 	}
 	return last.State, accepted.ID, nil
 }

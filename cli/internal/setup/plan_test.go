@@ -66,3 +66,13 @@ func TestResumeAfterPartialWrite(t *testing.T) {
 		t.Fatal("expected exactly one import")
 	}
 }
+
+func TestSpacedFutureImportRequiresManualPlacement(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "main.py"), []byte("from  __future__\timport annotations\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Discover(root).Review(Plan{Python: true, PythonEntry: "main.py"}); err == nil {
+		t.Fatal("would insert an import before a future statement")
+	}
+}

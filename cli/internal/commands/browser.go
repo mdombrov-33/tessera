@@ -49,6 +49,9 @@ func browserTrust(cmd *cobra.Command, c connection) (approved bool, err error) {
 	if _, ok := terminal(os.Stdin); !ok {
 		return false, errors.New("run tessera open in a terminal to review browser trust")
 	}
+	if _, ok := terminal(cmd.OutOrStdout()); !ok {
+		return false, errors.New("run tessera open in a terminal to review browser trust")
+	}
 	path, store, trust, err := installation.BrowserTrust(c.Installation, port)
 	if err != nil {
 		return false, err

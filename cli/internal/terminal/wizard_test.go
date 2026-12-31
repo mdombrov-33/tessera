@@ -121,3 +121,14 @@ func TestRedirectedSetupFailsWithoutPrompt(t *testing.T) {
 		t.Fatalf("approved %v err %v output %q", ok, err, out.String())
 	}
 }
+
+func TestShortViewportKeepsFocusAndSidebar(t *testing.T) {
+	d := &setup.Discovery{Root: t.TempDir(), Name: "orders", Python: true}
+	w := terminal.New(d, nil)
+	press(w, tea.KeyEnter, tea.KeyDown, tea.KeyEnter, tea.KeyEnter, tea.KeyEnter, tea.KeyEnter)
+	w.Update(tea.WindowSizeMsg{Width: 80, Height: 7})
+	view := ansi.Strip(w.View().Content)
+	if !strings.Contains(view, "> Apply") || !strings.Contains(view, "Repository") {
+		t.Fatal(view)
+	}
+}

@@ -122,11 +122,7 @@ def register_shared_routes(
     @router.post("/identity/explore", status_code=204)
     def confirm_explore(request: Request, body: ExploreConfirmation) -> None:
         actor = browser.require_csrf(request)
-        authorized = any(
-            project.id == body.project_id
-            and any(env.id == body.environment_id for env in project.environments)
-            for project in identity.accessible_projects(actor)
-        )
+        authorized = identity.can_access_environment(actor, body.project_id, body.environment_id)
         if not authorized or not sessions.confirm_explore(
             browser.current(request).csrf_token, body.attempt, body.project_id, body.environment_id
         ):

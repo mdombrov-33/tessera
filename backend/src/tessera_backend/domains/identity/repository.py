@@ -160,6 +160,14 @@ class IdentityRepository:
             is not None
         )
 
+    def can_access_environment(self, actor_id: str, project_id: str, environment_id: str) -> bool:
+        scope = (
+            self._accessible_projects(actor_id)
+            .join(Environment, Environment.project_id == Project.id)
+            .where(Project.id == project_id, Environment.id == environment_id)
+        )
+        return self.session.scalar(scope) is not None
+
     def accessible_projects(self, actor_id: str) -> list[AccessibleProject]:
         projects = self.session.scalars(
             self._accessible_projects(actor_id).order_by(Project.name, Project.id)

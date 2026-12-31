@@ -166,7 +166,7 @@ func insertion(raw []byte, entry string) (int, string, error) {
 		return 0, "", errors.New("File begins with a byte order mark")
 	}
 	if strings.HasSuffix(entry, ".py") {
-		if strings.Contains(body, "from __future__ import") || strings.Contains(body, "coding:") || strings.Contains(body, "coding=") || strings.Contains(body, "\"\"\"") || strings.Contains(body, "'''") {
+		if strings.Contains(body, "__future__") || strings.Contains(body, "coding:") || strings.Contains(body, "coding=") || strings.Contains(body, "\"\"\"") || strings.Contains(body, "'''") {
 			return 0, "", errors.New("Python header or docstring requires manual placement")
 		}
 	} else if strings.Contains(body, "use strict") || strings.Contains(body, "use client") || strings.Contains(body, "use server") || strings.Contains(body, "/// <reference") {

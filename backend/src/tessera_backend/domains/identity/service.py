@@ -82,6 +82,12 @@ class IdentityService:
         with Session(self._engine) as session:
             return IdentityRepository(session).can_access_project(actor_id, project_id)
 
+    def can_access_environment(self, actor_id: str, project_id: str, environment_id: str) -> bool:
+        with Session(self._engine) as session:
+            return IdentityRepository(session).can_access_environment(
+                actor_id, project_id, environment_id
+            )
+
     def accessible_projects(self, actor_id: str) -> list[AccessibleProject]:
         with Session(self._engine) as session:
             return IdentityRepository(session).accessible_projects(actor_id)

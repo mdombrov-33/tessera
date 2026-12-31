@@ -132,8 +132,8 @@ func (w *Wizard) task(width int, s styles) ([]string, int) {
 }
 
 type frame struct {
-	header, body, footer []string
-	focus, rows          int
+	header, body, footer, sidebar []string
+	focus, rows, left             int
 }
 
 func (w *Wizard) layout() frame {
@@ -147,18 +147,9 @@ func (w *Wizard) layout() frame {
 	f := frame{header: []string{s.title.Render(ansi.Truncate(heading, width, "")), rule}}
 	task, focus := w.task(w.taskWidth(), s)
 	if w.width >= 76 {
-		left := w.width / 3
-		sidebar := w.sidebar(left-2, s)
-		for i := 0; i < max(len(task), len(sidebar)); i++ {
-			var a, b string
-			if i < len(sidebar) {
-				a = sidebar[i]
-			}
-			if i < len(task) {
-				b = task[i]
-			}
-			f.body = append(f.body, a+strings.Repeat(" ", max(0, left-2-ansi.StringWidth(a)))+s.quiet.Render(" │  ")+b)
-		}
+		f.left = w.width / 3
+		f.sidebar = w.sidebar(f.left-2, s)
+		f.body = task
 		f.focus = focus
 	} else {
 		if w.current == languages || w.current == review {
@@ -198,13 +189,30 @@ func (w *Wizard) layout() frame {
 	if len(f.body) > w.height-len(f.header)-len(f.footer) {
 		f.footer = append(f.footer, wrap(s.quiet.Render("PgUp / PgDn  Scroll"), width)...)
 	}
+	if w.height > 0 && len(f.header)+len(f.footer) >= w.height {
+		f.header = f.header[:min(len(f.header), max(0, w.height-2))]
+		f.footer = f.footer[:min(len(f.footer), max(0, w.height-len(f.header)-1))]
+	}
 	f.rows = max(1, w.height-len(f.header)-len(f.footer))
+	if len(f.sidebar) > f.rows && w.current != review {
+		var choices []string
+		for _, step := range w.steps() {
+			if w.confirmed[step] {
+				label, value := w.summary(step)
+				choices = append(choices, wrap(label+"  "+safe(value), f.left-2)...)
+			}
+		}
+		if len(choices) > 0 {
+			choices = choices[max(0, len(choices)-f.rows):]
+			f.sidebar = append(f.sidebar[:f.rows-len(choices)], choices...)
+		}
+	}
 	return f
 }
 
 func (f frame) start(scroll int) int {
 	if scroll < 0 {
-		scroll = max(0, f.focus-f.rows+3)
+		scroll = max(0, f.focus-f.rows+min(f.rows, 3))
 	}
 	return min(scroll, max(0, len(f.body)-f.rows))
 }
@@ -221,7 +229,21 @@ func (w *Wizard) page(down bool) {
 func (w *Wizard) View() tea.View {
 	f := w.layout()
 	start := f.start(w.scroll)
-	lines := append(f.header, f.body[start:min(len(f.body), start+f.rows)]...)
+	lines := f.header
+	for i := 0; i < f.rows && (start+i < len(f.body) || i < len(f.sidebar)); i++ {
+		var line string
+		if start+i < len(f.body) {
+			line = f.body[start+i]
+		}
+		if f.left > 0 {
+			var side string
+			if i < len(f.sidebar) {
+				side = f.sidebar[i]
+			}
+			line = side + strings.Repeat(" ", max(0, f.left-2-ansi.StringWidth(side))) + w.styles().quiet.Render(" │  ") + line
+		}
+		lines = append(lines, line)
+	}
 	lines = append(lines, f.footer...)
 	for i, line := range lines {
 		lines[i] = " " + line
