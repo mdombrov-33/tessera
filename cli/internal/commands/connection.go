@@ -194,7 +194,15 @@ func readConnection(directory, workspace string) (connection, error) {
 	return c, nil
 }
 
-func saveConnection(c connection) error {
+func replacePlan(previous, approved connection) error {
+	current, err := readConnection(previous.Installation, previous.Workspace)
+	if err != nil || current != previous {
+		return errors.New("connection changed during review; retry setup")
+	}
+	return saveConnection(approved, true)
+}
+
+func saveConnection(c connection, replace bool) error {
 	path := privateFile(c.Installation, c.Workspace)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
@@ -216,6 +224,9 @@ func saveConnection(c connection) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
+	if replace {
+		return os.Rename(file.Name(), path)
+	}
 	return os.Link(file.Name(), path)
 }
 
@@ -227,7 +238,7 @@ func newConnection(directory, workspace, origin string, request api.ConnectionRe
 	token := hex.EncodeToString(secret)
 	request.TokenHash = fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
 	c := connection{request, token, workspace, origin, directory, plan.Bun || plan.TypeScriptEntry != "", plan}
-	if err := saveConnection(c); err != nil {
+	if err := saveConnection(c, false); err != nil {
 		return connection{}, err
 	}
 	return c, nil

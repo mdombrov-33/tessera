@@ -34,9 +34,7 @@ func inspectionCommand(diagnostics bool) *cobra.Command {
 			defer cancel()
 			report := installation.Inspect(ctx, path, diagnostics)
 			if diagnostics {
-				if installation.Standalone(path) {
-					inspectConnection(ctx, &report)
-				}
+				inspectConnection(ctx, &report)
 				return writeDoctor(cmd, report, jsonOutput)
 			}
 			return writeStatus(cmd, report.Status, jsonOutput)

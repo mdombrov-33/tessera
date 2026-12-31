@@ -38,6 +38,34 @@ type appOptions struct {
 	project, environment    string
 }
 
+func (opts appOptions) retry() string {
+	command := "tessera init --installation-dir " + quote(opts.installation)
+	if opts.yes {
+		command += " --yes"
+	}
+	if opts.manual {
+		command += " --manual"
+	}
+	if opts.capture {
+		command += " --capture-content"
+	}
+	if opts.project != "" {
+		command += " --project " + quote(opts.project)
+	}
+	if opts.environment != "" {
+		command += " --environment " + quote(opts.environment)
+	}
+	if opts.directory != "./tessera" {
+		command += " --dir " + quote(opts.directory)
+	}
+	return command
+}
+
+func (opts appOptions) reviewRetry() string {
+	opts.yes = false
+	return opts.retry()
+}
+
 func promptPassword(cmd *cobra.Command, password *string) error {
 	return runSetupPrompt(cmd, huh.NewInput().Title("Enter your existing owner password").EchoMode(huh.EchoModePassword).Value(password))
 }
@@ -46,14 +74,29 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	ctx := cmd.Context()
 	started := time.Now()
 	operation := "inspect"
-	defer func() {
-		outcome := "success"
+	record := func(outcome string) {
 		category := ""
-		if result != nil {
-			outcome = "failure"
+		if outcome == "failure" {
 			category = operation
 		}
 		diagnostics.From(ctx).DebugContext(ctx, "setup", "operation", operation, "outcome", outcome, "duration", time.Since(started), "version", version, "category", category)
+	}
+	next := func(stage string) {
+		record("success")
+		operation = stage
+		started = time.Now()
+	}
+	defer func() {
+		switch {
+		case operation == "":
+			return
+		case result != nil:
+			record("failure")
+		case operation == "cancel":
+			record("canceled")
+		default:
+			record("success")
+		}
 	}()
 	out := cmd.OutOrStdout()
 	path, err := resolveTarget(opts.directory)
@@ -127,7 +170,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	if err := checkTargets(path, plan, pending); err != nil {
 		return err
 	}
-	if pending || opts.yes || opts.manual {
+	if pending || opts.yes {
 		heading(out, "Connect application")
 		field(out, "Workspace", path)
 		field(out, "Installation", directory)
@@ -136,7 +179,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	if pending {
 		if err := plan.Validate(filepath.Dir(path)); err != nil {
 			if opts.yes {
-				return err
+				return fmt.Errorf("%w; review interactively with %s", err, opts.reviewRetry())
 			}
 			d := setup.Discover(filepath.Dir(path))
 			d.Workspace = path
@@ -153,17 +196,31 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 				return err
 			}
 			if !approved {
+				operation = "cancel"
 				return nil
 			}
 			plan, err = d.Approve(plan)
 			if err != nil {
 				return err
 			}
-			saved.Plan = plan
+			updated := saved
+			updated.Plan = plan
+			if err := replacePlan(saved, updated); err != nil {
+				return err
+			}
+			saved = updated
+		}
+		files, err := saved.files()
+		if err != nil {
+			return err
+		}
+		if err := files.Check(filepath.Dir(path), plan); err != nil {
+			return err
 		}
 		if _, err := os.Lstat(filepath.Join(path, "connection.json")); err == nil {
 			field(out, "Project", saved.Request.ProjectName)
 			field(out, "Environment", saved.Request.EnvironmentName)
+			next("verify")
 			if err := saved.verify(cmd.Context()); err != nil {
 				if !errors.Is(err, errWorkbench) {
 					return err
@@ -176,7 +233,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 					return err
 				}
 			}
-			operation = "write"
+			next("write")
 			if err := writeFiles(saved); err != nil {
 				return err
 			}
@@ -215,6 +272,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	var projects []api.AccessibleProjectResponse
 	_, certErr := os.Stat(filepath.Join(directory, "local-ca.crt"))
 	if !fresh && (first != path || pending) && certErr == nil {
+		next("load_projects")
 		session, err = login(ctx, directory, origin, password)
 		if errors.Is(err, errWorkbench) {
 			fmt.Fprintln(out, "Starting Tessera to load projects…")
@@ -234,6 +292,9 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	}
 	name := filepath.Base(filepath.Dir(path))
 	guided := !opts.yes
+	if !pending {
+		next("review")
+	}
 	if !pending && guided {
 		d := setup.Discover(filepath.Dir(path))
 		d.Workspace, d.Installation, d.Origin, d.Fresh, d.Standalone = path, directory, origin, fresh, standalone
@@ -247,7 +308,6 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		if _, err := destination(projects, opts, name); err != nil {
 			return err
 		}
-		operation = "review"
 		var approved bool
 		plan, approved, err = ui.Choose(cmd, d, projects)
 		if err != nil {
@@ -266,6 +326,9 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			return errors.New("select at least one integration")
 		}
 		opts.project, opts.environment, opts.capture = plan.Project, plan.Environment, plan.Capture
+		if opts.project == "" && cmd.Flags().Changed("project") {
+			opts.project = plan.Name
+		}
 		name = plan.Name
 	} else if !pending {
 		plan = setup.Scripted(filepath.Dir(path), opts.manual)
@@ -305,10 +368,10 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	if fresh {
 		field(out, "Installation", "Create local services, storage and owner account")
 	}
-	if !opts.manual {
+	if !plan.Manual {
 		fmt.Fprintln(out, "Automatic capture supports non-streaming text calls to OpenAI, OpenRouter and Anthropic.")
 	}
-	operation = "validate"
+	next("validate")
 	if !pending {
 		if err := plan.Validate(filepath.Dir(path)); err != nil {
 			return err
@@ -328,7 +391,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		}
 	}
 	if session == nil {
-		operation = "prepare"
+		next("prepare")
 		fmt.Fprintln(out, "Preparing the local workbench…")
 		checkPath := directory
 		if fresh {
@@ -342,6 +405,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			return err
 		}
 		if fresh {
+			next("install")
 			if err := plan.Validate(filepath.Dir(path)); err != nil {
 				return err
 			}
@@ -349,6 +413,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 				return err
 			}
 		}
+		next("reserve")
 		if !pending {
 			saved, err = newConnection(directory, path, origin, request, plan)
 			if err != nil {
@@ -358,12 +423,12 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		if err := workspace.PrepareApplication(path, pending); err != nil {
 			return err
 		}
-		operation = "startup"
+		next("startup")
 		if !opts.yes {
 			fmt.Fprintln(out, "Starting the local workbench…")
 		}
 		if err := start(ctx, directory, "owner", password, port, false); err != nil {
-			return fmt.Errorf("startup stopped; rerun tessera init: %w", err)
+			return fmt.Errorf("startup stopped; retry with %s: %w", opts.retry(), err)
 		}
 		session, err = login(ctx, directory, origin, password)
 		if err != nil {
@@ -380,6 +445,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			}
 		}
 	} else if !pending {
+		next("reserve")
 		if err := checkTargets(path, plan, false); err != nil {
 			return err
 		}
@@ -404,20 +470,21 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	if !opts.yes {
 		fmt.Fprintln(out, "Connecting the project and environment…")
 	}
-	operation = "connect"
+	next("connect")
 	response, err := session.client.ConnectApplicationWithResponse(ctx, saved.Request, session.authorize)
 	if err != nil || response.JSON200 == nil || response.JSON200.Id != saved.Request.ProjectId.String() {
-		return errors.New("connection setup failed; verify the project, environment, capture policy and runtime version, then rerun tessera init")
+		return fmt.Errorf("connection setup failed; verify the project, environment, capture policy and runtime version, then retry with %s", opts.retry())
 	}
+	next("verify")
 	if err := saved.verify(ctx); err != nil {
 		return err
 	}
 	if !opts.yes {
 		fmt.Fprintln(out, "Connection verified. Writing application files…")
 	}
-	operation = "write"
+	next("write")
 	if err := writeFiles(saved); err != nil {
-		return fmt.Errorf("connection files incomplete; rerun tessera init: %w", err)
+		return fmt.Errorf("connection files incomplete; retry with %s: %w", opts.retry(), err)
 	}
 	if standalone {
 		return finishConnection(cmd, saved, opts.yes)
@@ -426,8 +493,11 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		return err
 	}
 	if !opts.yes && fresh {
+		next("trust")
 		defer func() {
 			if result != nil {
+				record("failure")
+				operation = ""
 				fmt.Fprintln(out, "Browser trust unconfirmed. Run tessera open to retry.")
 				result = nil
 			}
@@ -528,9 +598,7 @@ func showConnection(cmd *cobra.Command, c connection) error {
 		field(out, "TypeScript", c.Plan.ManualTypeScript())
 	}
 	fmt.Fprintln(out, "Start your app as usual and make a supported model request.")
-	if yes, _ := cmd.Flags().GetBool("yes"); !yes {
-		fmt.Fprintln(out, "Run tessera doctor to check delivery.")
-	}
+	fmt.Fprintln(out, "Run tessera doctor to check delivery.")
 	fmt.Fprintln(out, "Use tessera open to return to the latest trace.")
 	return nil
 }

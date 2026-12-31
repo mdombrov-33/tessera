@@ -1,7 +1,9 @@
 package commands
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/mdombrov-33/tessera/cli/internal/setup"
 	"os"
@@ -166,5 +168,48 @@ func TestCreationConflictStopsBeforeStartup(t *testing.T) {
 	cmd.SetArgs([]string{"init", "--yes", "--installation-dir", filepath.Join(root, "private")})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "bunfig.toml") {
 		t.Fatalf("unexpected result %v", err)
+	}
+}
+
+func TestSetupDiagnosticsRecordEachOperation(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
+	t.Setenv("TESSERA_LOG_FORMAT", "json")
+	t.Setenv("TESSERA_LOG_LEVEL", "DEBUG")
+	check := func(context.Context, string) (string, error) { return "sha256:" + strings.Repeat("a", 64), nil }
+	start := func(context.Context, string, string, string, int, bool) error { return errors.New("seeded-secret") }
+	cmd := newRoot(check, start)
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"init", "--yes", "--installation-dir", filepath.Join(root, "private")})
+	if err := Execute(cmd); err == nil {
+		t.Fatal("expected startup failure")
+	}
+	if strings.Contains(stderr.String(), "seeded-secret") {
+		t.Fatal("leaked error")
+	}
+	events := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
+		var event struct{ Msg, Operation, Outcome string }
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			t.Fatal(err)
+		}
+		if event.Msg == "setup" {
+			if _, ok := events[event.Operation]; ok {
+				t.Fatalf("duplicate %s", event.Operation)
+			}
+			events[event.Operation] = event.Outcome
+		}
+	}
+	if events["inspect"] != "success" || events["prepare"] != "success" || events["startup"] != "failure" {
+		t.Fatal(events)
 	}
 }
