@@ -289,6 +289,8 @@ def finish_launcher(pr, branch, version):
     root = Path.cwd()
     folder = tempfile.mkdtemp(prefix="tessera-launcher-")
     print(pr, flush=True)
+    head = run("git", "rev-parse", branch)
+    watch("backend.yml", branch, head)
     subprocess.run(
         ["gh", "pr", "checks", pr, "--watch", "--fail-fast", "--interval", "15"],
         check=True,
@@ -300,7 +302,7 @@ def finish_launcher(pr, branch, version):
         pr,
         "--merge",
         "--match-head-commit",
-        run("git", "rev-parse", branch),
+        head,
     )
     merged = run(
         "gh", "pr", "view", pr, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"
