@@ -23,10 +23,17 @@ if sys.argv[1:] == ["--cli"]:
     # are needed, and their schemas do not use 3.1-only numeric constraints.
     paths = personal["paths"]
     operations = {"signIn", "signOut", "listProjects", "connectApplication", "revokeCredential", "checkConnection"}
-    personal["paths"] = {
-        path: item for path, item in paths.items()
-        if any(op.get("operationId") in operations for op in item.values())
-    }
+    selected = {}
+    found = set()
+    for path, item in paths.items():
+        for method, operation in item.items():
+            if not isinstance(operation, dict) or operation.get("operationId") not in operations:
+                continue
+            selected.setdefault(path, {})[method] = operation
+            found.add(operation["operationId"])
+    if missing := operations - found:
+        raise SystemExit(f"Missing CLI operations: {', '.join(sorted(missing))}")
+    personal["paths"] = selected
     schemas = personal["components"]["schemas"]
     required = set()
     def references(value):

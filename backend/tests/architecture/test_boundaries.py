@@ -88,7 +88,7 @@ def test_guardrail_allows_standard_library_imports() -> None:
 
 def private_domain_imports(source: str, package: str) -> list[str]:
     prefix = "tessera_backend.domains."
-    owner = package.removeprefix(prefix).split(".")[0]
+    owner = package.removeprefix(prefix).split(".")[0] if package.startswith(prefix) else None
     violations = []
     for name in imported_modules(source, package):
         if not name.startswith(prefix):
@@ -101,7 +101,7 @@ def private_domain_imports(source: str, package: str) -> list[str]:
 
 def test_domain_persistence_is_private() -> None:
     violations: list[str] = []
-    for path in DOMAIN_ROOT.rglob("*.py"):
+    for path in sorted(DOMAIN_ROOT.parent.rglob("*.py")):
         package = ".".join(path.parent.relative_to(SOURCE_ROOT).parts)
         violations.extend(
             f"{path}: {name}" for name in private_domain_imports(path.read_text(), package)
@@ -115,6 +115,8 @@ def test_domain_persistence_is_private() -> None:
         "from tessera_backend.domains.identity.models import Project",
         "from ..identity import repository",
         "import tessera_backend.domains.identity.repository",
+        "from ..analysis.repository import AnalysisRepository",
+        "from tessera_backend.domains.annotation import models",
     ],
 )
 def test_private_import_guard_detects_other_domain_persistence(source: str) -> None:
@@ -127,14 +129,3 @@ def test_private_import_guard_allows_own_repository_and_public_identity() -> Non
         "from ..identity.projects import require_project_access",
         "tessera_backend.domains.evidence",
     )
-
-
-def test_http_adapters_do_not_access_domain_persistence() -> None:
-    violations: list[str] = []
-    api_root = DOMAIN_ROOT.parent / "api"
-    for path in api_root.rglob("*.py"):
-        package = ".".join(path.parent.relative_to(SOURCE_ROOT).parts)
-        violations.extend(
-            f"{path}: {name}" for name in private_domain_imports(path.read_text(), package)
-        )
-    assert not violations, "\n".join(violations)
