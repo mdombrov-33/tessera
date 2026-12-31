@@ -7,4 +7,4 @@
 
 Keep project-specific instructions and test data in the appropriate plan. Keep credentials and captured application content out of Git and issue reports.
 
-Resume the [standalone onboarding plan](plans/active/FND-005.md) for #60. Its matrix links to the trace and application acceptance plans.
+[Standalone onboarding plan](plans/active/FND-005.md)

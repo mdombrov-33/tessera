@@ -1,4 +1,4 @@
-package main_test
+package launcher_test
 
 import (
 	"crypto/sha256"
@@ -16,11 +16,18 @@ import (
 	"time"
 )
 
-func launcher(t *testing.T, flags string) func(...string) *exec.Cmd {
+const launcherPackage = "github.com/mdombrov-33/tessera/internal/launcher"
+
+func fixtureLauncher(t *testing.T, server *httptest.Server, binary []byte) func(...string) *exec.Cmd {
+	t.Helper()
+	return buildLauncher(t, fmt.Sprintf("-X "+launcherPackage+".releases=%s -X "+launcherPackage+".digest_%s_%s=%x", server.URL, runtime.GOOS, runtime.GOARCH, sha256.Sum256(binary)))
+}
+
+func buildLauncher(t *testing.T, flags string) func(...string) *exec.Cmd {
 	t.Helper()
 	home := t.TempDir()
 	path := filepath.Join(home, "tessera.exe")
-	if out, err := exec.Command("go", "build", "-ldflags", "-X main.version=v0.1.0-alpha.2 "+flags, "-o", path, ".").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-ldflags", flags, "-o", path, "github.com/mdombrov-33/tessera").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
 	return func(args ...string) *exec.Cmd {
@@ -32,19 +39,15 @@ func launcher(t *testing.T, flags string) func(...string) *exec.Cmd {
 }
 
 func TestOfflineDiscovery(t *testing.T) {
-	run := launcher(t, "-X main.releases=http://127.0.0.1:1")
-	out, err := run("--version").CombinedOutput()
-	if err != nil || string(out) != "tessera version 0.1.0-alpha.2\n" {
-		t.Fatalf("%v %s", err, out)
-	}
+	run := buildLauncher(t, "-X "+launcherPackage+".releases=http://127.0.0.1:1")
 	for _, command := range []string{"init", "up", "status", "doctor", "open", "down", "run", "disconnect"} {
-		out, err = run(command, "--help").CombinedOutput()
+		out, err := run(command, "--help").CombinedOutput()
 		if err != nil || !strings.Contains(string(out), "Usage: tessera "+command) {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
-	out, err = run("--help").CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "tessera init") {
+	out, err := run("--help").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "tessera init") || strings.Contains(string(out), "--runtime") {
 		t.Fatalf("%v %s", err, out)
 	}
 }
@@ -68,10 +71,10 @@ func fixture(t *testing.T) (string, []byte) {
 
 func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []byte) *httptest.Server {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v0.1.0-alpha.2/tessera_0.1.0-alpha.2_checksums.txt", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/runtime-v0.1.0-alpha.2/tessera_0.1.0-alpha.2_checksums.txt", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "%x  other.zip\n%x  %s\n", sha256.Sum256(nil), sha256.Sum256(binary), asset)
 	})
-	mux.HandleFunc("/v0.1.0-alpha.2/"+asset, serveBinary)
+	mux.HandleFunc("/runtime-v0.1.0-alpha.2/"+asset, serveBinary)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return server
@@ -80,7 +83,7 @@ func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []
 func TestVerifiedHandoffAndOfflineReuse(t *testing.T) {
 	asset, binary := fixture(t)
 	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
-	run := launcher(t, "-X main.releases="+server.URL)
+	run := fixtureLauncher(t, server, binary)
 	for i := 0; i < 2; i++ {
 		cmd := run("init", "two words", "$HOME")
 		cmd.Stdin = strings.NewReader("hello")
@@ -103,7 +106,7 @@ func TestConcurrentRetryAfterCorruptRelease(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		w.Write(binary)
 	}, asset, binary)
-	run := launcher(t, "-X main.releases="+server.URL)
+	run := fixtureLauncher(t, server, binary)
 	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch") {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -122,42 +125,33 @@ func TestConcurrentRetryAfterCorruptRelease(t *testing.T) {
 }
 
 func TestReleaseProvenance(t *testing.T) {
-	legacy, binary := fixture(t)
-	asset := strings.Replace(legacy, "alpha.2", "alpha.3", 1)
+	asset, binary := fixture(t)
 	var revision atomic.Value
 	revision.Store("invalid")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		record := fmt.Sprintf(`{"version":"v0.1.0-alpha.3","revision":"%s"}`, revision.Load())
+		record := fmt.Sprintf(`{"version":"v0.1.0-alpha.2","revision":"%s"}`, revision.Load())
 		switch filepath.Base(r.URL.Path) {
 		case asset:
 			w.Write(binary)
 		case "provenance.json":
 			fmt.Fprint(w, record)
-		case "tessera_0.1.0-alpha.3_checksums.txt":
+		case "tessera_0.1.0-alpha.2_checksums.txt":
 			fmt.Fprintf(w, "%x  provenance.json\n%x  %s\n", sha256.Sum256([]byte(record)), sha256.Sum256(binary), asset)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer server.Close()
-	run := launcher(t, "-X main.version=v0.1.0-alpha.3 -X main.releases="+server.URL)
+	run := fixtureLauncher(t, server, binary)
 	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "provenance") {
 		t.Fatalf("%v %s", err, out)
 	}
 
-	info, err := buildinfo.ReadFile(run("up").Path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	revision.Store(strings.Repeat("a", 40))
-	for _, setting := range info.Settings {
-		if setting.Key == "vcs.revision" {
-			if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "provenance") {
-				t.Fatalf("%v %s", err, out)
-			}
-			revision.Store(setting.Value)
-		}
+	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "provenance") {
+		t.Fatalf("%v %s", err, out)
 	}
+	revision.Store("f8cfbf3423135cb378db2722ac8659d3aef07023")
 	for i := 0; i < 2; i++ {
 		cmd := run("up")
 		if out, err := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 23 {
@@ -170,7 +164,7 @@ func TestReleaseProvenance(t *testing.T) {
 func TestConcurrentInitializations(t *testing.T) {
 	asset, binary := fixture(t)
 	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
-	run := launcher(t, "-X main.releases="+server.URL)
+	run := fixtureLauncher(t, server, binary)
 	done := make(chan *exec.Cmd, 2)
 	for i := 0; i < 2; i++ {
 		go func() { cmd := run("init"); cmd.Run(); done <- cmd }()
@@ -182,12 +176,40 @@ func TestConcurrentInitializations(t *testing.T) {
 	}
 }
 
-func TestRecoverLegacyInstallation(t *testing.T) {
+func TestModuleLauncherVersion(t *testing.T) {
+	run := buildLauncher(t, "-X "+launcherPackage+".releases=http://127.0.0.1:1")
+	cmd := run("--version")
+	info, err := buildinfo.ReadFile(cmd.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != "tessera launcher "+info.Main.Version+" (runtime v0.1.0-alpha.2)\n" {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
+func TestModuleLauncherRejectsSubstitutedRelease(t *testing.T) {
 	asset, binary := fixture(t)
 	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
-	run := launcher(t, "-X main.version=v0.1.0-alpha.3 -X main.releases="+server.URL)
-	cmd := run("--runtime", "v0.1.0-alpha.2", "up")
-	if out, err := cmd.Output(); cmd.ProcessState.ExitCode() != 23 || string(out) != `["up"] ` {
-		t.Fatalf("%v %s", err, out)
+	run := buildLauncher(t, "-X "+launcherPackage+".releases="+server.URL)
+	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch for "+asset) {
+		t.Fatalf("accepted substituted binary and matching manifest: %v %s", err, out)
+	}
+}
+
+func TestModuleLauncherRejectsSubstitutedCache(t *testing.T) {
+	asset, binary := fixture(t)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	flags := "-X " + launcherPackage + ".releases=" + server.URL
+	// Seed the shared cache through a fixture build pinning different bytes.
+	seed := fixtureLauncher(t, server, binary)("up")
+	if out, err := seed.CombinedOutput(); seed.ProcessState.ExitCode() != 23 {
+		t.Fatalf("seed cache: %v %s", err, out)
+	}
+	cmd := buildLauncher(t, flags)("up")
+	cmd.Env = seed.Env
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch for "+asset) {
+		t.Fatalf("expected rejection of cached substitute: %v %s", err, out)
 	}
 }

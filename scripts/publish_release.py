@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from assemble_release import digest, manifest
+from assemble_release import digest, manifest, runtime_assets
 
 
 def find_release(version):
@@ -45,11 +45,13 @@ def main():
     parser.add_argument("version")
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
-    tag = args.version
-    if not re.fullmatch(r"v\d+\.\d+\.\d+-alpha\.\d+", tag):
+    tag = "runtime-" + args.version
+    if not re.fullmatch(r"v\d+\.\d+\.\d+-alpha\.\d+", args.version):
         parser.error("Only alpha releases are supported")
-    name = f"tessera_{tag[1:]}_checksums.txt"
+    name = f"tessera_{args.version[1:]}_checksums.txt"
     expected = manifest(args.directory, name)
+    if set(expected) != set(runtime_assets(args.version)) | {"provenance.json"}:
+        parser.error("Expected only the five standalone runtimes and provenance")
     expected[name] = digest(args.directory / name)
     if os.environ.get("TESSERA_NATIVE_ACCEPTED_TAG") != tag:
         parser.error(
@@ -57,9 +59,11 @@ def main():
         )
     release = find_release(tag)
     if release is None:
-        notes = f"""Download the personal launcher for your OS and architecture or use the
-corresponding .pkg, .deb or .msi installer. Run `tessera init` inside your app.
-First use downloads the matching standalone runtime. Compose archives are for existing deployments.
+        notes = f"""Download the standalone executable for your platform below and verify its SHA-256 against `{name}`.
+Rename it to `tessera` (Windows: `tessera.exe`). On macOS and Linux run `chmod +x tessera`.
+Put it on your PATH to run `tessera` from any project.
+
+When available, the matching Go launcher downloads and verifies the same executable on first use.
 
 [Installation and recovery](https://github.com/{os.environ["GH_REPO"]}/blob/{tag}/docs/reference/cli.md)
 """

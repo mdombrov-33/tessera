@@ -1,4 +1,4 @@
-package main
+package launcher
 
 import (
 	"crypto/sha256"
@@ -8,34 +8,50 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"time"
 )
 
 var releases = "https://github.com/mdombrov-33/tessera/releases/download"
 
-func provision(tag string) (string, error) {
-	if !regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$`).MatchString(tag) {
-		return "", fmt.Errorf("no release tag for %q; install github.com/mdombrov-33/tessera@latest", tag)
-	}
+// Update the runtime version, source revision and asset pins together.
+const runtimeVersion = "v0.1.0-alpha.2"
+const runtimeRevision = "f8cfbf3423135cb378db2722ac8659d3aef07023"
+
+// Separate linker symbols let process tests pin a local fixture at build time.
+var (
+	digest_darwin_amd64  = "55a66ac318e8b5a945b1c5935bbe8a20de1df002de835b9cd06e8f703a4b1251"
+	digest_darwin_arm64  = "c9b9f964d405f80e35e951eef72c0839db128906f2cff079fdef50738d42a4b4"
+	digest_linux_amd64   = "1004932998d6559f28bffd6e63f4e6eaf66745d09010acaed78253c0c921edec"
+	digest_linux_arm64   = "cd6f8391db8ef7499d455025709c6642935caf2c3a6f9c9e3b31d22296da63db"
+	digest_windows_amd64 = "ad0740c96f0474dfa6d84fe1cba0ca424df826d7ded318646dcf8f8e340bb814"
+)
+
+var runtimeDigests = map[string]string{
+	"darwin_amd64":  digest_darwin_amd64,
+	"darwin_arm64":  digest_darwin_arm64,
+	"linux_amd64":   digest_linux_amd64,
+	"linux_arm64":   digest_linux_arm64,
+	"windows_amd64": digest_windows_amd64,
+}
+
+func provision() (string, error) {
 	platform := runtime.GOOS + "_" + runtime.GOARCH
-	stem := "tessera_" + tag[1:]
-	asset := stem + "_" + platform + "_standalone"
-	switch platform {
-	case "darwin_arm64", "darwin_amd64", "linux_arm64", "linux_amd64":
-	case "windows_amd64":
-		asset += ".exe"
-	default:
+	pin := runtimeDigests[platform]
+	if pin == "" {
 		return "", fmt.Errorf("unsupported platform %s", platform)
+	}
+	stem := "tessera_" + runtimeVersion[1:]
+	asset := stem + "_" + platform + "_standalone"
+	if runtime.GOOS == "windows" {
+		asset += ".exe"
 	}
 	root, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(root, "tessera", "standalone", tag, platform)
+	dir := filepath.Join(root, "tessera", "standalone", runtimeVersion, platform)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
@@ -57,21 +73,16 @@ func provision(tag string) (string, error) {
 		}
 	}
 	path := filepath.Join(dir, asset)
-	checksum := path + ".sha256"
-	revision := sourceRevision()
-	if data, err := os.ReadFile(checksum); err == nil {
-		digest, cachedRevision, _ := strings.Cut(string(data), " ")
-		if file, err := os.Open(path); err == nil {
-			hash := sha256.New()
-			_, err = io.Copy(hash, file)
-			file.Close()
-			if err == nil && fmt.Sprintf("%x", hash.Sum(nil)) == digest && (tag == legacyTag || matchesRevision(cachedRevision, revision)) {
-				return path, nil
-			}
+	if file, err := os.Open(path); err == nil {
+		hash := sha256.New()
+		_, err = io.Copy(hash, file)
+		file.Close()
+		if err == nil && fmt.Sprintf("%x", hash.Sum(nil)) == pin {
+			return path, nil
 		}
 	}
 	fmt.Fprintln(os.Stderr, "Downloading and verifying", asset)
-	url := releases + "/" + tag + "/"
+	url := releases + "/runtime-" + runtimeVersion + "/"
 	manifest, err := download(url + stem + "_checksums.txt")
 	if err != nil {
 		return "", err
@@ -96,8 +107,11 @@ func provision(tag string) (string, error) {
 	if digest == "" {
 		return "", fmt.Errorf("missing checksum for %s", asset)
 	}
-	marker := digest
-	if tag != legacyTag {
+	if digest != pin {
+		return "", fmt.Errorf("checksum mismatch for %s against embedded runtime pin", asset)
+	}
+	// The original alpha.2 manifest predates provenance records.
+	if provenance != "" || runtimeVersion != "v0.1.0-alpha.2" {
 		record, err := download(url + "provenance.json")
 		if err != nil {
 			return "", err
@@ -106,10 +120,9 @@ func provision(tag string) (string, error) {
 		record.Close()
 		var info struct{ Version, Revision string }
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != provenance ||
-			json.Unmarshal(data, &info) != nil || info.Version != tag || !matchesRevision(info.Revision, revision) {
-			return "", fmt.Errorf("invalid release provenance for %s; check the release and launcher revision", tag)
+			json.Unmarshal(data, &info) != nil || info.Version != runtimeVersion || info.Revision != runtimeRevision {
+			return "", fmt.Errorf("invalid release provenance for %s", runtimeVersion)
 		}
-		marker += " " + info.Revision
 	}
 	body, err := download(url + asset)
 	if err != nil {
@@ -136,9 +149,6 @@ func provision(tag string) (string, error) {
 	if err := os.Chmod(tmp.Name(), 0700); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(checksum, []byte(marker), 0600); err != nil {
-		return "", err
-	}
 	return path, os.Rename(tmp.Name(), path)
 }
 
@@ -153,21 +163,4 @@ func download(url string) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("cannot download %s (HTTP %d); check release availability and retry", url, res.StatusCode)
 	}
 	return res.Body, nil
-}
-
-const legacyTag = "v0.1.0-alpha.2"
-
-func sourceRevision() string {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, setting := range info.Settings {
-			if setting.Key == "vcs.revision" {
-				return setting.Value
-			}
-		}
-	}
-	return ""
-}
-
-func matchesRevision(revision, expected string) bool {
-	return regexp.MustCompile("^[a-f0-9]{40}$").MatchString(revision) && (expected == "" || expected == revision)
 }

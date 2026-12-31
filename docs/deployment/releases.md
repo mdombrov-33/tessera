@@ -6,34 +6,32 @@ Apache-2.0 for first-party platform, CLI and SDKs; third-party dependencies, fon
 |---|---|
 | Source | GitHub |
 | Platform image | GitHub Container Registry, ARM64/AMD64 via Buildx |
-| CLI | [Personal installation channels](../reference/cli.md#standalone-builds) and separate Compose archives |
+| CLI | [Go launcher or standalone executable from GitHub Releases](../reference/cli.md#install-the-personal-cli) |
 | Python SDK | PyPI |
 | TypeScript SDK | npm |
 | Documentation | Markdown initially, customized VitePress/GitHub Pages when useful |
 
 Semantic Versioning, initial public `v0.1.0`; synchronize component versions initially, revisit once compatibility demands it. GitHub Actions, pinned dependencies/images, release checksums, provenance/attestations, SBOM, vulnerability scans, install/upgrade smoke tests and explicit compatibility policy. No package publication until applicable tests and review pass. No automatic migration rollback assumption. Keep changelog and security disclosure instructions current. Publish real screenshots and reproducible examples only, no fabricated benchmarks or unshipped functionality claims.
 
-## Publish a personal prerelease
+## Publish the personal CLI
 
-The public standalone baseline is [alpha.2](https://github.com/mdombrov-33/tessera/releases/tag/v0.1.0-alpha.2). The [release workflow](../../.github/workflows/release.yml) targets alpha.3 next.
+Neither the launcher module nor its pinned runtime is public. The previous alpha.1 and alpha.2 releases and tags were removed. Runtime tags start with `runtime-` to keep them separate from Go module versions. Never recreate the removed tags.
 
-1. Set the candidate in [backend.yml](../../.github/workflows/backend.yml) before review. For local rehearsal on macOS or Debian-compatible Linux use `make personal VERSION=v0.1.0-alpha.3`. The [native jobs](../../.github/workflows/personal.yml) build and smoke-test the standalone packages. Before tagging, record human review of fresh installation and command discovery, trust, authentication, persistence, recovery and upgrade on all five native targets under [ADR 058](../adr/058-standalone-personal-runtime.md). Only then set the repository variable `TESSERA_NATIVE_ACCEPTED_TAG` to the exact reviewed tag including `v`. Missing or stale approval blocks GitHub release publication and dependent jobs. The public Go tag itself becomes visible on push.
-2. After approval, wait for successful checks on the exact `dev` revision. Queued runners are still pending. With authenticated GitHub CLI and a clean checkout tracking that upstream commit, run `make release VERSION=v0.1.0-alpha.3` **only when authorized to publish**. This pushes the tag. The workflow reuses the five native builds, stages installers and package channels, publishes the GitHub prerelease and checks public downloads and Go resolution.
-3. Enable `TESSERA_PUBLISH_NPM` as a repository variable set to `true` only after confirming scope ownership and configuring npm trusted publishing for all six packages. The npm job uses OIDC and publishes platform packages before the wrapper under `alpha`. Reserve `latest` for stable. A skipped job leaves npm and npx pending.
-4. For a publication failure rerun failed jobs with the retained artifacts. Inspect digest conflicts before retrying. The draft and npm publishers skip matching uploads and refuse changed bytes. Never replace a public version or move its tag. Candidate artifacts expire after 14 days. If they expire before tagging, repeat checks at the same revision.
-5. Record the commit, run, checksums, provenance, resolved versions, failed or skipped jobs and clean-host outcomes. Go `@latest` prefers stable tags when available. Verify the actual version. Pinned npm checks do not establish default resolution. The [binary formula](../../packaging/README.md) is for staging. Homebrew core needs an eligible stable source release and separate acceptance. Keep [#72](https://github.com/mdombrov-33/tessera/issues/72) open through public testing of all five channels and human review.
+1. Before republishing alpha.2 under a new runtime tag, record passing release smoke, security and recovery checks and human acceptance under [ADR 058](../adr/058-standalone-personal-runtime.md) on macOS and Linux ARM64 and AMD64 and Windows x64. Test fresh installation, trust, authentication, persistence, recovery and upgrade on each native host with the exact pinned assets. Local checksum verification alone leaves this gate open. **Obtain explicit approval before publishing** those exact bytes and checksums under `runtime-v0.1.0-alpha.2`. Verify all five public assets and their published checksum entries against the launcher pins. Direct downloads and the Go launcher use the same files. A rebuild may change the bytes. On each host, follow the [direct installation steps](../reference/cli.md#download-the-standalone-executable) and record the release, hash, version and help output.
+2. Confirm successful checks on the reviewed upstream `dev` commit. From a clean checkout of that commit, **only with explicit approval to publish the Go module**, run `make release-go VERSION=v0.1.0-alpha.2.go.1`. This pushes a public tag. Never move the tag or replace published assets.
+3. Check [public Go verification](../../.github/workflows/verify-distribution.yml) on macOS and Linux ARM64 and AMD64, plus Windows x64. The verifier starts a fresh shell with the Go installation directory on PATH and checks `tessera --version` and `tessera --help` offline. Record the resolved `@latest` version, full launcher revision, run and outcome for each host. Stable tags take precedence over prereleases. For a clean-host repeat with Python 3.11+, Git and Go, run `python3 scripts/verify_distribution.py v0.1.0-alpha.2.go.1 <full-launcher-SHA> <target>` using a workflow target such as `linux_amd64`.
 
-### Check native upgrades and public resolution
+Keep [#72](https://github.com/mdombrov-33/tessera/issues/72) open through public checks and human review. Test interactive setup, OS trust, browser handoff, WSL and live applications separately.
 
-The native jobs install an older launcher fixture built from the same source with version `v0.0.0-alpha.1`, upgrade to the candidate, remove it and reinstall it. They check command discovery, version, help and removal. Test retained data and recovery from the actual published alpha.2 installation separately before granting native approval.
+## Publish a future runtime
 
-After publication, manually run [Verify public Tessera distribution](../../.github/workflows/verify-distribution.yml) in Actions. Supply `tag` as the published version including `v` and `revision` as its reviewed 40-character commit SHA. The workflow checks release provenance, public resolution and the installed launcher lifecycle. The inputs specify expected results. They do not override package manager defaults.
+For a new runtime, replace `N` with the prerelease number. Review the [native builds](../../.github/workflows/personal.yml) and checks on the exact upstream `dev` revision. Record human review of fresh installation, trust, authentication, persistence, recovery and upgrade on all five targets under [ADR 058](../adr/058-standalone-personal-runtime.md).
 
-Record all 24 results across macOS and Linux on both architectures and Windows x64, excluding Homebrew on Windows. The GitHub jobs download launchers directly. Keep interactive onboarding, OS trust, browser handoff, WSL and live application testing separate. An alpha release alone cannot satisfy the stable Homebrew and default npm checks.
+After acceptance set the repository variable `TESSERA_NATIVE_ACCEPTED_TAG` to the exact reviewed tag, including the prefix, e.g. `runtime-v0.1.0-alpha.N`. With explicit publication approval, authenticated GitHub CLI and a clean checkout of that revision, run `make release VERSION=v0.1.0-alpha.N`. This pushes `runtime-v0.1.0-alpha.N` for the [runtime workflow](../../.github/workflows/release.yml). Record the revision, workflow run, checksums and provenance. Review new launcher pins and any data migration separately before publishing a matching launcher.
 
 ## Verify a Compose candidate
 
-Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
+These contributor checks are separate from personal installation. Build the application image and CLI from the same source revision. For a local candidate, run the CLI and direct Compose smoke checks against the exact built image and record the revision, image ID and platform. See [verification](../development/verification.md#workbench-development) for the executable checks.
 
 To build a local multi-platform candidate without publishing it, run `docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,dest=/path/to/candidate.oci.tar .` from the repository root. Load the archive with `docker load --input /path/to/candidate.oci.tar` and use the reported image ID with the direct Compose smoke. Run each variant on native hardware for release acceptance; emulated runs are additional evidence.
 
@@ -116,9 +114,9 @@ case the build fails until the pins are deliberately updated. These pins alone
 do not make the complete image reproducible: base image tags and package
 repositories are not yet fixed to immutable snapshots.
 
-For a published candidate, set `TESSERA_RELEASE_IMAGE` to the matching versioned GHCR image pinned by its multi-platform digest before running GoReleaser. The release build embeds that reference and refuses a missing or mutable reference. Verify native ARM64 and AMD64 image startup. Package the matching Go CLI binaries as GitHub Release archives with checksums and validate installation and HTTPS trust on each supported OS/browser combination. Local Go cross-builds establish that binaries compile. Record runtime results independently.
+For a published candidate, set `TESSERA_RELEASE_IMAGE` to the matching versioned GHCR image pinned by its multi-platform digest before running GoReleaser. The release build embeds that reference and refuses a missing or mutable reference. Verify native ARM64 and AMD64 image startup. Validate installation and HTTPS trust on each supported OS/browser combination. Local Go cross-builds establish that binaries compile. Record runtime results independently.
 
-Source builds and snapshots without a configured release image use a locally built `tessera:local` image and record its local image ID. A local image ID cannot be pulled from a registry. Public image publication, Homebrew distribution, independent provenance verification, security review and native platform acceptance are still needed before publication.
+Source builds and snapshots without a configured release image use a locally built `tessera:local` image and record its local image ID. A local image ID cannot be pulled from a registry. Public image publication, independent provenance verification, security review and native platform acceptance are still needed before publication.
 
 
 For the current installation status and platform evidence, see the [personal installation summary](personal-installation-status.md).

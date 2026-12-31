@@ -1,24 +1,29 @@
 # Command-line interface
 
-## Standalone builds
+## Install the personal CLI
 
-**Available today** — Download the `_standalone` executable from [v0.1.0-alpha.2](https://github.com/mdombrov-33/tessera/releases/tag/v0.1.0-alpha.2). Choose `darwin` for macOS, `linux` for Linux or WSL, and `windows` for Windows. Choose `arm64` for Apple Silicon or Linux ARM64 and `amd64` for Intel or AMD x64. Windows requires x64. Compare the file’s SHA-256 with the release checksums before running it. This build includes the runtime. No Docker, Go, Node or separate database setup is needed for Tessera.
+**Neither route is public yet.** After [publication and verification](../deployment/releases.md#publish-the-personal-cli), choose the Go launcher or download the same standalone runtime directly from GitHub Releases. Both include the database and run without Docker. Inside WSL, use the Linux instructions.
 
-For a direct download, use the full path to the executable in place of `tessera` below. On macOS and Linux allow execution in file properties first. For example, from your app on Apple Silicon, run `~/Downloads/tessera_0.1.0-alpha.2_darwin_arm64_standalone init`. A download alone does not install a global command.
+### Install the Go launcher
 
-### Planned installation options
+Use Go 1.22+ with its binary directory on `PATH`. Check `go env GOBIN`. If empty, use the `bin` directory under `go env GOPATH`.
 
-**Pending publication and public checks.** The next candidate is v0.1.0-alpha.3. These are distribution targets. Choose one once available, then run `tessera init` inside your application unless using npx.
+```sh
+go install github.com/mdombrov-33/tessera@latest
+tessera --version
+tessera --help
+```
 
-| Channel | Install or start | Prerequisite |
-| --- | --- | --- |
-| Go | `go install github.com/mdombrov-33/tessera@latest` | Go 1.22+ with Go commands on PATH |
-| npm | `npm install -g @tessera/cli` | Node.js and npm with global commands on PATH |
-| npx | `npx @tessera/cli init` inside your app | Node.js with npx. Use `npx @tessera/cli` for every command |
-| Homebrew | `brew install tessera` | Homebrew on macOS or Linux, pending stable core acceptance |
-| GitHub Releases | Download the launcher or install the matching package for a persistent command | macOS `.pkg`, Debian-compatible Linux `.deb` or Windows x64 `.msi` |
+Compare the version with the verified launcher tag (candidate `v0.1.0-alpha.2.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download.
 
-Use Linux tools inside WSL. On Windows use PowerShell, Command Prompt or Git Bash. Check the resolved version with `tessera --version` and usage with `tessera --help`. The launcher downloads and verifies its matching standalone build on the first operational command. Allow network access and disk space for that download.
+### Download the standalone executable
+
+No Go toolchain is required. For the alpha.2 candidate, open `runtime-v0.1.0-alpha.2` in [GitHub Releases](https://github.com/mdombrov-33/tessera/releases).
+
+1. Download `tessera_0.1.0-alpha.2_checksums.txt` and the matching `tessera_0.1.0-alpha.2_<target>_standalone` executable. Use `darwin_arm64` (Apple Silicon), `darwin_amd64` (Intel Mac), `linux_arm64`, `linux_amd64` or `windows_amd64` (x64, filename ends in `.exe`).
+2. Before running it, replace `FILE` with the downloaded filename in `shasum -a 256 FILE` (macOS), `sha256sum FILE` (Linux) or `Get-FileHash FILE -Algorithm SHA256` (PowerShell). Stop unless the hash matches the single entry for that filename.
+3. Rename the file to `tessera` and run `chmod +x tessera` on macOS or Linux. On Windows rename it to `tessera.exe`. Put it in a directory on your `PATH` to run `tessera` from any project.
+4. In a fresh terminal, run `tessera --version` and `tessera --help`. Expect runtime version `0.1.0-alpha.2`.
 
 ### Inspect your first request
 
@@ -29,11 +34,10 @@ Start your app normally and send a supported request. Find its trace in Explore,
 ### Stop, recover or change installations
 
 - Use `tessera down` to stop, `tessera up` to restart and `tessera open` to return. Repeat init in the same repository to resume setup. Run it in another app for a separate project.
-- Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. A cached launcher and its verified runtime can reopen offline. npx may still need the registry if its cache is gone.
-- Before upgrading or switching channels, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account and installation directory. Check restore and migration compatibility before changing versions. For a refused downgrade, return to the compatible version.
-- For an existing alpha.2 installation, keep the original executable or use the new launcher with `tessera --runtime v0.1.0-alpha.2 up`. Repeat the prefix for each command, including `open`, `init` and `down`. The first use needs the public alpha.2 download unless already cached. The installation stores a bundle digest without a release number, so the launcher cannot infer the old version. The runtime refuses to start a different bundle. Keep the original installation directory and credentials. Never edit its manifest to force a match. Moving the data to a newer runtime still requires a tested migration and backup recovery.
-- Replace the download or rerun the Go or npm installation command. For Homebrew use `brew upgrade tessera`. For native upgrades, run the newer installer. Before switching channels remove the old command with its original manager. In a fresh terminal check `tessera --version`. If it differs, locate competing commands with `type -a tessera` in Bash or `where.exe tessera` on Windows.
-- To uninstall, remove just the downloaded or Go executable, use `npm uninstall -g @tessera/cli`, `brew uninstall tessera` or remove the Debian package or Windows app. For the macOS package, confirm the installed file belongs to Tessera before removing `/usr/local/bin/tessera`. npx needs no global uninstall. Removing the command leaves projects, evidence and credentials in the private installation, plus app edits and any approved certificate trust. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
+- Retry an interrupted download with the same command. For a checksum failure, stop and verify the release before retrying. Keep the working version available. The launcher can reopen a cached, verified runtime offline.
+- Before upgrading, stop Tessera and back up `~/.tessera-personal`. Keep the same OS account, installation directory and credentials. If the runtime refuses a different bundle, return to the compatible executable. Never edit the installation manifest to force a match. A runtime upgrade requires tested migration and recovery.
+- To update, rerun the Go installation command or verify the new standalone executable before replacing the old one. Check `tessera --version` in a fresh terminal. To find competing commands, use `type -a tessera` in Bash or `where.exe tessera` on Windows.
+- To uninstall, remove only the Go launcher or the standalone executable you installed. Projects, evidence, credentials, app edits and any approved certificate trust remain. Keep this data private. Reinstall a compatible version to reconnect. Existing Compose deployments stay separate.
 
 ### Supported application capture
 
@@ -53,9 +57,11 @@ with trace.step("Check delivery", input={"parcel": "A42"}) as (span_id, fields):
 trace.send("Where is my parcel?", reply)
 ```
 
-## Published alpha.1 and Compose
+## Compose for contributors and existing deployments
 
-`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Release builds fetch their matching runtime from GitHub Releases, verify its archive checksum and load its pinned Docker image. Registry builds pull the pinned image by digest. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
+The following commands use the separate CLI built from `cli/`. The personal Go launcher manages the standalone runtime.
+
+`tessera init` creates the project scaffold and private installation files (by default `~/.tessera`), migrates the database, creates the owner, and starts the workbench at `https://localhost:8443` by default. Registry builds pull the pinned image by digest. Source builds use a locally built `tessera:local` image and record its local ID, which must remain available for restarts. Installations created before image pinning continue to use their original Compose configuration. Caddy serves and renews localhost HTTPS certificates.
 
 Interactive setup requires a terminal on input and output. Review the paths, proposed HTTPS address and file list before continuing. The original installation bootstrap offers **Edit choices**. Use **Cancel** to exit before writing. Narrow terminals stack the steps. Set `NO_COLOR=1` to suppress color or use `TERM=dumb` for plain prompts.
 
