@@ -10,11 +10,28 @@ import (
 	"time"
 
 	"charm.land/huh/v2"
+	"github.com/mdombrov-33/tessera/cli/internal/diagnostics"
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
 	"github.com/spf13/cobra"
 )
 
-func browserTrust(cmd *cobra.Command, c connection) (bool, error) {
+func browserEvent(ctx context.Context, operation string, started time.Time, outcome, category string) {
+	diagnostics.From(ctx).DebugContext(ctx, "browser", "operation", operation, "outcome", outcome,
+		"duration_ms", time.Since(started).Milliseconds(), "version", version, "failure_category", category)
+}
+
+func browserTrust(cmd *cobra.Command, c connection) (approved bool, err error) {
+	started := time.Now()
+	defer func() {
+		switch {
+		case err != nil:
+			browserEvent(cmd.Context(), "trust", started, "failure", "trust_check")
+		case approved:
+			browserEvent(cmd.Context(), "trust", started, "success", "")
+		default:
+			browserEvent(cmd.Context(), "trust", started, "skipped", "")
+		}
+	}()
 	ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
 	defer cancel()
 	out := cmd.ErrOrStderr()
@@ -63,10 +80,13 @@ func openBrowser(cmd *cobra.Command, c connection, url string) error {
 		if !approved || err != nil {
 			return err
 		}
+		started := time.Now()
 		token, confirm, err := installation.GrantExplore(c.Installation, c.Request.ProjectId.String(), c.Request.EnvironmentId.String())
 		if err != nil {
+			browserEvent(cmd.Context(), "grant", started, "failure", "grant_unavailable")
 			return err
 		}
+		browserEvent(cmd.Context(), "grant", started, "success", "")
 		wait = confirm
 		url += "#tessera-login=" + token
 	}
@@ -81,20 +101,26 @@ func openBrowser(cmd *cobra.Command, c connection, url string) error {
 	default:
 		launch = exec.CommandContext(ctx, "xdg-open", url)
 	}
+	started := time.Now()
 	if launch.Run() != nil {
+		browserEvent(cmd.Context(), "launch", started, "failure", "browser_unavailable")
 		cancel()
 		if wait != nil {
 			wait(ctx)
 		}
 		return errors.New("could not launch a browser. Retry with tessera open")
 	}
+	browserEvent(cmd.Context(), "launch", started, "success", "")
 	if wait == nil {
 		return nil
 	}
 	fmt.Fprintln(out, "Browser launched. Waiting for Explore…")
+	started = time.Now()
 	if !wait(cmd.Context()) {
+		browserEvent(cmd.Context(), "explore", started, "unconfirmed", "missing_confirmation")
 		return errors.New("Explore access unconfirmed. Check the browser for a certificate warning or sign-in error, then retry with tessera open")
 	}
+	browserEvent(cmd.Context(), "explore", started, "success", "")
 	fmt.Fprintln(out, "Explore confirmed for "+c.Request.ProjectName+" / "+c.Request.EnvironmentName+".")
 	return nil
 }

@@ -8,7 +8,7 @@ it("exchanges the fragment once and confirms Explore without sending the grant a
 	window.history.replaceState(
 		{},
 		"",
-		"/projects/a/environments/b/explore#tessera-login=" + token,
+		`/projects/a/environments/b/explore#tessera-login=${token}`,
 	);
 	const fetch = vi.fn(async (request: Request) =>
 		request.url.endsWith("/identity/explore")
