@@ -17,6 +17,12 @@ class ConnectionRequest(BaseModel):
     create_environment: bool = Field(strict=True)
 
 
+class ExploreConfirmation(BaseModel):
+    attempt: str = Field(pattern=r"^[0-9a-f]{64}$")
+    project_id: str = Field(min_length=1, max_length=36)
+    environment_id: str = Field(min_length=1, max_length=36)
+
+
 class LoginRequest(BaseModel):
     username: str = Field(max_length=255)
     password: str = Field(max_length=1024)

@@ -91,7 +91,16 @@ def _deliver(
         state = "dropped"
     if state != "accepted":
         print(f"Tessera {state} the trace. Run tessera doctor.", file=sys.stderr)
-    receipt = Path(str(file) + ".receipt")
+    _record_delivery(file, trace_id, state)
+
+
+def _record_delivery(file: Path, trace_id: str, state: str) -> None:
+    if state == "accepted":
+        _write_receipt(Path(str(file) + ".accepted"), trace_id, state)
+    _write_receipt(Path(str(file) + ".receipt"), trace_id, state)
+
+
+def _write_receipt(receipt: Path, trace_id: str, state: str) -> None:
     temp = Path(str(receipt) + "." + str(uuid.uuid4()))
     with open(
         temp, "x", opener=lambda path, flags: os.open(path, flags, 0o600)
@@ -128,6 +137,10 @@ def _start_sender(
         try:
             pending.put_nowait(batch)
         except queue.Full:
+            try:
+                _record_delivery(config[1], batch["traces"][0]["id"], "dropped")
+            except OSError:
+                print("Tessera could not record delivery status.", file=sys.stderr)
             print(
                 "Tessera dropped a trace because the delivery queue is full.",
                 file=sys.stderr,

@@ -70,10 +70,13 @@ function submit(body) {
 }
 
 function receipt(id, state) {
-  const path = config.file + ".receipt";
-  const temp = path + "." + id;
-  writeFileSync(temp, JSON.stringify({ id, state }), { flag: "wx", mode: 0o600 });
-  renameSync(temp, path);
+  const files = state === "accepted" ? [".accepted", ".receipt"] : [".receipt"];
+  for (const suffix of files) {
+    const path = config.file + suffix;
+    const temp = path + "." + id;
+    writeFileSync(temp, JSON.stringify({ id, state }), { flag: "wx", mode: 0o600 });
+    renameSync(temp, path);
+  }
 }
 
 export class RequestTrace {
@@ -180,6 +183,11 @@ async function observe(fetch, target, options, body) {
   } finally {
     if (pending >= 16) {
       console.error("Tessera dropped a trace because the delivery queue is full.");
+      try {
+        receipt(trace.id, "dropped");
+      } catch {
+        console.error("Tessera could not record delivery status.");
+      }
     } else {
       pending++;
       void finishGeneration(trace, input, question, response, capture, anthropic, started)

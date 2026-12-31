@@ -8,6 +8,7 @@ from tessera_backend.api.identity.schemas import (
     AccessibleProjectResponse,
     ConnectionRequest,
     CredentialRevokedResponse,
+    ExploreConfirmation,
     IngestionCredentialResponse,
     InvitationAcceptance,
     InvitationAcceptedResponse,
@@ -117,6 +118,19 @@ def register_shared_routes(
             max_age=28800,
         )
         return LoginResponse(csrf_token=csrf)
+
+    @router.post("/identity/explore", status_code=204)
+    def confirm_explore(request: Request, body: ExploreConfirmation) -> None:
+        actor = browser.require_csrf(request)
+        authorized = any(
+            project.id == body.project_id
+            and any(env.id == body.environment_id for env in project.environments)
+            for project in identity.accessible_projects(actor)
+        )
+        if not authorized or not sessions.confirm_explore(
+            browser.current(request).csrf_token, body.attempt, body.project_id, body.environment_id
+        ):
+            raise HTTPException(status_code=403, detail="Explore confirmation unavailable")
 
     @router.get("/identity/me")
     def shared_identity(request: Request) -> SharedIdentityResponse:

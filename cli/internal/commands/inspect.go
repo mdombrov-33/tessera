@@ -57,29 +57,30 @@ func inspectConnection(ctx context.Context, report *installation.Inspection) {
 	}
 	if report.Status.State != "ready" {
 		add("connection", "unknown", "Start Tessera with tessera up and retry.")
-	} else if err := c.verify(ctx); err != nil {
+	} else if err := c.verify(ctx); errors.Is(err, errWorkbench) {
+		add("connection", "unknown", "Could not reach the workbench. Check tessera status and retry.")
+	} else if err != nil {
 		add("connection", "fail", "The credential or environment was rejected. Verify the project and reconnect.")
 	} else {
 		add("connection", "pass", c.Request.ProjectName+" / "+c.Request.EnvironmentName)
 	}
 	file := privateFile(c.Installation, c.Workspace)
-	data, err := os.ReadFile(file + ".receipt")
-	if errors.Is(err, os.ErrNotExist) {
-		if _, err := os.Stat(file + ".loaded"); err == nil {
-			add("delivery", "unknown", "Tracing loaded. Make a supported request and check again.")
-		} else {
-			add("delivery", "unknown", "No integration has reported yet. Start your app and check the entry point.")
-		}
-		return
-	}
-	var receipt struct{ State string }
-	if err != nil || json.Unmarshal(data, &receipt) != nil {
+	state, _, err := c.delivery()
+	if err != nil {
 		add("delivery", "fail", "Cannot read the last delivery status.")
 		return
 	}
-	switch receipt.State {
+	if state == "" {
+		if _, err := os.Stat(file + ".loaded"); err == nil {
+			add("delivery", "unknown", "Tracing loaded. No delivery attempt recorded. Make a supported request and check again.")
+		} else {
+			add("delivery", "unknown", "No delivery attempt recorded. Start your app and check the entry point.")
+		}
+		return
+	}
+	switch state {
 	case "accepted":
-		add("delivery", "pass", "The last trace was accepted. Run tessera open to inspect it.")
+		add("delivery", "pass", "Tessera received the last trace. Run tessera open to inspect it.")
 	case "rejected":
 		add("delivery", "fail", "Tessera rejected the last trace. Check capture permissions and payload size.")
 	case "dropped":

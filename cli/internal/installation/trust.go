@@ -12,6 +12,11 @@ import (
 	"strings"
 )
 
+// VerifyBrowserEndpoint checks the live service against the saved certificate.
+func VerifyBrowserEndpoint(ctx context.Context, directory string, port int) bool {
+	return checkWorkbench(ctx, directory, port)
+}
+
 // BrowserTrust returns the certificate and a description of the current user's
 // trust store. The caller must obtain consent before calling the returned function.
 func BrowserTrust(directory string, port int) (string, string, func(context.Context) error, error) {
@@ -26,15 +31,12 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 	}
 	digest := sha256.Sum256(root.Raw)
 	var store string
-	var install func(context.Context) error
+	var install func(context.Context, string) error
 	switch runtime.GOOS {
 	case "darwin":
 		store = "your macOS user keychain"
-		install = func(ctx context.Context) error {
+		install = func(ctx context.Context, path string) error {
 			const security = "/usr/bin/security"
-			if !checkWorkbench(ctx, directory, port) {
-				return errors.New("could not verify the pinned local service")
-			}
 			result, err := exec.CommandContext(ctx, security, "default-keychain", "-d", "user").Output()
 			if err != nil {
 				return fmt.Errorf("find the default user keychain: %w", err)
@@ -58,10 +60,7 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		}
 	case "windows":
 		store = "your Windows user certificate store"
-		install = func(ctx context.Context) error {
-			if !checkWorkbench(ctx, directory, port) {
-				return errors.New("could not verify the pinned local service")
-			}
+		install = func(ctx context.Context, path string) error {
 			storeName := "TrustedPeople"
 			if root.IsCA {
 				storeName = "Root"
@@ -70,10 +69,7 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		}
 	case "linux":
 		store = "your Chromium certificate store"
-		install = func(ctx context.Context) error {
-			if !checkWorkbench(ctx, directory, port) {
-				return errors.New("could not verify the pinned local service")
-			}
+		install = func(ctx context.Context, path string) error {
 			trust := "P,,"
 			if root.IsCA {
 				trust = "C,,"
@@ -83,7 +79,28 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 	default:
 		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
 	}
-	return path, store, install, nil
+	return path, store, func(ctx context.Context) error {
+		if !checkWorkbench(ctx, directory, port) {
+			return errors.New("could not verify the pinned local service")
+		}
+		// Never pass a replaceable certificate path to the trust tool after consent.
+		file, err := os.CreateTemp(directory, "trust-*.crt")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(file.Name())
+		_, err = file.Write(data)
+		if err := errors.Join(err, file.Close()); err != nil {
+			return err
+		}
+		if err := install(ctx, file.Name()); err != nil {
+			return err
+		}
+		if !checkWorkbench(ctx, directory, port) {
+			return errors.New("could not verify the live HTTPS service after updating trust")
+		}
+		return nil
+	}, nil
 }
 
 // BrowserTrusted checks the actual user trust policy, including expiration.
