@@ -315,9 +315,17 @@ func checkWorkbench(ctx context.Context, directory string, port int) bool {
 	if err != nil {
 		return false
 	}
+	return checkPinnedWorkbench(ctx, port, root)
+}
+
+func checkPinnedWorkbench(ctx context.Context, port int, root *x509.Certificate) bool {
 	roots := x509.NewCertPool()
 	roots.AddCert(root)
-	probe, closeProbe := httpsProbe(port, roots)
+	var leaf *x509.Certificate
+	if !root.IsCA {
+		leaf = root
+	}
+	probe, closeProbe := httpsProbe(port, roots, leaf)
 	defer closeProbe()
 	return probe(ctx)
 }

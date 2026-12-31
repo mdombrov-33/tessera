@@ -1,6 +1,7 @@
 package installation
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -9,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 // VerifyBrowserEndpoint checks the live service against the saved certificate.
@@ -36,19 +36,14 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 	case "darwin":
 		store = "your macOS user keychain"
 		install = func(ctx context.Context, path string) error {
-			const security = "/usr/bin/security"
-			result, err := exec.CommandContext(ctx, security, "default-keychain", "-d", "user").Output()
-			if err != nil {
-				return fmt.Errorf("find the default user keychain: %w", err)
+			if !root.IsCA {
+				return installMacTrust(ctx, root, path, port, macSecurity)
 			}
-			keychain := strings.Trim(strings.TrimSpace(string(result)), `"`)
-			if !filepath.IsAbs(keychain) {
-				return errors.New("macOS did not return a default user keychain path")
+			keychain, err := defaultKeychain(ctx, macSecurity)
+			if err != nil {
+				return err
 			}
 			args := []string{"add-trusted-cert", "-r", "trustRoot", "-p", "ssl"}
-			if !root.IsCA {
-				args = append(args, "-s", "localhost")
-			}
 			if err := runTrustTool(ctx, security, append(args, "-k", keychain, path)...); err != nil {
 				return err
 			}
@@ -80,7 +75,11 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
 	}
 	return path, store, func(ctx context.Context) error {
-		if !checkWorkbench(ctx, directory, port) {
+		current, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, data) {
+			return errors.New("the local certificate changed since review")
+		}
+		if !checkPinnedWorkbench(ctx, port, root) {
 			return errors.New("could not verify the pinned local service")
 		}
 		// Never pass a replaceable certificate path to the trust tool after consent.
@@ -96,8 +95,12 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		if err := install(ctx, file.Name()); err != nil {
 			return err
 		}
-		if !checkWorkbench(ctx, directory, port) {
+		if !checkPinnedWorkbench(ctx, port, root) {
 			return errors.New("could not verify the live HTTPS service after updating trust")
+		}
+		current, err = os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, data) {
+			return errors.New("the local certificate changed during trust setup")
 		}
 		return nil
 	}, nil
@@ -108,8 +111,20 @@ func BrowserTrusted(ctx context.Context, directory string) bool {
 	if runtime.GOOS != "darwin" || !Standalone(directory) {
 		return false
 	}
-	return exec.CommandContext(ctx, "/usr/bin/security", "verify-cert", "-c",
-		filepath.Join(directory, localCAFile), "-p", "ssl", "-n", "localhost", "-L").Run() == nil
+	path := filepath.Join(directory, localCAFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	leaf, err := installationCertificate(directory, data)
+	if err != nil || leaf.IsCA {
+		return false
+	}
+	trusted, err := macBrowserTrust(ctx, leaf, macSecurity)
+	if err != nil || !trusted {
+		return false
+	}
+	return exec.CommandContext(ctx, security, "verify-cert", "-c", path, "-p", "ssl", "-n", "localhost", "-L").Run() == nil
 }
 
 func installNSS(ctx context.Context, path, nickname, trust string) error {

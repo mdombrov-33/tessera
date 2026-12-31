@@ -317,7 +317,7 @@ func Client(directory string) (*http.Client, error) {
 	}, nil
 }
 
-func httpsProbe(port int, roots *x509.CertPool) (func(context.Context) bool, func()) {
+func httpsProbe(port int, roots *x509.CertPool, leaf *x509.Certificate) (func(context.Context) bool, func()) {
 	client := &http.Client{
 		Transport:     &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
 		Timeout:       2 * time.Second,
@@ -333,12 +333,15 @@ func httpsProbe(port int, roots *x509.CertPool) (func(context.Context) bool, fun
 			return false
 		}
 		response.Body.Close()
+		if leaf != nil && (len(response.TLS.PeerCertificates) != 1 || !leaf.Equal(response.TLS.PeerCertificates[0])) {
+			return false
+		}
 		return response.StatusCode == http.StatusOK
 	}, client.CloseIdleConnections
 }
 
 func waitForHTTPS(ctx context.Context, port int, roots *x509.CertPool) error {
-	probe, closeProbe := httpsProbe(port, roots)
+	probe, closeProbe := httpsProbe(port, roots, nil)
 	defer closeProbe()
 	for {
 		if probe(ctx) {
@@ -367,7 +370,8 @@ func installationCertificate(directory string, data []byte) (*x509.Certificate, 
 		return nil, errors.New("invalid local certificate")
 	}
 	leaf, err := x509.ParseCertificate(block.Bytes)
-	if err != nil || leaf.IsCA || !leaf.BasicConstraintsValid ||
+	if err != nil || leaf.IsCA || !leaf.BasicConstraintsValid || !bytes.Equal(leaf.RawSubject, leaf.RawIssuer) ||
+		len(leaf.UnhandledCriticalExtensions) != 0 || len(leaf.UnknownExtKeyUsage) != 0 ||
 		len(leaf.DNSNames) != 1 || len(leaf.IPAddresses) != 0 || len(leaf.URIs) != 0 ||
 		len(leaf.EmailAddresses) != 0 || leaf.DNSNames[0] != "localhost" ||
 		leaf.KeyUsage != x509.KeyUsageDigitalSignature || len(leaf.ExtKeyUsage) != 1 ||
