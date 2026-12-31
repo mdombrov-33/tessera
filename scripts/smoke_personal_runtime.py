@@ -1,6 +1,6 @@
 """Exercise a relocated runtime against disposable private storage.
 
-Run with the bundled Python in isolated mode. OpenSSL generates a temporary
+Run with the bundled Python using -I -B. OpenSSL generates a temporary
 test certificate for this check only. No system trust settings are changed.
 """
 
@@ -189,6 +189,8 @@ def smoke(bundle, root):
 
 
 if __name__ == "__main__":
+    if not sys.dont_write_bytecode:
+        raise SystemExit("Run bundled Python with -I -B to prevent runtime bytecode writes")
     bundle = Path(sys.executable).resolve().parents[2]
     sys.path.insert(0, str(bundle / "packages"))
     os.umask(0o077)
