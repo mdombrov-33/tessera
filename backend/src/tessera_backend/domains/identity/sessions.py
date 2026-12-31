@@ -60,18 +60,43 @@ class SessionService:
             throttle.attempts += 1
             return True
 
-    def _consume_local_grant(self, secret: str) -> bool:
+    def _consume_local_grant(self, secret: str, csrf: str) -> bool:
         # Only the local supervisor enables grants. The CLI creates a private,
-        # empty file named for the digest. Only one unlink can succeed.
+        # file named for the digest. Only one unlink can succeed.
         if self._local_grants is None or len(secret) != 64:
             return False
         grant = self._local_grants / hashlib.sha256(secret.encode()).hexdigest()
         try:
             issued = grant.stat().st_mtime
+            scope = grant.read_bytes()
             grant.unlink()
         except FileNotFoundError:
             return False
-        return 0 <= time.time() - issued < 90
+        if not 0 <= time.time() - issued < 90:
+            return False
+        if scope:
+            # Bind the requested destination to this login, independently of
+            # other tabs and grants. Ordinary CLI logins have no destination.
+            pending = self._local_grants / (hashlib.sha256(csrf.encode()).hexdigest() + ".pending")
+            with pending.open("xb") as output:
+                output.write(grant.name.encode() + b"/" + scope)
+        return True
+
+    def confirm_explore(
+        self, csrf: str, attempt: str, project_id: str, environment_id: str
+    ) -> bool:
+        if self._local_grants is None:
+            return False
+        pending = self._local_grants / (hashlib.sha256(csrf.encode()).hexdigest() + ".pending")
+        try:
+            if not 0 <= time.time() - pending.stat().st_mtime < 90:
+                return False
+            if pending.read_bytes() != f"{attempt}/{project_id}/{environment_id}".encode():
+                return False
+            pending.rename(self._local_grants / f"{attempt}.confirmed")
+            return True
+        except FileNotFoundError:
+            return False
 
     def login(
         self, username: str, password: str, peer: str, previous_token: str = ""
@@ -86,8 +111,9 @@ class SessionService:
         with Session(self._engine) as session, session.begin():
             # Password reset and session creation serialize on the same account.
             identity = IdentityRepository(session)
+            csrf = secrets.token_urlsafe(32)
             if local:
-                if not self._consume_local_grant(password):
+                if not self._consume_local_grant(password, csrf):
                     return None
                 installation = identity.installation()
                 account = identity.account("owner", lock=True)
@@ -100,7 +126,6 @@ class SessionService:
             if account is None:
                 return None
             token = secrets.token_urlsafe(32)
-            csrf = secrets.token_urlsafe(32)
             repo = SessionRepository(session)
             repo.add_session(
                 hashlib.sha256(token.encode()).hexdigest(),

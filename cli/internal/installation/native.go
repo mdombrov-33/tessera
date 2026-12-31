@@ -102,6 +102,46 @@ func Standalone(directory string) bool {
 
 // Grant issues a short-lived local login. Only the digest is persisted.
 func Grant(directory string) (string, error) {
+	return grant(directory, "")
+}
+
+// GrantExplore binds browser confirmation to a single login and destination.
+// Only the browser's authenticated Explore request can produce the receipt.
+func GrantExplore(directory, project, environment string) (string, func(context.Context) bool, error) {
+	scope := project + "/" + environment
+	token, err := grant(directory, scope)
+	if err != nil {
+		return "", nil, err
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+	path := filepath.Join(directory, "grants", digest)
+	ack := path + ".confirmed"
+	wait := func(ctx context.Context) bool {
+		defer os.Remove(path)
+		defer os.Remove(ack)
+		ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			data, err := os.ReadFile(ack)
+			if err == nil {
+				return string(data) == digest+"/"+scope
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				return false
+			}
+			select {
+			case <-ctx.Done():
+				return false
+			case <-ticker.C:
+			}
+		}
+	}
+	return token, wait, nil
+}
+
+func grant(directory, scope string) (string, error) {
 	if !Standalone(directory) {
 		return "", errors.New("local sign-in requires a standalone installation")
 	}
@@ -132,7 +172,12 @@ func Grant(directory string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return token, grant.Close()
+	_, err = grant.WriteString(scope)
+	if err := errors.Join(err, grant.Close()); err != nil {
+		_ = os.Remove(grant.Name())
+		return "", err
+	}
+	return token, nil
 }
 
 func startNative(ctx context.Context, directory string, saved manifest, password string) error {

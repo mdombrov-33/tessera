@@ -1,3 +1,4 @@
+import hashlib
 import os
 import socket
 import subprocess
@@ -602,3 +603,47 @@ def test_concurrent_invitations_for_same_account_are_atomic(identity_database: E
         grant.actor_id
         for grant in identity.project_access_history(owner.actor_id, owner.project_id)
     ] == accepted
+
+
+def test_explore_confirmation_requires_the_grant_session_and_scope(
+    identity_database: Engine, tmp_path: Path
+) -> None:
+    service = IdentityService(identity_database)
+    owner = service.personal_owner()
+    service.bootstrap_shared_owner("owner", "correct horse battery staple")
+    origin = "https://localhost:9443"
+    app = create_app(
+        identity_engine=identity_database,
+        mode="shared",
+        public_origin=origin,
+        local_grants=tmp_path,
+    )
+    grant = "a" * 64
+    attempt = hashlib.sha256(grant.encode()).hexdigest()
+    (tmp_path / attempt).write_text(f"{owner.project_id}/{owner.environment_id}")
+    confirmed = tmp_path / f"{attempt}.confirmed"
+    with TestClient(app, base_url=origin, headers={"Origin": origin}) as client:
+        login = client.post(
+            "/identity/login", json={"username": "tessera-local", "password": grant}
+        )
+        assert login.status_code == 200
+        assert not confirmed.exists()
+        scope = {
+            "project_id": owner.project_id,
+            "environment_id": owner.environment_id,
+            "attempt": attempt,
+        }
+        path = "/identity/explore"
+        headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+        assert client.post(path, json=scope).status_code == 403
+        for key in ("project_id", "environment_id", "attempt"):
+            assert (
+                client.post(
+                    path, headers=headers, json=scope | {key: "b" * len(scope[key])}
+                ).status_code
+                == 403
+            )
+        assert not confirmed.exists()
+        assert client.post(path, headers=headers, json=scope).status_code == 204
+        assert confirmed.exists()
+        assert client.post(path, headers=headers, json=scope).status_code == 403

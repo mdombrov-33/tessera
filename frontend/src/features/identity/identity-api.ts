@@ -18,7 +18,10 @@ if (grant) {
 	);
 }
 
+let pendingExplore: { attempt: string; csrf: string } | undefined;
+
 export async function getIdentity() {
+	const localGrant = grant;
 	if (grant) {
 		const token = grant;
 		grant = undefined;
@@ -49,7 +52,31 @@ export async function getIdentity() {
 				: "Could not load your workspace. Check that Tessera is running, then try again.",
 		);
 	}
+	if (localGrant && "csrf_token" in data && crypto.subtle) {
+		const digest = await crypto.subtle.digest(
+			"SHA-256",
+			new TextEncoder().encode(localGrant),
+		);
+		const attempt = Array.from(new Uint8Array(digest), (byte) =>
+			byte.toString(16).padStart(2, "0"),
+		).join("");
+		pendingExplore = { attempt, csrf: data.csrf_token };
+	}
 	return data;
+}
+
+export async function confirmExplore(projectId: string, environmentId: string) {
+	if (!pendingExplore) return;
+	const { attempt, csrf } = pendingExplore;
+	pendingExplore = undefined;
+	await api
+		.POST("/identity/explore", {
+			body: { attempt, project_id: projectId, environment_id: environmentId },
+			headers: { "X-CSRF-Token": csrf },
+		})
+		.catch(() => {
+			// The CLI times out independently. Explore remains usable.
+		});
 }
 
 export async function signIn(username: string, password: string) {

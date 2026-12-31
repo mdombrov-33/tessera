@@ -466,6 +466,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/identity/explore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Explore */
+        post: operations["confirm_explore_identity_explore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/identity/projects": {
         parameters: {
             query?: never;
@@ -1200,6 +1217,15 @@ export interface components {
             name: string;
             /** Environments */
             environments: components["schemas"]["AccessibleEnvironmentResponse"][];
+        };
+        /** ExploreConfirmation */
+        ExploreConfirmation: {
+            /** Attempt */
+            attempt: string;
+            /** Project Id */
+            project_id: string;
+            /** Environment Id */
+            environment_id: string;
         };
         /** InvitationAcceptance */
         InvitationAcceptance: {
@@ -2454,6 +2480,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LoginResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_explore_identity_explore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExploreConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

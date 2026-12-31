@@ -3,18 +3,21 @@ package commands
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"charm.land/huh/v2"
 	"github.com/mdombrov-33/tessera/cli/internal/api"
+	"github.com/mdombrov-33/tessera/cli/internal/diagnostics"
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
+	"github.com/mdombrov-33/tessera/cli/internal/setup"
+	ui "github.com/mdombrov-33/tessera/cli/internal/terminal"
 	"github.com/mdombrov-33/tessera/cli/internal/workspace"
 	"github.com/spf13/cobra"
 )
@@ -35,11 +38,66 @@ type appOptions struct {
 	project, environment    string
 }
 
+func (opts appOptions) retry() string {
+	command := "tessera init --installation-dir " + quote(opts.installation)
+	if opts.yes {
+		command += " --yes"
+	}
+	if opts.manual {
+		command += " --manual"
+	}
+	if opts.capture {
+		command += " --capture-content"
+	}
+	if opts.project != "" {
+		command += " --project " + quote(opts.project)
+	}
+	if opts.environment != "" {
+		command += " --environment " + quote(opts.environment)
+	}
+	if opts.directory != "./tessera" {
+		command += " --dir " + quote(opts.directory)
+	}
+	return command
+}
+
+func (opts appOptions) reviewRetry() string {
+	opts.yes = false
+	return opts.retry()
+}
+
 func promptPassword(cmd *cobra.Command, password *string) error {
 	return runSetupPrompt(cmd, huh.NewInput().Title("Enter your existing owner password").EchoMode(huh.EchoModePassword).Value(password))
 }
 
-func initializeApp(cmd *cobra.Command, check func(context.Context, string) (string, error), start func(context.Context, string, string, string, int, bool) error, opts appOptions) error {
+func initializeApp(cmd *cobra.Command, check func(context.Context, string) (string, error), start func(context.Context, string, string, string, int, bool) error, opts appOptions) (result error) {
+	ctx := cmd.Context()
+	started := time.Now()
+	operation := "inspect"
+	record := func(outcome string) {
+		category := ""
+		if outcome == "failure" {
+			category = operation
+		}
+		diagnostics.From(ctx).DebugContext(ctx, "setup", "operation", operation, "outcome", outcome, "duration", time.Since(started), "version", version, "category", category)
+	}
+	next := func(stage string) {
+		record("success")
+		operation = stage
+		started = time.Now()
+	}
+	defer func() {
+		switch {
+		case operation == "":
+			return
+		case result != nil:
+			record("failure")
+		case operation == "cancel":
+			record("canceled")
+		default:
+			record("success")
+		}
+	}()
 	out := cmd.OutOrStdout()
 	path, err := resolveTarget(opts.directory)
 	if err != nil {
@@ -88,22 +146,12 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			return errors.New("this workspace already has a different connection")
 		}
 	}
-	if !pending {
-		if fresh {
-			relative, err := filepath.Rel(filepath.Dir(path), directory)
-			if err != nil || relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {
-				return errors.New("keep the private installation outside the application")
-			}
-			if err := validateTargets(path, directory); err != nil {
-				return err
-			}
-		} else if first != path {
-			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-				return errors.New("workspace already exists; choose an unused directory")
-			}
-			if rel, err := filepath.Rel(filepath.Dir(path), directory); err != nil || rel == "." || (!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "..") {
-				return errors.New("keep the private installation outside the application")
-			}
+	if err := requireSeparate(filepath.Dir(path), directory); err != nil {
+		return errors.New("keep the private installation outside the application")
+	}
+	if fresh {
+		if err := validateTargets(path, directory); err != nil {
+			return err
 		}
 	}
 	if !opts.yes {
@@ -115,30 +163,69 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		}
 	}
 	plan := saved.Plan
-	if !pending {
-		plan, err = chooseIntegrations(cmd, filepath.Dir(path), opts)
-		if err != nil {
-			return err
-		}
-	} else if !plan.Python && !plan.TypeScript {
+	if pending && !plan.Python && !plan.TypeScript {
 		plan.TypeScript, plan.Bun = true, saved.Automatic
 		saved.Plan = plan
 	}
-	if err := checkFiles(path, pending); err != nil {
+	if err := checkTargets(path, plan, pending); err != nil {
 		return err
 	}
-	heading(out, "Connect application")
-	field(out, "Workspace", path)
-	field(out, "Installation", directory)
-	field(out, "Workbench", origin)
+	if pending || opts.yes {
+		heading(out, "Connect application")
+		field(out, "Workspace", path)
+		field(out, "Installation", directory)
+		field(out, "Workbench", origin)
+	}
 	if pending {
-		field(out, "Project", saved.Request.ProjectName)
-		field(out, "Environment", saved.Request.EnvironmentName)
-		if _, err := os.Stat(filepath.Join(path, "connection.json")); err == nil {
+		if err := plan.Validate(filepath.Dir(path)); err != nil {
+			if opts.yes {
+				return fmt.Errorf("%w; review interactively with %s", err, opts.reviewRetry())
+			}
+			d := setup.Discover(filepath.Dir(path))
+			d.Workspace = path
+			files, reviewErr := d.Review(plan)
+			if reviewErr != nil {
+				return reviewErr
+			}
+			fmt.Fprintln(out, "The source changed since approval. Review the pending edits.")
+			for _, line := range files {
+				fmt.Fprintln(out, line)
+			}
+			var approved bool
+			if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Apply these edits to the existing connection?").Affirmative("Apply").Negative("Cancel").Value(&approved)); err != nil {
+				return err
+			}
+			if !approved {
+				operation = "cancel"
+				return nil
+			}
+			plan, err = d.Approve(plan)
+			if err != nil {
+				return err
+			}
+			updated := saved
+			updated.Plan = plan
+			if err := replacePlan(saved, updated); err != nil {
+				return err
+			}
+			saved = updated
+		}
+		files, err := saved.files()
+		if err != nil {
+			return err
+		}
+		if err := files.Check(filepath.Dir(path), plan); err != nil {
+			return err
+		}
+		if _, err := os.Lstat(filepath.Join(path, "connection.json")); err == nil {
+			field(out, "Project", saved.Request.ProjectName)
+			field(out, "Environment", saved.Request.EnvironmentName)
+			next("verify")
 			if err := saved.verify(cmd.Context()); err != nil {
 				if !errors.Is(err, errWorkbench) {
 					return err
 				}
+				fmt.Fprintln(out, "Starting Tessera to verify the existing connection…")
 				if _, err := installation.Up(cmd.Context(), directory); err != nil {
 					return err
 				}
@@ -146,6 +233,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 					return err
 				}
 			}
+			next("write")
 			if err := writeFiles(saved); err != nil {
 				return err
 			}
@@ -156,38 +244,38 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	if standalone {
 		password = rand.Text()
 	}
-	if !opts.yes {
-		if !standalone {
-			password = ""
-			prompt := "Enter your existing owner password"
-			if fresh {
-				prompt = "Choose an owner password (at least 12 characters)"
-			}
-			if err := runSetupPrompt(cmd, huh.NewInput().Title(prompt).EchoMode(huh.EchoModePassword).Value(&password)); err != nil {
+	if !opts.yes && !standalone {
+		password = ""
+		prompt := "Enter your existing owner password"
+		if fresh {
+			prompt = "Choose an owner password (at least 12 characters)"
+		}
+		if err := runSetupPrompt(cmd, huh.NewInput().Title(prompt).EchoMode(huh.EchoModePassword).Value(&password)); err != nil {
+			return err
+		}
+		if fresh {
+			var confirm string
+			if err := runSetupPrompt(cmd, huh.NewInput().Title("Confirm owner password").EchoMode(huh.EchoModePassword).Value(&confirm)); err != nil {
 				return err
 			}
-			if fresh {
-				var confirm string
-				if err := runSetupPrompt(cmd, huh.NewInput().Title("Confirm owner password").EchoMode(huh.EchoModePassword).Value(&confirm)); err != nil {
-					return err
-				}
-				if confirm != password {
-					return errors.New("passwords do not match")
-				}
+			if confirm != password {
+				return errors.New("passwords do not match")
 			}
 		}
 	}
 	if err := installation.ValidateCredentials("owner", password); err != nil && !standalone {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), 12*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Minute)
 	defer cancel()
 	var session *ownerSession
 	var projects []api.AccessibleProjectResponse
-	if !fresh && (first != path || pending) {
+	_, certErr := os.Stat(filepath.Join(directory, "local-ca.crt"))
+	if !fresh && (first != path || pending) && certErr == nil {
+		next("load_projects")
 		session, err = login(ctx, directory, origin, password)
 		if errors.Is(err, errWorkbench) {
-			fmt.Fprintln(out, "Checking the existing installation…")
+			fmt.Fprintln(out, "Starting Tessera to load projects…")
 			if _, err := installation.Up(ctx, directory); err != nil {
 				return err
 			}
@@ -203,33 +291,47 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		}
 	}
 	name := filepath.Base(filepath.Dir(path))
-	if !pending && !opts.yes {
-		if len(projects) > 0 && opts.project == "" {
-			choices := []huh.Option[string]{huh.NewOption("Create "+name, "")}
-			for _, p := range projects {
-				choices = append(choices, huh.NewOption(p.Name+" · "+p.Id[:8], p.Id))
-			}
-			if err := runSetupPrompt(cmd, huh.NewSelect[string]().Title("Project").Options(choices...).Value(&opts.project)); err != nil {
-				return err
-			}
-			for _, p := range projects {
-				if p.Id != opts.project || opts.environment != "" {
-					continue
-				}
-				options := []huh.Option[string]{huh.NewOption("Create an environment", "")}
-				for _, e := range p.Environments {
-					options = append(options, huh.NewOption(e.Name+" · "+e.Id[:8], e.Id))
-				}
-				if err := runSetupPrompt(cmd, huh.NewSelect[string]().Title("Environment").Options(options...).Value(&opts.environment)); err != nil {
-					return err
-				}
+	guided := !opts.yes
+	if !pending {
+		next("review")
+	}
+	if !pending && guided {
+		d := setup.Discover(filepath.Dir(path))
+		d.Workspace, d.Installation, d.Origin, d.Fresh, d.Standalone = path, directory, origin, fresh, standalone
+		d.Initial = setup.Plan{Name: opts.project, Environment: opts.environment, Capture: opts.capture, Manual: opts.manual}
+		for _, project := range projects {
+			if project.Id == opts.project {
+				d.Initial.Name = name
+				d.Initial.Project = project.Id
 			}
 		}
-		if !opts.capture {
-			if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Include prompts and replies?").Description("Metadata records timing and outcome. Content also includes the actual messages and answers. Use approved development data.").Affirmative("Capture content").Negative("Metadata only").Value(&opts.capture)); err != nil {
-				return err
-			}
+		if _, err := destination(projects, opts, name); err != nil {
+			return err
 		}
+		var approved bool
+		plan, approved, err = ui.Choose(cmd, d, projects)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			operation = "cancel"
+			fmt.Fprintln(out, "Canceled. No application files changed.")
+			return nil
+		}
+		plan, err = d.Approve(plan)
+		if err != nil {
+			return err
+		}
+		if !plan.Python && !plan.TypeScript {
+			return errors.New("select at least one integration")
+		}
+		opts.project, opts.environment, opts.capture = plan.Project, plan.Environment, plan.Capture
+		if opts.project == "" && cmd.Flags().Changed("project") {
+			opts.project = plan.Name
+		}
+		name = plan.Name
+	} else if !pending {
+		plan = setup.Scripted(filepath.Dir(path), opts.manual)
 	}
 	request := saved.Request
 	if !pending {
@@ -245,24 +347,51 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		mode = "Metadata and content"
 	}
 	field(out, "Capture", mode)
-	plan.review(cmd)
+	if !guided && !pending {
+		d := setup.Discover(filepath.Dir(path))
+		d.Workspace = path
+		files, err := d.Review(plan)
+		if err != nil {
+			return err
+		}
+		for _, line := range files {
+			fmt.Fprintln(out, line)
+		}
+		if plan.Agents {
+			field(out, "OpenAI Agents", "Register a tracing processor alongside existing processors")
+		}
+		plan, err = d.Approve(plan)
+		if err != nil {
+			return err
+		}
+	}
 	if fresh {
 		field(out, "Installation", "Create local services, storage and owner account")
 	}
-	if !opts.manual {
+	if !plan.Manual {
 		fmt.Fprintln(out, "Automatic capture supports non-streaming text calls to OpenAI, OpenRouter and Anthropic.")
 	}
-	if !opts.yes {
-		var approve bool
-		if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Connect this application?").Affirmative("Connect").Negative("Cancel").Value(&approve)); err != nil {
+	next("validate")
+	if !pending {
+		if err := plan.Validate(filepath.Dir(path)); err != nil {
 			return err
 		}
-		if !approve {
-			fmt.Fprintln(out, "Canceled.")
-			return nil
+		current, currentPort, err := installation.Existing(directory)
+		if fresh && !errors.Is(err, os.ErrNotExist) || !fresh && (err != nil || current != first || currentPort != port) {
+			return errors.New("Installation changed during review. Run tessera init again")
+		}
+		if session != nil {
+			projects, err = session.projects(ctx)
+			if err != nil {
+				return err
+			}
+			if err := checkDestination(projects, opts, name, request); err != nil {
+				return err
+			}
 		}
 	}
 	if session == nil {
+		next("prepare")
 		fmt.Fprintln(out, "Preparing the local workbench…")
 		checkPath := directory
 		if fresh {
@@ -272,16 +401,34 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		if err != nil {
 			return err
 		}
+		if err := checkTargets(path, plan, pending); err != nil {
+			return err
+		}
 		if fresh {
-			if _, err := workspace.CreateApplication(path); err != nil {
+			next("install")
+			if err := plan.Validate(filepath.Dir(path)); err != nil {
 				return err
 			}
-			if _, err := installation.Create(directory, path, port, image); err != nil {
+			if _, err := installation.CreateForApplication(directory, path, port, image); err != nil {
 				return err
 			}
 		}
+		next("reserve")
+		if !pending {
+			saved, err = newConnection(directory, path, origin, request, plan)
+			if err != nil {
+				return err
+			}
+		}
+		if err := workspace.PrepareApplication(path, pending); err != nil {
+			return err
+		}
+		next("startup")
+		if !opts.yes {
+			fmt.Fprintln(out, "Starting the local workbench…")
+		}
 		if err := start(ctx, directory, "owner", password, port, false); err != nil {
-			return fmt.Errorf("startup stopped; rerun tessera init: %w", err)
+			return fmt.Errorf("startup stopped; retry with %s: %w", opts.retry(), err)
 		}
 		session, err = login(ctx, directory, origin, password)
 		if err != nil {
@@ -293,31 +440,51 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 			if err != nil {
 				return err
 			}
-			request, err = destination(projects, opts, name)
-			if err != nil {
+			if err := checkDestination(projects, opts, name, request); err != nil {
 				return err
 			}
 		}
 	} else if !pending {
-		if _, err := workspace.CreateApplication(path); err != nil {
+		next("reserve")
+		if err := checkTargets(path, plan, false); err != nil {
 			return err
 		}
-	}
-	if !pending {
 		saved, err = newConnection(directory, path, origin, request, plan)
 		if err != nil {
 			return err
 		}
+		if err := workspace.PrepareApplication(path, false); err != nil {
+			return err
+		}
 	}
+	if err := checkTargets(path, plan, true); err != nil {
+		return err
+	}
+	files, err := saved.files()
+	if err != nil {
+		return err
+	}
+	if err := files.Check(filepath.Dir(path), plan); err != nil {
+		return err
+	}
+	if !opts.yes {
+		fmt.Fprintln(out, "Connecting the project and environment…")
+	}
+	next("connect")
 	response, err := session.client.ConnectApplicationWithResponse(ctx, saved.Request, session.authorize)
 	if err != nil || response.JSON200 == nil || response.JSON200.Id != saved.Request.ProjectId.String() {
-		return errors.New("connection setup failed; verify the project, environment, capture policy and runtime version, then rerun tessera init")
+		return fmt.Errorf("connection setup failed; verify the project, environment, capture policy and runtime version, then retry with %s", opts.retry())
 	}
+	next("verify")
 	if err := saved.verify(ctx); err != nil {
 		return err
 	}
+	if !opts.yes {
+		fmt.Fprintln(out, "Connection verified. Writing application files…")
+	}
+	next("write")
 	if err := writeFiles(saved); err != nil {
-		return fmt.Errorf("connection files incomplete; rerun tessera init: %w", err)
+		return fmt.Errorf("connection files incomplete; retry with %s: %w", opts.retry(), err)
 	}
 	if standalone {
 		return finishConnection(cmd, saved, opts.yes)
@@ -326,6 +493,15 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		return err
 	}
 	if !opts.yes && fresh {
+		next("trust")
+		defer func() {
+			if result != nil {
+				record("failure")
+				operation = ""
+				fmt.Fprintln(out, "Browser trust unconfirmed. Run tessera open to retry.")
+				result = nil
+			}
+		}()
 		certificate, store, trust, err := installation.BrowserTrust(directory, port)
 		if err != nil {
 			return err
@@ -350,96 +526,105 @@ func finishConnection(cmd *cobra.Command, c connection, quiet bool) error {
 	if quiet || !installation.Standalone(c.Installation) {
 		return nil
 	}
-	return openBrowser(cmd, c, c.scope()+"/explore")
+	if err := openBrowser(cmd, c, c.scope()+"/explore"); err != nil {
+		fmt.Fprintln(cmd.OutOrStdout(), "Explore access unconfirmed. Run tessera open to retry.")
+	}
+	return nil
 }
 
-func supportsBun(root string) bool {
-	if _, err := os.Lstat(filepath.Join(root, "bunfig.toml")); !errors.Is(err, os.ErrNotExist) {
-		return false
+func checkTargets(path string, plan setup.Plan, pending bool) error {
+	targets := []string{path}
+	if plan.Bun {
+		targets = append(targets, filepath.Join(filepath.Dir(path), "bunfig.toml"))
 	}
-	for _, name := range []string{"bun.lock", "bun.lockb"} {
-		if info, err := os.Stat(filepath.Join(root, name)); err == nil && info.Mode().IsRegular() {
-			return true
-		}
-	}
-	return false
-}
-
-func checkFiles(path string, pending bool) error {
-	if !pending {
-		return nil
-	}
-	for _, name := range []string{"trace.py", "trace.mjs", "trace.d.mts", ".local.json", "connection.json"} {
-		info, err := os.Lstat(filepath.Join(path, name))
+	for _, target := range targets {
+		info, err := os.Lstat(target)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("invalid connection files")
+		if err != nil || !pending || target == path && !info.IsDir() {
+			return fmt.Errorf("unexpected setup target %s; inspect it before retrying", target)
 		}
 	}
 	return nil
 }
 
 func writeFiles(c connection) error {
-	public, err := json.MarshalIndent(map[string]any{"version": 1, "project": c.Request.ProjectId, "environment": c.Request.EnvironmentId, "capture_content": c.Request.CaptureContent}, "", "  ")
+	files, err := c.files()
 	if err != nil {
 		return err
+	}
+	return files.Apply(filepath.Dir(c.Workspace), c.Plan)
+}
+
+func (c connection) files() (setup.Files, error) {
+	public, err := json.MarshalIndent(map[string]any{"version": 1, "project": c.Request.ProjectId, "environment": c.Request.EnvironmentId, "capture_content": c.Request.CaptureContent}, "", "  ")
+	if err != nil {
+		return nil, err
 	}
 	local, err := json.Marshal(c.Installation)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type file struct {
-		path string
-		data []byte
-	}
-	files := []file{{filepath.Join(c.Workspace, ".local.json"), local}}
+	files := setup.Files{{Path: filepath.Join(c.Workspace, ".local.json"), Data: local}}
+	// Recognize the previous shipped integration sources on repeat init.
+	// Preserve the user's checkout and require an explicit upgrade for new SDK behavior.
 	if c.Plan.Python {
-		files = append(files, file{filepath.Join(c.Workspace, "trace.py"), pythonIntegration})
+		pythonIntegration := existingIntegration(c.Workspace, "trace.py", "a2ff45ecf7574776419a2603015bf02d8f9a5ca4e597088fa5fa3c034feb4a47", pythonIntegration)
+		files = append(files, setup.File{Path: filepath.Join(c.Workspace, "trace.py"), Data: pythonIntegration})
 	}
 	if c.Plan.TypeScript {
-		files = append(files, file{filepath.Join(c.Workspace, "trace.mjs"), integration},
-			file{filepath.Join(c.Workspace, "trace.d.mts"), declarations})
+		integration := existingIntegration(c.Workspace, "trace.mjs", "efc4d494ae2121d4de9baa2e904614bdce4cf172a956d4f33ae14703d5605513", integration)
+		files = append(files, setup.File{Path: filepath.Join(c.Workspace, "trace.mjs"), Data: integration}, setup.File{Path: filepath.Join(c.Workspace, "trace.d.mts"), Data: declarations})
 	}
 	if c.Plan.Bun {
-		files = append(files, file{filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), []byte("preload = [\"./tessera/trace.mjs\"]\n")})
+		files = append(files, setup.File{Path: filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), Data: []byte(c.Plan.BunConfig())})
 	}
-	files = append(files, file{filepath.Join(c.Workspace, "connection.json"), public})
-	for _, item := range files {
-		out, err := os.OpenFile(item.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if errors.Is(err, os.ErrExist) {
-			data, readErr := os.ReadFile(item.path)
-			if readErr != nil || string(data) != string(item.data) {
-				return errors.New("existing file differs from the generated connection")
-			}
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		_, err = out.Write(item.data)
-		if err = errors.Join(err, out.Close()); err != nil {
-			return err
-		}
-	}
-	root := filepath.Dir(c.Workspace)
-	if err := applyImport(root, c.Plan.PythonEntry, c.Plan.PythonHash); err != nil {
-		return err
-	}
-	return applyImport(root, c.Plan.TypeScriptEntry, c.Plan.TypeScriptHash)
+	files = append(files, setup.File{Path: filepath.Join(c.Workspace, "connection.json"), Data: public})
+	return files, nil
 }
 
 func showConnection(cmd *cobra.Command, c connection) error {
 	out := cmd.OutOrStdout()
+	field(out, "Connection", "Verified")
 	field(out, "Explore", c.scope()+"/explore")
-	if c.Plan.Python && c.Plan.PythonEntry == "" {
-		field(out, "Python", "Add import tessera.trace to your entry point.")
+	if c.Plan.Manual {
+		field(out, "Instrumentation", "Use the explicit tracing API in "+filepath.Base(c.Workspace)+" for your requests.")
 	}
-	if c.Plan.TypeScript && !c.Automatic && c.Plan.TypeScriptEntry == "" {
-		field(out, "TypeScript", "Import ./tessera/trace.mjs from your entry point.")
+	if !c.Plan.Manual && c.Plan.Python && c.Plan.PythonEntry == "" {
+		field(out, "Python", "Add import "+filepath.Base(c.Workspace)+".trace to your entry point.")
+	}
+	if !c.Plan.Manual && c.Plan.TypeScript && !c.Automatic && c.Plan.TypeScriptEntry == "" {
+		field(out, "TypeScript", c.Plan.ManualTypeScript())
 	}
 	fmt.Fprintln(out, "Start your app as usual and make a supported model request.")
+	fmt.Fprintln(out, "Run tessera doctor to check delivery.")
 	fmt.Fprintln(out, "Use tessera open to return to the latest trace.")
 	return nil
+}
+
+func checkDestination(projects []api.AccessibleProjectResponse, opts appOptions, name string, reviewed api.ConnectionRequest) error {
+	current, err := destination(projects, opts, name)
+	if err != nil {
+		return err
+	}
+	if current.ProjectName != reviewed.ProjectName || current.EnvironmentName != reviewed.EnvironmentName ||
+		current.CreateProject != reviewed.CreateProject || current.CreateEnvironment != reviewed.CreateEnvironment ||
+		(!current.CreateProject && current.ProjectId != reviewed.ProjectId) || (!current.CreateEnvironment && current.EnvironmentId != reviewed.EnvironmentId) {
+		return errors.New("Destination changed. Run tessera init to review it again")
+	}
+	return nil
+}
+
+func existingIntegration(workspace, name, previous string, current []byte) []byte {
+	path := filepath.Join(workspace, name)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1024*1024 {
+		return current
+	}
+	data, err := os.ReadFile(path)
+	if err == nil && fmt.Sprintf("%x", sha256.Sum256(data)) == previous {
+		return data
+	}
+	return current
 }

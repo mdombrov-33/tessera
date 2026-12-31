@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import createClient from "openapi-fetch";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { paths } from "@/api/schema";
 import { LocalLink, Navigation, useDesktopPreview } from "@/app/navigation";
 import { CaptureMark, TraceMark } from "@/components/layout/marks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pending } from "@/components/ui/pending";
-import { getIdentity } from "@/features/identity/identity-api";
+import { confirmExplore, getIdentity } from "@/features/identity/identity-api";
 import { Operation, TraceExchange, useCapture } from "./captured-evidence";
 import { exploreLinks } from "./explore-links";
 import { ExplorerLayout, ShowTrace } from "./layout";
@@ -113,6 +113,17 @@ export function Explore() {
 			return data;
 		},
 	});
+	useEffect(() => {
+		if (traces.isSuccess && traces.isFetchedAfterMount && !unscoped) {
+			void confirmExplore(projectId, environmentId);
+		}
+	}, [
+		traces.isSuccess,
+		traces.isFetchedAfterMount,
+		unscoped,
+		projectId,
+		environmentId,
+	]);
 	useDesktopPreview("trace", traces.data?.[0]?.id);
 	const spans = useQuery({
 		queryKey: ["spans", projectId, environmentId, unscoped, traceId, spanAfter],

@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/mdombrov-33/tessera/cli/internal/api"
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
+	"github.com/mdombrov-33/tessera/cli/internal/setup"
 )
 
 type connection struct {
@@ -26,7 +27,7 @@ type connection struct {
 	Origin       string                `json:"origin"`
 	Installation string                `json:"installation"`
 	Automatic    bool                  `json:"automatic"`
-	Plan         integrationPlan       `json:"plan"`
+	Plan         setup.Plan            `json:"plan"`
 }
 
 var errWorkbench = errors.New("could not reach the local installation")
@@ -193,7 +194,15 @@ func readConnection(directory, workspace string) (connection, error) {
 	return c, nil
 }
 
-func saveConnection(c connection) error {
+func replacePlan(previous, approved connection) error {
+	current, err := readConnection(previous.Installation, previous.Workspace)
+	if err != nil || current != previous {
+		return errors.New("connection changed during review; retry setup")
+	}
+	return saveConnection(approved, true)
+}
+
+func saveConnection(c connection, replace bool) error {
 	path := privateFile(c.Installation, c.Workspace)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
@@ -215,10 +224,13 @@ func saveConnection(c connection) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
+	if replace {
+		return os.Rename(file.Name(), path)
+	}
 	return os.Link(file.Name(), path)
 }
 
-func newConnection(directory, workspace, origin string, request api.ConnectionRequest, plan integrationPlan) (connection, error) {
+func newConnection(directory, workspace, origin string, request api.ConnectionRequest, plan setup.Plan) (connection, error) {
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return connection{}, err
@@ -226,7 +238,7 @@ func newConnection(directory, workspace, origin string, request api.ConnectionRe
 	token := hex.EncodeToString(secret)
 	request.TokenHash = fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
 	c := connection{request, token, workspace, origin, directory, plan.Bun || plan.TypeScriptEntry != "", plan}
-	if err := saveConnection(c); err != nil {
+	if err := saveConnection(c, false); err != nil {
 		return connection{}, err
 	}
 	return c, nil

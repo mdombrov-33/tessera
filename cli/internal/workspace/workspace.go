@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/mdombrov-33/tessera/cli/internal/setup"
 )
 
 const workspaceReadme = `# Tessera workspace
@@ -28,12 +30,27 @@ connection.json for the project, environment and content capture policy.
 `
 
 func Create(directory string) (string, error) {
-    return create(directory, workspaceReadme)
+	return create(directory, workspaceReadme)
 }
 
-func CreateApplication(directory string) (string, error) {
-    return create(directory, applicationReadme)
+// PrepareApplication only resumes a directory backed by a private connection.
+// Existing scaffold files must match before any missing file is written.
+func PrepareApplication(path string, resume bool) error {
+	if err := os.Mkdir(path, 0755); err != nil && !(resume && errors.Is(err, os.ErrExist)) {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return errors.New("invalid application workspace")
+	}
+	files := setup.Files{
+		{Path: filepath.Join(path, "README.md"), Data: []byte(applicationReadme)},
+		{Path: filepath.Join(path, ".gitignore"), Data: []byte(ignore)},
+	}
+	return files.Apply(filepath.Dir(path), setup.Plan{})
 }
+
+const ignore = "__pycache__/\n.local.json\n.env\n.env.*\n!.env.example\n"
 
 func create(directory, readme string) (string, error) {
 	if strings.TrimSpace(directory) == "" {
@@ -49,7 +66,7 @@ func create(directory, readme string) (string, error) {
 	}
 	files := []struct{ name, content string }{
 		{"README.md", readme},
-		{".gitignore", "__pycache__/\n.local.json\n.env\n.env.*\n!.env.example\n"},
+		{".gitignore", ignore},
 	}
 	for _, file := range files {
 		name := filepath.Join(path, file.name)

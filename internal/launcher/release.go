@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -36,10 +37,22 @@ var runtimeDigests = map[string]string{
 	"windows_amd64": digest_windows_amd64,
 }
 
-func provision() (string, error) {
+func provision(logger *slog.Logger) (result string, failure error) {
+	operation, category := "cache", "storage"
+	started := time.Now()
+	finish := func(err error) {
+		outcome, reason := "success", ""
+		if err != nil {
+			outcome, reason = "failure", category
+		}
+		logger.Debug("launcher", "operation", operation, "outcome", outcome, "category", reason, "version", runtimeVersion, "duration", time.Since(started))
+		started = time.Now()
+	}
+	defer func() { finish(failure) }()
 	platform := runtime.GOOS + "_" + runtime.GOARCH
 	pin := runtimeDigests[platform]
 	if pin == "" {
+		category = "platform"
 		return "", fmt.Errorf("unsupported platform %s", platform)
 	}
 	stem := "tessera_" + runtimeVersion[1:]
@@ -81,7 +94,9 @@ func provision() (string, error) {
 			return path, nil
 		}
 	}
-	fmt.Fprintln(os.Stderr, "Downloading and verifying", asset)
+	finish(nil)
+	operation, category = "release", "manifest"
+	fmt.Fprintln(os.Stderr, "Tessera   Checking release", runtimeVersion)
 	url := releases + "/runtime-" + runtimeVersion + "/"
 	manifest, err := download(url + stem + "_checksums.txt")
 	if err != nil {
@@ -108,10 +123,12 @@ func provision() (string, error) {
 		return "", fmt.Errorf("missing checksum for %s", asset)
 	}
 	if digest != pin {
+		category = "checksum"
 		return "", fmt.Errorf("checksum mismatch for %s against embedded runtime pin", asset)
 	}
 	// The original alpha.2 manifest predates provenance records.
 	if provenance != "" || runtimeVersion != "v0.1.0-alpha.2" {
+		category = "provenance"
 		record, err := download(url + "provenance.json")
 		if err != nil {
 			return "", err
@@ -124,43 +141,78 @@ func provision() (string, error) {
 			return "", fmt.Errorf("invalid release provenance for %s", runtimeVersion)
 		}
 	}
-	body, err := download(url + asset)
+	finish(nil)
+	operation, category = "download", "transfer"
+	fmt.Fprintln(os.Stderr, "Tessera   Downloading standalone CLI")
+	response, err := fetch(url + asset)
 	if err != nil {
 		return "", err
 	}
-	defer body.Close()
+	defer response.Body.Close()
+	category = "storage"
 	tmp, err := os.CreateTemp(dir, ".download-")
 	if err != nil {
 		return "", err
 	}
 	defer os.Remove(tmp.Name())
 	hash := sha256.New()
-	_, err = io.Copy(io.MultiWriter(tmp, hash), body)
+	progress := &downloadProgress{total: response.ContentLength}
+	_, err = io.Copy(io.MultiWriter(tmp, hash, progress), response.Body)
 	closeErr := tmp.Close()
 	if err != nil {
+		category = "transfer"
 		return "", err
 	}
 	if closeErr != nil {
 		return "", closeErr
 	}
+	finish(nil)
+	operation, category = "verify", "checksum"
+	fmt.Fprintln(os.Stderr, "Tessera   Verifying checksum")
 	if fmt.Sprintf("%x", hash.Sum(nil)) != digest {
 		return "", fmt.Errorf("checksum mismatch for %s; retry the command", asset)
 	}
+	category = "storage"
 	if err := os.Chmod(tmp.Name(), 0700); err != nil {
 		return "", err
 	}
-	return path, os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return "", err
+	}
+	fmt.Fprintln(os.Stderr, "Tessera   Verified standalone CLI")
+	return path, nil
 }
 
 func download(url string) (io.ReadCloser, error) {
+	response, err := fetch(url)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
+func fetch(url string) (*http.Response, error) {
 	client := http.Client{Timeout: 15 * time.Minute}
 	res, err := client.Get(url)
 	if err != nil {
-		return nil, fmt.Errorf("cannot download %s; check your connection and retry", url)
+		return nil, fmt.Errorf("cannot download release file; check your connection and retry")
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, fmt.Errorf("cannot download %s (HTTP %d); check release availability and retry", url, res.StatusCode)
+		return nil, fmt.Errorf("cannot download release file (HTTP %d); check release availability and retry", res.StatusCode)
 	}
-	return res.Body, nil
+	return res, nil
+}
+
+type downloadProgress struct {
+	total, received, next int64
+}
+
+func (p *downloadProgress) Write(data []byte) (int, error) {
+	p.received += int64(len(data))
+	if p.total > 0 && (p.received >= p.next || p.received == p.total) {
+		fmt.Fprintf(os.Stderr, "          %d / %d bytes\n", p.received, p.total)
+		p.next = p.received + p.total/10
+	}
+	return len(data), nil
 }

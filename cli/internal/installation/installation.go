@@ -24,6 +24,15 @@ var caddyfile []byte
 // Create prepares a new installation directory. It does not start services,
 // create the owner account, or install certificate trust.
 func Create(directory, workspace string, port int, image string) (string, error) {
+	return create(directory, workspace, port, image, false)
+}
+
+// CreateForApplication publishes the installation before reserving the workspace.
+func CreateForApplication(directory, workspace string, port int, image string) (string, error) {
+	return create(directory, workspace, port, image, true)
+}
+
+func create(directory, workspace string, port int, image string, application bool) (string, error) {
 	if strings.TrimSpace(directory) == "" {
 		return "", errors.New("installation directory must not be empty")
 	}
@@ -49,20 +58,23 @@ func Create(directory, workspace string, port int, image string) (string, error)
 		return "", fmt.Errorf("generate database credential: %w", err)
 	}
 	password := hex.EncodeToString(secret)
-	if err := os.Mkdir(path, 0o700); err != nil {
-		return "", fmt.Errorf("create installation directory %s (choose a new directory; existing files are never overwritten): %w", path, err)
-	}
-	path, err = filepath.EvalSymlinks(path)
+	workspacePath, err := filepath.Abs(workspace)
 	if err != nil {
-		return "", fmt.Errorf("resolve created installation directory: %w", err)
+		return "", err
 	}
-	workspaceAbs, err := filepath.Abs(workspace)
-	if err != nil {
-		return "", fmt.Errorf("installation creation incomplete at %s: resolve workspace: %w", path, err)
+	if !application {
+		workspacePath, err = filepath.EvalSymlinks(workspacePath)
+		if err != nil {
+			return "", err
+		}
 	}
-	workspacePath, err := filepath.EvalSymlinks(workspaceAbs)
+	stage, err := os.MkdirTemp(filepath.Dir(path), ".tessera-")
 	if err != nil {
-		return "", fmt.Errorf("installation creation incomplete at %s: resolve workspace: %w", path, err)
+		return "", err
+	}
+	defer os.RemoveAll(stage)
+	if err := protectDirectory(stage); err != nil {
+		return "", err
 	}
 	settings := fmt.Sprintf("TESSERA_POSTGRES_PASSWORD=%s\nTESSERA_DATABASE_URL=postgresql://tessera:%s@postgres:5432/tessera\nTESSERA_HTTPS_PORT=%d\n", password, password, port)
 	saved := manifest{Version: 1, Workspace: workspacePath, Port: port, Image: image}
@@ -86,7 +98,7 @@ func Create(directory, workspace string, port int, image string) (string, error)
 		{"installation.json", manifest, 0o600},
 	}
 	for _, file := range files {
-		f, err := os.OpenFile(filepath.Join(path, file.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, file.mode)
+		f, err := os.OpenFile(filepath.Join(stage, file.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, file.mode)
 		if err == nil {
 			_, err = f.Write(file.data)
 			if closeErr := f.Close(); err == nil {
@@ -97,7 +109,13 @@ func Create(directory, workspace string, port int, image string) (string, error)
 			return "", fmt.Errorf("installation creation incomplete at %s; inspect it before retrying: %w", path, err)
 		}
 	}
-	return path, nil
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return "", errors.New("installation already exists")
+	}
+	if err := os.Rename(stage, path); err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(path)
 }
 
 type manifest struct {

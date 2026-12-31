@@ -2,9 +2,11 @@ package commands
 
 import (
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"io"
 	"os"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/term"
 )
@@ -25,42 +27,43 @@ func styled(out io.Writer) bool {
 
 func heading(out io.Writer, title string) {
 	if styled(out) {
-		fmt.Fprintf(out, "\033[32m▞\033[0m \033[1mTessera\033[0m  /  %s\n", title)
+		fmt.Fprintf(out, "\033[1m▞  Tessera\033[0m  /  %s\n", title)
 		return
 	}
 	fmt.Fprintf(out, "Tessera / %s\n", title)
 }
 
 func field(out io.Writer, label, value string) {
-	width, _ := terminal(out)
-	if width > 0 && width < 54 {
-		fmt.Fprintf(out, "%s\n  %s\n", label, value)
+	width, tty := terminal(out)
+	if !tty || width <= 0 {
+		fmt.Fprintf(out, "%-16s%s\n", label, value)
 		return
 	}
-	fmt.Fprintf(out, "%-16s%s\n", label, value)
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '�'
+		}
+		return r
+	}, value)
+	indent := 16
+	if width < 54 {
+		fmt.Fprintln(out, label)
+		indent = 2
+		label = ""
+	}
+	text := ansi.Wrap(value, max(1, width-indent-1), "/")
+	fmt.Fprintf(out, "%-*s%s\n", indent, label, strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent)))
 }
 
 func step(out io.Writer, index int, task string) {
 	names := []string{"Location", "Owner", "Review"}
-	width, _ := terminal(out)
 	fmt.Fprintln(out)
-	if width < 84 {
-		fmt.Fprintf(out, "[%d/3] %s\n%s\n", index, names[index-1], task)
-		return
+	if styled(out) {
+		fmt.Fprintf(out, "\033[1m%s\033[0m\n", names[index-1])
+	} else {
+		fmt.Fprintln(out, names[index-1])
 	}
-	for i, name := range names {
-		marker := "  "
-		if i+1 < index {
-			marker = "ok"
-		} else if i+1 == index {
-			marker = " >"
-		}
-		text := ""
-		if i+1 == index {
-			text = task
-		}
-		fmt.Fprintf(out, "%s  %-12s  %s\n", marker, name, text)
-	}
+	fmt.Fprintln(out, task)
 }
 
 func quote(path string) string {
