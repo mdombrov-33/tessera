@@ -1,8 +1,10 @@
 package launcher_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"debug/buildinfo"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -81,15 +83,27 @@ func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []
 }
 
 func TestVerifiedHandoffAndOfflineReuse(t *testing.T) {
+	t.Setenv("TESSERA_LOG_LEVEL", "")
 	asset, binary := fixture(t)
-	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
+	server := release(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(len(binary)))
+		w.Write(binary)
+	}, asset, binary)
 	run := fixtureLauncher(t, server, binary)
 	for i := 0; i < 2; i++ {
 		cmd := run("init", "two words", "$HOME")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
 		cmd.Stdin = strings.NewReader("hello")
 		out, err := cmd.Output()
 		if cmd.ProcessState.ExitCode() != 23 || string(out) != `["init" "two words" "$HOME"] hello` {
 			t.Fatalf("%v %s", err, out)
+		}
+		if i == 0 && (!strings.Contains(stderr.String(), "Verified") || !strings.Contains(stderr.String(), fmt.Sprintf("%d bytes", len(binary)))) {
+			t.Fatalf("missing measured progress: %s", stderr.String())
+		}
+		if i == 1 && stderr.Len() != 0 {
+			t.Fatalf("cached launch: %s", stderr.String())
 		}
 		server.Close()
 	}
@@ -107,8 +121,25 @@ func TestConcurrentRetryAfterCorruptRelease(t *testing.T) {
 		w.Write(binary)
 	}, asset, binary)
 	run := fixtureLauncher(t, server, binary)
-	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch") {
-		t.Fatalf("%v %s", err, out)
+	cmd := run("up", "seeded-secret")
+	cmd.Env = append(cmd.Env, "TESSERA_LOG_LEVEL=DEBUG", "TESSERA_LOG_FORMAT=json")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err == nil || !strings.Contains(stderr.String(), "checksum mismatch") {
+		t.Fatalf("%v %s", err, stderr.String())
+	}
+	var event map[string]any
+	count := 0
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if json.Unmarshal([]byte(line), &event) == nil && event["outcome"] == "failure" {
+			count++
+			if event["operation"] != "verify" || event["outcome"] != "failure" || event["category"] != "checksum" || event["version"] == nil || event["duration"] == nil || event["time"] == nil || strings.Contains(line, "seeded-secret") || strings.Contains(line, server.URL) {
+				t.Fatalf("unsafe or incomplete diagnostic: %s", line)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected one failure event: %s", stderr.String())
 	}
 	done := make(chan *exec.Cmd, 2)
 	for i := 0; i < 2; i++ {

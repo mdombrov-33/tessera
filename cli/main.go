@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	if err := commands.NewRoot().Execute(); err != nil {
+	if err := commands.Execute(commands.NewRoot()); err != nil {
 		if !errors.Is(err, commands.ErrNotReady) {
 			fmt.Fprintln(os.Stderr, "Error:", err)
 		}
