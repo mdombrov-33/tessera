@@ -52,12 +52,17 @@ func browserTrust(cmd *cobra.Command, c connection, retry string) (approved bool
 	if _, ok := terminal(cmd.OutOrStdout()); !ok {
 		return false, errors.New("run tessera open in a terminal to review browser trust")
 	}
-	path, store, trust, err := installation.BrowserTrust(c.Installation, port)
+	review, err := installation.ReviewBrowserTrust(c.Installation, port)
 	if err != nil {
 		return false, err
 	}
-	field(out, "Certificate", path)
-	field(out, "Trust store", store)
+	field(out, "Workbench", installation.WorkbenchURL(port))
+	field(out, "Certificate", review.Path)
+	field(out, "SHA-256", review.Fingerprint)
+	field(out, "Trust store", review.Store)
+	if review.Scope != "" {
+		field(out, "Policy", review.Scope)
+	}
 	title := "Trust this installation’s self-signed localhost certificate for HTTPS?"
 	if !installation.Standalone(c.Installation) {
 		title = "Trust this installation’s CA and certificates it signs?"
@@ -74,7 +79,10 @@ func browserTrust(cmd *cobra.Command, c connection, retry string) (approved bool
 		return false, nil
 	}
 	fmt.Fprintln(out, "Updating user trust and checking live HTTPS…")
-	if err := trust(ctx); err != nil {
+	if err := review.Approve(ctx); err != nil {
+		if review.Scope != "" {
+			return false, fmt.Errorf("could not verify trust setup: %w", err)
+		}
 		return false, errors.New("could not verify trust setup. Check the user certificate store")
 	}
 	fmt.Fprintln(out, "User trust updated. Live HTTPS verified.")

@@ -61,6 +61,10 @@ trace.send("Where is my parcel?", reply)
 
 The personal runtime requests consent for its localhost server certificate in the current user’s store. Check the installation and store before approving. macOS uses the default user keychain, Windows the current user’s Trusted People store and Linux Chromium the NSS database. Other profiles can use different stores.
 
+Before approving, compare the workbench address, certificate path and SHA-256 fingerprint. The standalone runtime saves its self-signed server certificate in `local-ca.crt`. It covers only `localhost` and cannot issue certificates.
+
+On macOS, Chrome ignores SSL trust rules that specify a hostname. If an earlier CLI added such a rule, `tessera open` asks for consent again. Approval applies SSL trust to this certificate in the default user keychain without a hostname policy. The browser still checks the certificate’s hostname and validity. Tessera checks the live service and the saved certificate before and after the update. If the certificate has a denial, other policies or administrator settings, review the matching fingerprint in Keychain Access before retrying.
+
 If trust is skipped or the browser warns, check the installation with `tessera status` and retry `tessera open` from the connected app. Check the active profile and certificate against the installation. A healthy service alone establishes no browser acceptance. Keep certificate validation enabled and preserve unrelated entries. Use `tessera open --print` to inspect the link without changing trust or launching a browser.
 
 ## Compose for contributors and existing deployments

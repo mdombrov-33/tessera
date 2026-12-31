@@ -25,11 +25,6 @@ type BrowserTrustReview struct {
 	Approve     func(context.Context) error
 }
 
-func BrowserTrust(directory string, port int) (string, string, func(context.Context) error, error) {
-	review, err := ReviewBrowserTrust(directory, port)
-	return review.Path, review.Store, review.Approve, err
-}
-
 // ReviewBrowserTrust binds the displayed details to the certificate used after consent.
 func ReviewBrowserTrust(directory string, port int) (BrowserTrustReview, error) {
 	path := filepath.Join(directory, localCAFile)
