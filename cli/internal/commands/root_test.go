@@ -1,7 +1,9 @@
 package commands
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -72,5 +74,26 @@ func TestInitRejectsExistingInstallationBeforeCreatingWorkspace(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(parent, "workspace")); !os.IsNotExist(err) {
 		t.Fatal("workspace was created despite conflict")
+	}
+}
+
+func TestCommandDiagnostics(t *testing.T) {
+	var stderr bytes.Buffer
+	t.Setenv("TESSERA_LOG_FORMAT", "json")
+	for _, level := range []string{"", "DEBUG"} {
+		t.Setenv("TESSERA_LOG_LEVEL", level)
+		root := NewRoot()
+		root.SetErr(&stderr)
+		root.SetArgs([]string{"status", "--seeded-secret"})
+		if err := Execute(root); err == nil {
+			t.Fatal("expected invalid flag")
+		}
+		if level == "" && stderr.Len() != 0 {
+			t.Fatalf("unexpected diagnostics: %s", stderr.String())
+		}
+	}
+	var event map[string]any
+	if err := json.Unmarshal(stderr.Bytes(), &event); err != nil || event["operation"] != "status" || event["outcome"] != "failure" || event["category"] == "" || event["time"] == nil || event["duration"] == nil || event["version"] == nil || strings.Contains(stderr.String(), "seeded-secret") {
+		t.Fatalf("unsafe or incomplete diagnostic: %s", stderr.String())
 	}
 }

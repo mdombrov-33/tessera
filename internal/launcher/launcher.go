@@ -3,6 +3,7 @@ package launcher
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -33,7 +34,7 @@ Run tessera <command> --help for detailed options or tessera --version for the r
 		fmt.Printf("tessera launcher %s (runtime %s)\n", launcherVersion, runtimeVersion)
 		return
 	}
-	path, err := provision()
+	path, err := provision(diagnostics())
 	if err == nil {
 		err = launch(path)
 	}
@@ -105,4 +106,16 @@ func launch(path string) error {
 		return initialize(path)
 	}
 	return handoff(path)
+}
+
+func diagnostics() *slog.Logger {
+	var level slog.Level
+	if value := os.Getenv("TESSERA_LOG_LEVEL"); value == "" || level.UnmarshalText([]byte(value)) != nil {
+		return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError + 1}))
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	if os.Getenv("TESSERA_LOG_FORMAT") == "json" {
+		return slog.New(slog.NewJSONHandler(os.Stderr, opts))
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, opts))
 }
