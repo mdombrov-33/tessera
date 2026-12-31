@@ -1,6 +1,6 @@
 # Personal installation: current status
 
-The [personal CLI](../reference/cli.md#install-the-personal-cli) has two planned installation routes. The Go launcher fetches the same standalone executable available for direct download from GitHub Releases. Neither route is public yet. The [active plan](../../harness/plans/active/FND-005.md) tracks standalone verification under [#60](https://github.com/mdombrov-33/tessera/issues/60) and [#72](https://github.com/mdombrov-33/tessera/issues/72).
+The [personal CLI](../reference/cli.md#install-the-personal-cli) has two public alpha installation routes. The Go launcher fetches the same standalone executable available for direct download from GitHub Releases. The [active plan](../../harness/plans/active/FND-005.md) tracks standalone verification under [#60](https://github.com/mdombrov-33/tessera/issues/60) and [#72](https://github.com/mdombrov-33/tessera/issues/72).
 
 The remaining sections describe separate contributor checks and earlier Compose evidence. Closing the original installation issues on 2026-12-11 did not establish platform acceptance.
 
