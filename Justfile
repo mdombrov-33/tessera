@@ -11,7 +11,9 @@ check-harness:
 test-harness:
     python3 -m unittest discover -s tests/harness -v
 
-check: check-harness test-harness check-backend check-cli check-contracts lint-frontend test-frontend build-frontend
+check: check-project check-backend
+
+check-project: check-harness test-harness check-launcher check-cli check-contracts lint-frontend test-frontend build-frontend
 
 status:
     python3 scripts/feature_status.py
@@ -41,11 +43,23 @@ test-backend:
 
 check-backend: lint-backend typecheck-backend test-backend
 
+check-architecture:
+    cd backend && uv run --locked pytest -q tests/architecture
+
+check-launcher:
+    golangci-lint run
+    go vet ./...
+    go test ./...
+    python3 -m unittest scripts.test_distribution_release scripts.test_verify_distribution
+
 check-cli:
+    cd cli && golangci-lint run
+    cd cli && go vet ./...
     cd cli && go test ./...
 
 check-contracts:
     backend/.venv/bin/python scripts/check_frontend_contract.py
+    backend/.venv/bin/python scripts/check_cli_contract.py
 
 lint-frontend:
     cd frontend && bun run lint

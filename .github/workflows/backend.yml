@@ -37,6 +37,12 @@ jobs:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
 
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          install-only: true
+
       - name: Install backend dependencies
         working-directory: backend
         run: uv sync --locked
@@ -45,13 +51,8 @@ jobs:
         working-directory: frontend
         run: bun install --frozen-lockfile
 
-      - name: Check launcher and release recovery
-        run: |
-          go test ./...
-          python3 -m unittest scripts.test_distribution_release scripts.test_verify_distribution
-
-      - name: Verify harness, frontend and API contract
-        run: just check-harness test-harness check-cli check-contracts lint-frontend test-frontend build-frontend
+      - name: Verify harness, Go modules, release recovery, API contracts and frontend
+        run: just check-project
 
   backend:
     runs-on: ubuntu-latest

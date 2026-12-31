@@ -6,7 +6,11 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["**", "!!**/dist"]
+		"includes": [
+			"**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,css}",
+			"!src/api/schema.ts",
+			"!!**/dist"
+		]
 	},
 	"formatter": {
 		"enabled": true,
