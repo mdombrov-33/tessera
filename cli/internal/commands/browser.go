@@ -20,7 +20,7 @@ func browserEvent(ctx context.Context, operation string, started time.Time, outc
 		"duration_ms", time.Since(started).Milliseconds(), "version", version, "failure_category", category)
 }
 
-func browserTrust(cmd *cobra.Command, c connection) (approved bool, err error) {
+func browserTrust(cmd *cobra.Command, c connection, retry string) (approved bool, err error) {
 	started := time.Now()
 	defer func() {
 		switch {
@@ -56,20 +56,26 @@ func browserTrust(cmd *cobra.Command, c connection) (approved bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	field(out, "Certificate", path)
+	field(out, "Trust store", store)
+	title := "Trust this installation’s self-signed localhost certificate for HTTPS?"
+	if !installation.Standalone(c.Installation) {
+		title = "Trust this installation’s CA and certificates it signs?"
+	}
+	fmt.Fprintln(out, "Your system may ask for permission.")
 	var approve bool
 	if err := runSetupPrompt(cmd, huh.NewConfirm().
-		Title("Trust the Tessera localhost certificate?").
-		Description("Add this installation’s self-signed HTTPS certificate to "+store+".\n"+quote(path)+"\nYour system may ask for permission.").
+		Title(title).
 		Affirmative("Trust and open").Negative("Skip").Value(&approve)); err != nil {
 		return false, err
 	}
 	if !approve {
-		fmt.Fprintln(out, "Browser setup skipped. Run tessera open to try again.")
+		fmt.Fprintln(out, "Browser setup skipped. Run "+retry+" to try again.")
 		return false, nil
 	}
 	fmt.Fprintln(out, "Updating user trust and checking live HTTPS…")
 	if err := trust(ctx); err != nil {
-		return false, errors.New("could not verify trust setup. Check the user certificate store and retry with tessera open")
+		return false, errors.New("could not verify trust setup. Check the user certificate store")
 	}
 	fmt.Fprintln(out, "User trust updated. Live HTTPS verified.")
 	return true, nil
@@ -78,16 +84,23 @@ func browserTrust(cmd *cobra.Command, c connection) (approved bool, err error) {
 func openBrowser(cmd *cobra.Command, c connection, url string) error {
 	out := cmd.ErrOrStderr()
 	var wait func(context.Context) bool
+	retry := "tessera open"
+	if cmd.Flags().Changed("installation-dir") {
+		retry += " --installation-dir " + quote(c.Installation)
+	}
+	approved, err := browserTrust(cmd, c, retry)
+	if err != nil {
+		return fmt.Errorf("browser trust: %w. Retry with %s", err, retry)
+	}
+	if !approved {
+		return nil
+	}
 	if installation.Standalone(c.Installation) {
-		approved, err := browserTrust(cmd, c)
-		if !approved || err != nil {
-			return err
-		}
 		started := time.Now()
 		token, confirm, err := installation.GrantExplore(c.Installation, c.Request.ProjectId.String(), c.Request.EnvironmentId.String())
 		if err != nil {
 			browserEvent(cmd.Context(), "grant", started, "failure", "grant_unavailable")
-			return err
+			return errors.New("could not prepare local sign-in. Check tessera doctor and retry with tessera open")
 		}
 		browserEvent(cmd.Context(), "grant", started, "success", "")
 		wait = confirm
@@ -111,10 +124,11 @@ func openBrowser(cmd *cobra.Command, c connection, url string) error {
 		if wait != nil {
 			wait(ctx)
 		}
-		return errors.New("could not launch a browser. Retry with tessera open")
+		return fmt.Errorf("could not launch a browser. Retry with %s", retry)
 	}
 	browserEvent(cmd.Context(), "launch", started, "success", "")
 	if wait == nil {
+		fmt.Fprintln(out, "Browser launched. Sign in as owner to access the workbench.")
 		return nil
 	}
 	fmt.Fprintln(out, "Browser launched. Waiting for Explore…")
@@ -124,6 +138,8 @@ func openBrowser(cmd *cobra.Command, c connection, url string) error {
 		return errors.New("Explore access unconfirmed. Check the browser for a certificate warning or sign-in error, then retry with tessera open")
 	}
 	browserEvent(cmd.Context(), "explore", started, "success", "")
-	fmt.Fprintln(out, "Explore confirmed for "+c.Request.ProjectName+" / "+c.Request.EnvironmentName+".")
+	field(out, "Explore", "Confirmed")
+	field(out, "Project", c.Request.ProjectName)
+	field(out, "Environment", c.Request.EnvironmentName)
 	return nil
 }

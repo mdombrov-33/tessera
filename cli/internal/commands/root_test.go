@@ -64,6 +64,30 @@ func TestInitSupportsNonInteractiveCreation(t *testing.T) {
 	}
 }
 
+func TestOpenPrintForComposeScaffold(t *testing.T) {
+	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
+	parent := t.TempDir()
+	directory := filepath.Join(parent, "installation")
+	root := newRoot(func(context.Context, string) (string, error) {
+		return "sha256:" + strings.Repeat("a", 64), nil
+	}, func(context.Context, string, string, string, int, bool) error { return nil })
+	root.SetArgs([]string{"init", "--yes", "--dir", filepath.Join(parent, "workspace"), "--installation-dir", directory, "--port", "8444"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	open := NewRoot()
+	var out bytes.Buffer
+	open.SetOut(&out)
+	open.SetArgs([]string{"open", "--installation-dir", directory, "--print"})
+	if err := open.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "https://localhost:8444\n" {
+		t.Fatalf("unexpected link %q", out.String())
+	}
+}
+
 func TestInitRejectsExistingInstallationBeforeCreatingWorkspace(t *testing.T) {
 	t.Setenv("TESSERA_OWNER_PASSWORD", "a test owner password")
 	parent := t.TempDir()
