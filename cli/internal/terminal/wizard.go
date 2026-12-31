@@ -72,7 +72,12 @@ func Choose(cmd *cobra.Command, d *setup.Discovery, projects []api.AccessiblePro
 
 func New(d *setup.Discovery, projects []api.AccessibleProjectResponse) *Wizard {
 	w := &Wizard{discovery: d, projects: projects, width: 80, height: 24, color: os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"}
-	w.plan = setup.Plan{Name: d.Name, Python: d.Python, TypeScript: d.TypeScript, Bun: d.Bun, Agents: d.AgentsEvidence != ""}
+	w.plan = d.Initial
+	if w.plan.Name == "" {
+		w.plan.Name = d.Name
+	}
+	w.plan.Python, w.plan.TypeScript = d.Python, d.TypeScript
+	w.plan.Bun, w.plan.Agents = !w.plan.Manual && d.Bun, !w.plan.Manual && d.AgentsEvidence != ""
 	w.input = textinput.New()
 	w.input.Prompt = "> "
 	w.input.CharLimit = 4096
@@ -181,10 +186,10 @@ func (w *Wizard) confirm() tea.Cmd {
 			w.issue = "Select a language with Space."
 			return nil
 		}
-		if w.plan.Python && !w.confirmed[python] {
+		if !w.plan.Manual && w.plan.Python && !w.confirmed[python] {
 			w.plan.Agents = w.discovery.AgentsEvidence != ""
 		}
-		if w.plan.TypeScript && !w.confirmed[script] {
+		if !w.plan.Manual && w.plan.TypeScript && !w.confirmed[script] {
 			w.plan.Bun = w.discovery.Bun
 		}
 		if !w.plan.Python {
@@ -263,13 +268,13 @@ func (w *Wizard) confirm() tea.Cmd {
 
 func (w *Wizard) steps() []stage {
 	steps := []stage{languages}
-	if w.plan.Python {
+	if !w.plan.Manual && w.plan.Python {
 		steps = append(steps, python)
 		if w.discovery.AgentsEvidence != "" {
 			steps = append(steps, agents)
 		}
 	}
-	if w.plan.TypeScript {
+	if !w.plan.Manual && w.plan.TypeScript {
 		steps = append(steps, script)
 	}
 	steps = append(steps, project)
@@ -299,6 +304,9 @@ func (w *Wizard) show(next stage) {
 		if !d.Python && !d.TypeScript {
 			w.description = "No language detected. Choose one or both. Automatic capture covers supported non-streaming text requests."
 		}
+		if p.Manual {
+			w.description = "Choose one or both for explicit instrumentation."
+		}
 	case python, script:
 		w.entries()
 	case agents:
@@ -315,7 +323,7 @@ func (w *Wizard) show(next stage) {
 		w.destinations()
 	case name:
 		w.title = "New project name"
-		w.description = "Tessera will create a Development environment."
+		w.description = "Tessera will create the " + w.newEnvironment() + " environment."
 		w.input.SetValue(p.Name)
 		w.input.CursorEnd()
 		w.input.Focus()
@@ -410,19 +418,29 @@ func (w *Wizard) entries() {
 	}
 }
 
+func (w *Wizard) newEnvironment() string {
+	if w.plan.Environment != "" {
+		return w.plan.Environment
+	}
+	return "Development"
+}
+
 func (w *Wizard) destinations() {
 	p := &w.plan
 	if w.current == project {
 		w.title = "Project"
 		w.description = "Choose where this app sends traces."
-		w.choices = append(w.choices, option{label: "New project", detail: p.Name + " / Development", action: func() {
+		w.choices = append(w.choices, option{label: "New project", detail: p.Name + " / " + w.newEnvironment(), action: func() {
 			if p.Project != "" {
 				delete(w.confirmed, name)
 			}
-			p.Project, p.Environment = "", ""
+			if p.Project != "" {
+				p.Environment = ""
+			}
+			p.Project = ""
 		}})
 		for _, item := range w.projects {
-			if len(item.Environments) == 0 {
+			if len(item.Environments) == 0 && p.Project != item.Id {
 				continue
 			}
 			if p.Project == item.Id {
@@ -442,6 +460,16 @@ func (w *Wizard) destinations() {
 		for _, item := range w.projects {
 			if p.Project != item.Id {
 				continue
+			}
+			if w.discovery.Initial.Environment != "" {
+				requested := w.discovery.Initial.Environment
+				found := false
+				for _, env := range item.Environments {
+					found = found || env.Id == requested
+				}
+				if !found {
+					w.choices = append(w.choices, option{label: "New environment", detail: requested, action: func() { p.Environment = requested }})
+				}
 			}
 			for _, env := range item.Environments {
 				if p.Environment == env.Id {
@@ -513,7 +541,7 @@ func (w *Wizard) summary(step stage) (string, string) {
 		}
 		return "Project", "New"
 	case name:
-		return "Name", p.Name + " / Development"
+		return "Name", p.Name + " / " + w.newEnvironment()
 	case environment:
 		for _, item := range w.projects {
 			for _, env := range item.Environments {
@@ -522,6 +550,7 @@ func (w *Wizard) summary(step stage) (string, string) {
 				}
 			}
 		}
+		return "Environment", p.Environment
 	case capture:
 		if p.Capture {
 			return "Capture", "Include content"

@@ -58,7 +58,7 @@ func (p Plan) Validate(root string) error {
 		if err != nil {
 			return err
 		}
-		offset, line, err := insertion(raw, item.entry)
+		offset, line, err := insertion(raw, item.entry, p.workspaceName())
 		if err != nil {
 			return err
 		}
@@ -90,8 +90,8 @@ func (files Files) Apply(root string, p Plan) error {
 			return err
 		}
 	}
-	if err := ApplyImport(root, p.PythonEntry, p.PythonHash); err != nil {
+	if err := applyImport(root, p.PythonEntry, p.PythonHash, p.workspaceName()); err != nil {
 		return err
 	}
-	return ApplyImport(root, p.TypeScriptEntry, p.TypeScriptHash)
+	return applyImport(root, p.TypeScriptEntry, p.TypeScriptHash, p.workspaceName())
 }

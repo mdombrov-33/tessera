@@ -233,10 +233,20 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		}
 	}
 	name := filepath.Base(filepath.Dir(path))
-	guided := !opts.yes && !opts.manual && !opts.capture && opts.project == "" && opts.environment == ""
+	guided := !opts.yes
 	if !pending && guided {
 		d := setup.Discover(filepath.Dir(path))
 		d.Workspace, d.Installation, d.Origin, d.Fresh, d.Standalone = path, directory, origin, fresh, standalone
+		d.Initial = setup.Plan{Name: opts.project, Environment: opts.environment, Capture: opts.capture, Manual: opts.manual}
+		for _, project := range projects {
+			if project.Id == opts.project {
+				d.Initial.Name = name
+				d.Initial.Project = project.Id
+			}
+		}
+		if _, err := destination(projects, opts, name); err != nil {
+			return err
+		}
 		operation = "review"
 		var approved bool
 		plan, approved, err = ui.Choose(cmd, d, projects)
@@ -258,10 +268,7 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 		opts.project, opts.environment, opts.capture = plan.Project, plan.Environment, plan.Capture
 		name = plan.Name
 	} else if !pending {
-		plan, err = chooseIntegrations(cmd, filepath.Dir(path), opts)
-		if err != nil {
-			return err
-		}
+		plan = setup.Scripted(filepath.Dir(path), opts.manual)
 	}
 	request := saved.Request
 	if !pending {
@@ -278,7 +285,20 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	}
 	field(out, "Capture", mode)
 	if !guided && !pending {
-		if err := reviewIntegrations(cmd, plan, filepath.Dir(path)); err != nil {
+		d := setup.Discover(filepath.Dir(path))
+		d.Workspace = path
+		files, err := d.Review(plan)
+		if err != nil {
+			return err
+		}
+		for _, line := range files {
+			fmt.Fprintln(out, line)
+		}
+		if plan.Agents {
+			field(out, "OpenAI Agents", "Register a tracing processor alongside existing processors")
+		}
+		plan, err = d.Approve(plan)
+		if err != nil {
 			return err
 		}
 	}
@@ -287,16 +307,6 @@ func initializeApp(cmd *cobra.Command, check func(context.Context, string) (stri
 	}
 	if !opts.manual {
 		fmt.Fprintln(out, "Automatic capture supports non-streaming text calls to OpenAI, OpenRouter and Anthropic.")
-	}
-	if !opts.yes && !guided && !pending {
-		var approve bool
-		if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Connect this application?").Affirmative("Connect").Negative("Cancel").Value(&approve)); err != nil {
-			return err
-		}
-		if !approve {
-			fmt.Fprintln(out, "Canceled.")
-			return nil
-		}
 	}
 	operation = "validate"
 	if !pending {
@@ -498,7 +508,7 @@ func (c connection) files() (setup.Files, error) {
 		files = append(files, setup.File{Path: filepath.Join(c.Workspace, "trace.mjs"), Data: integration}, setup.File{Path: filepath.Join(c.Workspace, "trace.d.mts"), Data: declarations})
 	}
 	if c.Plan.Bun {
-		files = append(files, setup.File{Path: filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), Data: []byte("preload = [\"./tessera/trace.mjs\"]\n")})
+		files = append(files, setup.File{Path: filepath.Join(filepath.Dir(c.Workspace), "bunfig.toml"), Data: []byte(c.Plan.BunConfig())})
 	}
 	files = append(files, setup.File{Path: filepath.Join(c.Workspace, "connection.json"), Data: public})
 	return files, nil
@@ -508,11 +518,14 @@ func showConnection(cmd *cobra.Command, c connection) error {
 	out := cmd.OutOrStdout()
 	field(out, "Connection", "Verified")
 	field(out, "Explore", c.scope()+"/explore")
-	if c.Plan.Python && c.Plan.PythonEntry == "" {
-		field(out, "Python", "Add import tessera.trace to your entry point.")
+	if c.Plan.Manual {
+		field(out, "Instrumentation", "Use the explicit tracing API in "+filepath.Base(c.Workspace)+" for your requests.")
 	}
-	if c.Plan.TypeScript && !c.Automatic && c.Plan.TypeScriptEntry == "" {
-		field(out, "TypeScript", "Import ./tessera/trace.mjs from your entry point.")
+	if !c.Plan.Manual && c.Plan.Python && c.Plan.PythonEntry == "" {
+		field(out, "Python", "Add import "+filepath.Base(c.Workspace)+".trace to your entry point.")
+	}
+	if !c.Plan.Manual && c.Plan.TypeScript && !c.Automatic && c.Plan.TypeScriptEntry == "" {
+		field(out, "TypeScript", c.Plan.ManualTypeScript())
 	}
 	fmt.Fprintln(out, "Start your app as usual and make a supported model request.")
 	if yes, _ := cmd.Flags().GetBool("yes"); !yes {

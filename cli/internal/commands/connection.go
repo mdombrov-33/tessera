@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/mdombrov-33/tessera/cli/internal/api"
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
+	"github.com/mdombrov-33/tessera/cli/internal/setup"
 )
 
 type connection struct {
@@ -26,7 +27,7 @@ type connection struct {
 	Origin       string                `json:"origin"`
 	Installation string                `json:"installation"`
 	Automatic    bool                  `json:"automatic"`
-	Plan         integrationPlan       `json:"plan"`
+	Plan         setup.Plan            `json:"plan"`
 }
 
 var errWorkbench = errors.New("could not reach the local installation")
@@ -218,7 +219,7 @@ func saveConnection(c connection) error {
 	return os.Link(file.Name(), path)
 }
 
-func newConnection(directory, workspace, origin string, request api.ConnectionRequest, plan integrationPlan) (connection, error) {
+func newConnection(directory, workspace, origin string, request api.ConnectionRequest, plan setup.Plan) (connection, error) {
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return connection{}, err

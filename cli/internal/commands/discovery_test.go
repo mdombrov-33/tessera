@@ -2,9 +2,8 @@ package commands
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
+	"github.com/mdombrov-33/tessera/cli/internal/setup"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,11 +18,19 @@ func TestEntryEditPreservesChangesAndIsIdempotent(t *testing.T) {
 	if err := os.WriteFile(path, original, 0700); err != nil {
 		t.Fatal(err)
 	}
-	digest := fmt.Sprintf("%x", sha256.Sum256(original))
-	if err := applyImport(root, name, digest); err != nil {
+	d := setup.Discover(root)
+	plan := setup.Plan{Python: true, PythonEntry: name}
+	if _, err := d.Review(plan); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyImport(root, name, digest); err != nil {
+	approved, err := d.Approve(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (setup.Files{}).Apply(root, approved); err != nil {
+		t.Fatal(err)
+	}
+	if err := (setup.Files{}).Apply(root, approved); err != nil {
 		t.Fatal(err)
 	}
 	actual, err := os.ReadFile(path)
@@ -33,7 +40,7 @@ func TestEntryEditPreservesChangesAndIsIdempotent(t *testing.T) {
 	if err := os.WriteFile(path, []byte("changed"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyImport(root, name, digest); err == nil {
+	if err := (setup.Files{}).Apply(root, approved); err == nil {
 		t.Fatal("overwrote a concurrent edit")
 	}
 }
@@ -45,8 +52,8 @@ func TestMixedDiscoveryDoesNotExecuteApp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	plan, err := chooseIntegrations(nil, root, appOptions{yes: true})
-	if err != nil || !plan.Python || !plan.TypeScript || plan.TypeScriptEntry != "" || plan.PythonEntry != "" {
+	plan := setup.Scripted(root, false)
+	if !plan.Python || !plan.TypeScript || plan.TypeScriptEntry != "" || plan.PythonEntry != "" {
 		t.Fatal("unexpected mixed plan")
 	}
 }

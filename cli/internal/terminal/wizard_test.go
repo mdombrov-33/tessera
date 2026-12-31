@@ -132,3 +132,23 @@ func TestShortViewportKeepsFocusAndSidebar(t *testing.T) {
 		t.Fatal(view)
 	}
 }
+
+func TestFlaggedSetupKeepsChoicesWithoutGuessing(t *testing.T) {
+	d := setup.Discover(t.TempDir())
+	d.Initial = setup.Plan{Name: "orders", Environment: "Sandbox", Capture: true, Manual: true}
+	w := terminal.New(d, nil)
+	press(w, tea.KeyEnter)
+	if !strings.Contains(ansi.Strip(w.View().Content), "Select a language") {
+		t.Fatal(w.View().Content)
+	}
+	press(w, tea.KeySpace, tea.KeyEnter, tea.KeyEnter, tea.KeyEnter, tea.KeyEnter, tea.KeyEnter)
+	view := ansi.Strip(w.View().Content)
+	if !strings.Contains(view, "Sandbox") || !strings.Contains(view, "Include content") {
+		t.Fatal(view)
+	}
+	press(w, tea.KeyEnter)
+	p, ok := w.Result()
+	if !ok || !p.Python || p.TypeScript || !p.Manual || p.Name != "orders" || p.Environment != "Sandbox" || !p.Capture {
+		t.Fatalf("approved %v plan %+v", ok, p)
+	}
+}

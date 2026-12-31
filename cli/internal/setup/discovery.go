@@ -90,7 +90,7 @@ func candidate(root, name string, python bool) Candidate {
 	evidence := "Common entry point"
 	raw, err := source(root, name, python)
 	if err == nil {
-		_, _, err = insertion(raw, name)
+		_, _, err = insertion(raw, name, "tessera")
 	}
 	if err != nil {
 		evidence = err.Error()
@@ -130,11 +130,11 @@ func source(root, name string, python bool) ([]byte, error) {
 	return raw, nil
 }
 
-func importLine(entry string) string {
+func importLine(entry, workspace string) string {
 	if strings.HasSuffix(entry, ".py") {
-		return "import tessera.trace"
+		return "import " + workspace + ".trace"
 	}
-	relative, _ := filepath.Rel(filepath.Dir(entry), "tessera/trace.mjs")
+	relative, _ := filepath.Rel(filepath.Dir(entry), filepath.Join(workspace, "trace.mjs"))
 	path := filepath.ToSlash(relative)
 	if !strings.HasPrefix(path, "../") {
 		path = "./" + path
@@ -142,7 +142,7 @@ func importLine(entry string) string {
 	return "import " + strconv.Quote(path) + ";"
 }
 
-func insertion(raw []byte, entry string) (int, string, error) {
+func insertion(raw []byte, entry, workspace string) (int, string, error) {
 	original := string(raw)
 	offset := 0
 	if strings.HasPrefix(original, "#!") {
@@ -151,9 +151,9 @@ func insertion(raw []byte, entry string) (int, string, error) {
 			return 0, "", errors.New("Entry contains only a shebang")
 		}
 	}
-	line := importLine(entry) + "\n"
+	line := importLine(entry, workspace) + "\n"
 	if strings.Contains(original, "\r\n") {
-		line = importLine(entry) + "\r\n"
+		line = importLine(entry, workspace) + "\r\n"
 	}
 	body := original[offset:]
 	if strings.HasPrefix(body, line) {
@@ -175,7 +175,7 @@ func insertion(raw []byte, entry string) (int, string, error) {
 	return offset, line, nil
 }
 
-func ApplyImport(root, entry, digest string) error {
+func applyImport(root, entry, digest, workspace string) error {
 	if entry == "" {
 		return nil
 	}
@@ -185,7 +185,7 @@ func ApplyImport(root, entry, digest string) error {
 		return err
 	}
 	original := string(raw)
-	offset, line, err := insertion(raw, entry)
+	offset, line, err := insertion(raw, entry, workspace)
 	if err != nil {
 		return err
 	}
