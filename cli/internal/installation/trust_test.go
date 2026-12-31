@@ -2,12 +2,15 @@ package installation
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMacBrowserTrustPolicy(t *testing.T) {
@@ -139,13 +143,35 @@ func TestBrowserEndpointRequiresExactStandaloneLeaf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	leaf := cert.Leaf
+	expired := *leaf
+	expired.NotBefore = time.Now().Add(-48 * time.Hour)
+	expired.NotAfter = time.Now().Add(-24 * time.Hour)
+	other := *leaf
+	other.DNSNames = []string{"example.invalid"}
+	issued := *leaf
+	issued.Subject.CommonName = "Issued by the localhost leaf"
+	issued.RawSubject = nil
+	issued.SerialNumber = big.NewInt(42)
+	issue := func(template, parent *x509.Certificate) []byte {
+		der, err := x509.CreateCertificate(rand.Reader, template, parent, leaf.PublicKey, cert.PrivateKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der
+	}
 	for _, test := range []struct {
 		name  string
 		chain [][]byte
+		pin   []byte
 		want  bool
 	}{
-		{"exact", cert.Certificate, true},
-		{"extra certificate", [][]byte{cert.Certificate[0], cert.Certificate[0]}, false},
+		{"exact", cert.Certificate, leaf.Raw, true},
+		{"extra certificate", [][]byte{leaf.Raw, leaf.Raw}, leaf.Raw, false},
+		{"wrong leaf", [][]byte{issue(leaf, leaf)}, leaf.Raw, false},
+		{"issued by non-CA", [][]byte{issue(&issued, leaf), leaf.Raw}, leaf.Raw, false},
+		{"expired", [][]byte{issue(&expired, &expired)}, nil, false},
+		{"wrong hostname", [][]byte{issue(&other, &other)}, nil, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +179,14 @@ func TestBrowserEndpointRequiresExactStandaloneLeaf(t *testing.T) {
 			}))
 			served := cert
 			served.Certificate = test.chain
+			served.Leaf = nil
+			pin := test.pin
+			if pin == nil {
+				pin = served.Certificate[0]
+			}
+			if err := os.WriteFile(filepath.Join(dir, localCAFile), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pin}), 0600); err != nil {
+				t.Fatal(err)
+			}
 			server.TLS = &tls.Config{Certificates: []tls.Certificate{served}}
 			server.StartTLS()
 			defer server.Close()
