@@ -19,6 +19,8 @@ import (
 )
 
 const launcherPackage = "github.com/mdombrov-33/tessera/internal/launcher"
+const fixtureVersion = "v0.1.0-alpha.2"
+const fixtureRevision = "f8cfbf3423135cb378db2722ac8659d3aef07023"
 
 func fixtureLauncher(t *testing.T, server *httptest.Server, binary []byte) func(...string) *exec.Cmd {
 	t.Helper()
@@ -64,7 +66,7 @@ func fixture(t *testing.T) (string, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset := "tessera_0.1.0-alpha.2_" + runtime.GOOS + "_" + runtime.GOARCH + "_standalone"
+	asset := "tessera_" + fixtureVersion[1:] + "_" + runtime.GOOS + "_" + runtime.GOARCH + "_standalone"
 	if runtime.GOOS == "windows" {
 		asset += ".exe"
 	}
@@ -73,10 +75,15 @@ func fixture(t *testing.T) (string, []byte) {
 
 func release(t *testing.T, serveBinary http.HandlerFunc, asset string, binary []byte) *httptest.Server {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/runtime-v0.1.0-alpha.2/tessera_0.1.0-alpha.2_checksums.txt", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "%x  other.zip\n%x  %s\n", sha256.Sum256(nil), sha256.Sum256(binary), asset)
+	base := "/runtime-" + fixtureVersion + "/"
+	record := fmt.Sprintf(`{"version":"%s","revision":"%s"}`, fixtureVersion, fixtureRevision)
+	mux.HandleFunc(base+"provenance.json", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, record)
 	})
-	mux.HandleFunc("/runtime-v0.1.0-alpha.2/"+asset, serveBinary)
+	mux.HandleFunc(base+"tessera_"+fixtureVersion[1:]+"_checksums.txt", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%x  provenance.json\n%x  %s\n", sha256.Sum256([]byte(record)), sha256.Sum256(binary), asset)
+	})
+	mux.HandleFunc(base+asset, serveBinary)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return server
@@ -160,13 +167,13 @@ func TestReleaseProvenance(t *testing.T) {
 	var revision atomic.Value
 	revision.Store("invalid")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		record := fmt.Sprintf(`{"version":"v0.1.0-alpha.2","revision":"%s"}`, revision.Load())
+		record := fmt.Sprintf(`{"version":"%s","revision":"%s"}`, fixtureVersion, revision.Load())
 		switch filepath.Base(r.URL.Path) {
 		case asset:
 			w.Write(binary)
 		case "provenance.json":
 			fmt.Fprint(w, record)
-		case "tessera_0.1.0-alpha.2_checksums.txt":
+		case "tessera_" + fixtureVersion[1:] + "_checksums.txt":
 			fmt.Fprintf(w, "%x  provenance.json\n%x  %s\n", sha256.Sum256([]byte(record)), sha256.Sum256(binary), asset)
 		default:
 			http.NotFound(w, r)
@@ -182,7 +189,7 @@ func TestReleaseProvenance(t *testing.T) {
 	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "provenance") {
 		t.Fatalf("%v %s", err, out)
 	}
-	revision.Store("f8cfbf3423135cb378db2722ac8659d3aef07023")
+	revision.Store(fixtureRevision)
 	for i := 0; i < 2; i++ {
 		cmd := run("up")
 		if out, err := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 23 {
@@ -215,7 +222,7 @@ func TestModuleLauncherVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := cmd.CombinedOutput()
-	if err != nil || string(out) != "tessera launcher "+info.Main.Version+" (runtime v0.1.0-alpha.2)\n" {
+	if err != nil || string(out) != "tessera launcher "+info.Main.Version+" (runtime "+fixtureVersion+")\n" {
 		t.Fatalf("%v %s", err, out)
 	}
 }
