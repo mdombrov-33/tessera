@@ -14,7 +14,8 @@ class RuntimePins(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[1]
         self.assertIn(
-            f'const runtimeVersion = "{RUNTIME}"', (root / "release.go").read_text()
+            f'const runtimeVersion = "{RUNTIME}"',
+            (root / "internal/launcher/release.go").read_text(),
         )
         escaped = RUNTIME.replace(".", r"\.")
         self.assertIn(

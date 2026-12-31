@@ -1,4 +1,4 @@
-package main_test
+package launcher_test
 
 import (
 	"crypto/sha256"
@@ -16,16 +16,18 @@ import (
 	"time"
 )
 
+const launcherPackage = "github.com/mdombrov-33/tessera/internal/launcher"
+
 func fixtureLauncher(t *testing.T, server *httptest.Server, binary []byte) func(...string) *exec.Cmd {
 	t.Helper()
-	return buildLauncher(t, fmt.Sprintf("-X main.releases=%s -X main.digest_%s_%s=%x", server.URL, runtime.GOOS, runtime.GOARCH, sha256.Sum256(binary)))
+	return buildLauncher(t, fmt.Sprintf("-X "+launcherPackage+".releases=%s -X "+launcherPackage+".digest_%s_%s=%x", server.URL, runtime.GOOS, runtime.GOARCH, sha256.Sum256(binary)))
 }
 
 func buildLauncher(t *testing.T, flags string) func(...string) *exec.Cmd {
 	t.Helper()
 	home := t.TempDir()
 	path := filepath.Join(home, "tessera.exe")
-	if out, err := exec.Command("go", "build", "-ldflags", flags, "-o", path, ".").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-ldflags", flags, "-o", path, "github.com/mdombrov-33/tessera").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
 	return func(args ...string) *exec.Cmd {
@@ -37,7 +39,7 @@ func buildLauncher(t *testing.T, flags string) func(...string) *exec.Cmd {
 }
 
 func TestOfflineDiscovery(t *testing.T) {
-	run := buildLauncher(t, "-X main.releases=http://127.0.0.1:1")
+	run := buildLauncher(t, "-X "+launcherPackage+".releases=http://127.0.0.1:1")
 	for _, command := range []string{"init", "up", "status", "doctor", "open", "down", "run", "disconnect"} {
 		out, err := run(command, "--help").CombinedOutput()
 		if err != nil || !strings.Contains(string(out), "Usage: tessera "+command) {
@@ -175,7 +177,7 @@ func TestConcurrentInitializations(t *testing.T) {
 }
 
 func TestModuleLauncherVersion(t *testing.T) {
-	run := buildLauncher(t, "-X main.releases=http://127.0.0.1:1")
+	run := buildLauncher(t, "-X "+launcherPackage+".releases=http://127.0.0.1:1")
 	cmd := run("--version")
 	info, err := buildinfo.ReadFile(cmd.Path)
 	if err != nil {
@@ -190,7 +192,7 @@ func TestModuleLauncherVersion(t *testing.T) {
 func TestModuleLauncherRejectsSubstitutedRelease(t *testing.T) {
 	asset, binary := fixture(t)
 	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
-	run := buildLauncher(t, "-X main.releases="+server.URL)
+	run := buildLauncher(t, "-X "+launcherPackage+".releases="+server.URL)
 	if out, err := run("up").CombinedOutput(); err == nil || !strings.Contains(string(out), "checksum mismatch for "+asset) {
 		t.Fatalf("accepted substituted binary and matching manifest: %v %s", err, out)
 	}
@@ -199,7 +201,7 @@ func TestModuleLauncherRejectsSubstitutedRelease(t *testing.T) {
 func TestModuleLauncherRejectsSubstitutedCache(t *testing.T) {
 	asset, binary := fixture(t)
 	server := release(t, func(w http.ResponseWriter, r *http.Request) { w.Write(binary) }, asset, binary)
-	flags := "-X main.releases=" + server.URL
+	flags := "-X " + launcherPackage + ".releases=" + server.URL
 	// Seed the shared cache through a fixture build pinning different bytes.
 	seed := fixtureLauncher(t, server, binary)("up")
 	if out, err := seed.CombinedOutput(); seed.ProcessState.ExitCode() != 23 {

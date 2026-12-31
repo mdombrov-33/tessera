@@ -24,7 +24,7 @@ release-go:
 	@python3 -c 'import os,re,sys; sys.exit(0 if re.fullmatch(r"v0\.1\.0-alpha\.2\.go\.[1-9][0-9]*",os.environ["VERSION"]) else "Use VERSION=v0.1.0-alpha.2.go.1")'
 	$(check_revision)
 	@sh scripts/verified_dev_run.sh "$$(git rev-parse HEAD)"
-	@TESSERA_CHECK_PUBLIC_RUNTIME=1 go test -count=1 -run '^TestPublishedRuntime$$' .
+	@TESSERA_CHECK_PUBLIC_RUNTIME=1 go test -count=1 -run '^TestPublishedRuntime$$' ./internal/launcher
 	$(call push_tag)
 
 release:
