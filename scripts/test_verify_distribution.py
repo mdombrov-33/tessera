@@ -17,13 +17,12 @@ class RuntimePins(unittest.TestCase):
             f'const runtimeVersion = "{RUNTIME}"',
             (root / "internal/launcher/release.go").read_text(),
         )
-        escaped = RUNTIME.replace(".", r"\.")
         self.assertIn(
-            f're.fullmatch(r"{escaped}\\.go\\.[1-9][0-9]*"',
+            "python3 scripts/release_alpha.py",
             (root / "Makefile").read_text(),
         )
         self.assertIn(
-            f'tags: ["{RUNTIME}.go.[1-9]*"]',
+            'tags: ["v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+.go.[1-9]*"]',
             (root / ".github/workflows/verify-distribution.yml").read_text(),
         )
 
@@ -69,7 +68,7 @@ class Verification(unittest.TestCase):
                 test "$2" = 'github.com/mdombrov-33/tessera@latest' || exit 1
                 mkdir -p "$GOBIN"
                 echo '#!/bin/sh
-echo "tessera launcher {tag} (runtime v0.1.0-alpha.3)"' > "$GOBIN/tessera"
+echo "tessera launcher {tag} (runtime v0.1.0-alpha.999999)"' > "$GOBIN/tessera"
                 chmod +x "$GOBIN/tessera";;
             version) echo 'mod github.com/mdombrov-33/tessera {tag}' ;;
             *) exit 1;; esac""",

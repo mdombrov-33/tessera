@@ -2,7 +2,7 @@ name: Verify public Go launcher
 
 on:
   push:
-    tags: ["v0.1.0-alpha.2.go.[1-9]*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+.go.[1-9]*"]
   workflow_dispatch:
     inputs:
       tag:
