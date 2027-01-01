@@ -1,6 +1,7 @@
 package installation
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -9,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 // VerifyBrowserEndpoint checks the live service against the saved certificate.
@@ -17,49 +17,45 @@ func VerifyBrowserEndpoint(ctx context.Context, directory string, port int) bool
 	return checkWorkbench(ctx, directory, port)
 }
 
-// BrowserTrust returns the certificate and a description of the current user's
-// trust store. The caller must obtain consent before calling the returned function.
-func BrowserTrust(directory string, port int) (string, string, func(context.Context) error, error) {
+type BrowserTrustReview struct {
+	IsCA        bool
+	Path        string
+	Store       string
+	Fingerprint string
+	Scope       string
+	Approve     func(context.Context) error
+}
+
+// ReviewBrowserTrust binds the displayed details to the certificate used after consent.
+func ReviewBrowserTrust(ctx context.Context, directory string, port int) (BrowserTrustReview, error) {
 	path := filepath.Join(directory, localCAFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", "", nil, err
+		return BrowserTrustReview{}, err
 	}
 	root, err := installationCertificate(directory, data)
 	if err != nil {
-		return "", "", nil, err
+		return BrowserTrustReview{}, err
 	}
 	digest := sha256.Sum256(root.Raw)
-	var store string
+	review := BrowserTrustReview{IsCA: root.IsCA, Path: path, Fingerprint: fmt.Sprintf("%X", digest)}
 	var install func(context.Context, string) error
 	switch runtime.GOOS {
 	case "darwin":
-		store = "your macOS user keychain"
+		review.Store = "default macOS user keychain"
+		if root.IsCA {
+			if _, err := macBrowserTrust(ctx, root, macSecurity); err != nil {
+				return BrowserTrustReview{}, err
+			}
+			review.Scope = "SSL for the installation CA and certificates it signs."
+		} else {
+			review.Scope = "SSL for this certificate without a hostname policy. The certificate covers only localhost."
+		}
 		install = func(ctx context.Context, path string) error {
-			const security = "/usr/bin/security"
-			result, err := exec.CommandContext(ctx, security, "default-keychain", "-d", "user").Output()
-			if err != nil {
-				return fmt.Errorf("find the default user keychain: %w", err)
-			}
-			keychain := strings.Trim(strings.TrimSpace(string(result)), `"`)
-			if !filepath.IsAbs(keychain) {
-				return errors.New("macOS did not return a default user keychain path")
-			}
-			args := []string{"add-trusted-cert", "-r", "trustRoot", "-p", "ssl"}
-			if !root.IsCA {
-				args = append(args, "-s", "localhost")
-			}
-			if err := runTrustTool(ctx, security, append(args, "-k", keychain, path)...); err != nil {
-				return err
-			}
-			url := fmt.Sprintf("https://localhost:%d", port)
-			if err := runTrustTool(ctx, security, "verify-cert", url); err != nil {
-				return fmt.Errorf("macOS could not verify the live Tessera certificate: %w", err)
-			}
-			return nil
+			return installMacTrust(ctx, root, path, port, macSecurity)
 		}
 	case "windows":
-		store = "your Windows user certificate store"
+		review.Store = "your Windows user certificate store"
 		install = func(ctx context.Context, path string) error {
 			storeName := "TrustedPeople"
 			if root.IsCA {
@@ -68,7 +64,7 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			return runTrustTool(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "certutil.exe"), "-user", "-addstore", storeName, path)
 		}
 	case "linux":
-		store = "your Chromium certificate store"
+		review.Store = "your Chromium certificate store"
 		install = func(ctx context.Context, path string) error {
 			trust := "P,,"
 			if root.IsCA {
@@ -77,10 +73,14 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 			return installNSS(ctx, path, fmt.Sprintf("Tessera Local HTTPS %x", digest[:8]), trust)
 		}
 	default:
-		return "", "", nil, errors.New("automatic browser trust is unavailable on this platform")
+		return BrowserTrustReview{}, errors.New("automatic browser trust is unavailable on this platform")
 	}
-	return path, store, func(ctx context.Context) error {
-		if !checkWorkbench(ctx, directory, port) {
+	review.Approve = func(ctx context.Context) error {
+		current, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, data) {
+			return errors.New("the local certificate changed since review")
+		}
+		if !checkPinnedWorkbench(ctx, port, root) {
 			return errors.New("could not verify the pinned local service")
 		}
 		// Never pass a replaceable certificate path to the trust tool after consent.
@@ -96,11 +96,16 @@ func BrowserTrust(directory string, port int) (string, string, func(context.Cont
 		if err := install(ctx, file.Name()); err != nil {
 			return err
 		}
-		if !checkWorkbench(ctx, directory, port) {
+		if !checkPinnedWorkbench(ctx, port, root) {
 			return errors.New("could not verify the live HTTPS service after updating trust")
 		}
+		current, err = os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, data) {
+			return errors.New("the local certificate changed during trust setup")
+		}
 		return nil
-	}, nil
+	}
+	return review, nil
 }
 
 // BrowserTrusted checks the actual user trust policy, including expiration.
@@ -108,8 +113,20 @@ func BrowserTrusted(ctx context.Context, directory string) bool {
 	if runtime.GOOS != "darwin" || !Standalone(directory) {
 		return false
 	}
-	return exec.CommandContext(ctx, "/usr/bin/security", "verify-cert", "-c",
-		filepath.Join(directory, localCAFile), "-p", "ssl", "-n", "localhost", "-L").Run() == nil
+	path := filepath.Join(directory, localCAFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	leaf, err := installationCertificate(directory, data)
+	if err != nil || leaf.IsCA {
+		return false
+	}
+	trusted, err := macBrowserTrust(ctx, leaf, macSecurity)
+	if err != nil || !trusted {
+		return false
+	}
+	return exec.CommandContext(ctx, security, "verify-cert", "-c", path, "-p", "ssl", "-n", "localhost", "-L").Run() == nil
 }
 
 func installNSS(ctx context.Context, path, nickname, trust string) error {
