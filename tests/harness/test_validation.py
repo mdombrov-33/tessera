@@ -1,4 +1,5 @@
 import copy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,6 +96,17 @@ class RegistryTests(unittest.TestCase):
 
 
 class DocTests(unittest.TestCase):
+    def test_missing_component_guide_fails_harness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                [sys.executable, ROOT / "scripts/check_harness.py", "--root", directory],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(1, result.returncode)
+            self.assertIn("Missing cli/AGENTS.md", result.stderr)
+            self.assertIn("Missing harness/handoff.md", result.stderr)
+
     def test_valid_links(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

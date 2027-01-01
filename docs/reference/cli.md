@@ -14,11 +14,11 @@ tessera --version
 tessera --help
 ```
 
-Compare the version with the published launcher tag (`v0.1.0-alpha.3.go.1`). The first operational command downloads the matching alpha.2 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download.
+Compare the version with the published launcher tag (`v0.1.0-alpha.3.go.1`). The first operational command downloads the matching alpha.3 runtime for macOS or Linux on ARM64 or AMD64, or Windows x64. The launcher verifies its SHA-256 against an embedded digest before use. Allow network access and disk space for the initial download.
 
 ### Download the standalone executable
 
-No Go toolchain is required. For alpha.2, open `runtime-v0.1.0-alpha.3` in [GitHub Releases](https://github.com/mdombrov-33/tessera/releases/tag/runtime-v0.1.0-alpha.3).
+No Go toolchain is required. Open [runtime-v0.1.0-alpha.3 on GitHub Releases](https://github.com/mdombrov-33/tessera/releases/tag/runtime-v0.1.0-alpha.3).
 
 1. Download `tessera_0.1.0-alpha.3_checksums.txt` and the matching `tessera_0.1.0-alpha.3_<target>_standalone` executable. Use `darwin_arm64` (Apple Silicon), `darwin_amd64` (Intel Mac), `linux_arm64`, `linux_amd64` or `windows_amd64` (x64, filename ends in `.exe`).
 2. Before running it, replace `FILE` with the downloaded filename in `shasum -a 256 FILE` (macOS), `sha256sum FILE` (Linux) or `Get-FileHash FILE -Algorithm SHA256` (PowerShell). Stop unless the hash matches the single entry for that filename.
@@ -27,7 +27,7 @@ No Go toolchain is required. For alpha.2, open `runtime-v0.1.0-alpha.3` in [GitH
 
 ### Inspect your first request
 
-Run `tessera init`. Confirm Python, TypeScript or both and the entry points. Choose metadata or approved content capture and review the proposed files before connecting. Approve localhost certificate trust only for your own installation. Linux Chromium trust needs NSS `certutil`. Complete the one-use browser login and check the selected project and environment.
+In alpha.3, interactive setup can continue into browser authorization. Run `tessera init` from your app directory. Confirm Python, TypeScript or both and the entry points. Choose metadata or approved content capture and review the proposed files before connecting. Approve localhost certificate trust only for your own installation. Linux Chromium trust needs NSS `certutil`. Complete the one-use browser login and check the selected project and environment.
 
 Start your app normally and send a supported request. Find its trace in Explore, then inspect the captured evidence in Analyze. Missing evidence remains unassessed. If the browser failed to open, retry with `tessera open`. Use `tessera status` for service state and `tessera doctor` to check delivery after sending a request.
 
@@ -57,6 +57,12 @@ with trace.step("Check delivery", input={"parcel": "A42"}) as (span_id, fields):
 trace.send("Where is my parcel?", reply)
 ```
 
+### Browser trust and recovery
+
+The personal runtime requests consent for its localhost server certificate in the current user’s store. Check the installation and store before approving. macOS uses the default user keychain, Windows the current user’s Trusted People store and Linux Chromium the NSS database. Other profiles can use different stores.
+
+If trust is skipped or the browser warns, check the installation with `tessera status` and retry `tessera open` from the connected app. Check the active profile and certificate against the installation. A healthy service alone establishes no browser acceptance. Keep certificate validation enabled and preserve unrelated entries. Use `tessera open --print` to inspect the link without launching a browser.
+
 ## Compose for contributors and existing deployments
 
 The following commands use the separate CLI built from `cli/`. The personal Go launcher manages the standalone runtime.
@@ -72,6 +78,8 @@ The installation directory keeps a copy of the public CA as `local-ca.crt`. Keep
 For non-interactive testing, `init --yes` reads `TESSERA_OWNER_PASSWORD` from its environment and uses `owner` as the account name. The password must have 12–1024 characters and no line breaks. Supply it through a protected environment, not a command-line argument or committed file. If startup fails after all setup files are created, rerunning `init` with the same workspace and installation paths resumes the installation; if the owner already exists, its password must match. To replace a forgotten password, rerun interactive setup with the same paths and `--reset-owner-password`. This signs out the owner’s existing sessions and preserves the project and database. Incomplete file creation is reported and requires inspection; existing files are not overwritten.
 
 ## Initialize from an application repository
+
+These examples continue the Compose CLI instructions above.
 
 Run `tessera init` from the application root. The CLI creates or reuses a local installation, signs in as the owner, and offers a new project named after the directory with a Development environment. For an existing installation, choose an available project and environment or create new ones. Review the workspace, installation, capture mode and files before confirming. A new environment starts with metadata only unless you explicitly enable content. An existing environment must already allow content before the CLI can collect it.
 

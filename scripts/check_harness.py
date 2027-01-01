@@ -158,7 +158,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     root = parser.parse_args().root.resolve()
-    required = ("AGENTS.md", "ARCHITECTURE.md", "README.md", "Justfile", "LICENSE", "docs/README.md", "docs/GLOSSARY.md", "harness/features.json", "harness/features.schema.json", "harness/progress.md", "harness/handoff.md")
+    required = (
+        "AGENTS.md",
+        "backend/AGENTS.md",
+        "cli/AGENTS.md",
+        "frontend/AGENTS.md",
+        "PRODUCT.md",
+        "ARCHITECTURE.md",
+        "README.md",
+        "Justfile",
+        "LICENSE",
+        "docs/README.md",
+        "docs/GLOSSARY.md",
+        "docs/reference/cli.md",
+        "docs/deployment/releases.md",
+        "cli/README.md",
+        "harness/features.json",
+        "harness/features.schema.json",
+        "harness/handoff.md",
+    )
     errors = [f"Missing {path}" for path in required if not (root / path).is_file()]
     if errors:
         print("\n".join(errors), file=sys.stderr)

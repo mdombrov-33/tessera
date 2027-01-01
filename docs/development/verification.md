@@ -1,27 +1,43 @@
 # Verification and bootstrap
 
-The repository has working harness validation and
-an initial Python backend with a FastAPI application,
-a liveness endpoint, unit tests and architecture tests.
+Run `just doctor` to inspect tools. See the [toolchain](toolchain.md) for runtime
+requirements. From the repository root, install locked dependencies and the Go linter.
 
-Additional verification gates are introduced alongside
-the corresponding implementation.
+```sh
+uv sync --directory backend --locked
+bun install --cwd frontend --frozen-lockfile
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+```
 
-## Current commands
+Add the Go binary directory to your PATH. Run `just check` or `make check`.
+Both run the same two groups as CI on pushes to main and dev and on pull requests.
 
-Prerequisites: Python 3.10+ for harness scripts; Just optional for convenience. From repository root:
+| Command | Coverage |
+| --- | --- |
+| `just check-project` | Harness, launcher, CLI, API contracts and frontend |
+| `just check-backend` | Ruff, strict mypy and pytest, including architecture tests |
+| `just check-harness` | Registry, dependencies and documentation links |
+| `just test-harness` | Harness unit tests |
+| `just check-launcher` | Root Go module and Python distribution and recovery tests |
+| `just check-cli` | Go module under `cli/` |
+| `just check-architecture` | Backend architecture tests alone, including domain repository ownership |
+| `just check-contracts` | Frontend and Go client drift |
+| `just lint-frontend` | Biome formatting, lint and import organization |
+| `just test-frontend` | Vitest |
+| `just build-frontend` | TypeScript and Vite production build |
 
-| Operation                                     | Direct command                                                                         | Just equivalent      |
-| --------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------- |
-| Inspect prerequisites                         | `python3 scripts/doctor.py`                                                            | `just doctor`        |
-| Validate registry, dependencies and doc links | `python3 scripts/check_harness.py`                                                     | `just check-harness` |
-| Run harness unit tests                        | `python3 -m unittest discover -s tests/harness -v`                                     | `just test-harness`  |
-| List feature state and ready slices           | `python3 scripts/feature_status.py`                                                    | `just status`        |
-| Show current and dependency-ready features    | `python3 scripts/feature_status.py next`                                               | `just next`          |
-| Show one feature's requirements               | `python3 scripts/feature_status.py feature FND-002`                                    | `just feature FND-002` |
-| Run baseline checks                            | See backend and workbench commands below in addition to the harness commands above     | `just check`         |
+Both Go checks run golangci-lint with gofmt, compiler directive validation,
+TODO and FIXME detection, ineffective assignment and unused code checks,
+and Staticcheck's SA rules. Each runs `go vet ./...` and `go test ./...` in
+its module. Launcher tests require temporary loopback listeners.
 
-`./scripts/bootstrap.sh` is a non-installing baseline check; it does not install dependencies, modify Git, start Docker or fetch network content. Doctor distinguishes required scaffold tooling from future prerequisites. `--strict` requires all listed developer tools and a working Docker Compose command; full project runtime versions are to be pinned during M01. GitHub Actions runs current harness checks with no provider credentials.
+Biome discovers JavaScript, TypeScript and CSS throughout `frontend/`,
+including tests and configuration scripts. It honors Git ignores and excludes
+build output and the generated `src/api/schema.ts`.
+
+CI also runs PostgreSQL integration and the personal runtime workflow.
+Run applicable browser and packaged deployment checks separately. Record
+skips and failures alongside passing results. Human acceptance remains separate.
 
 ## Backend commands
 
@@ -35,15 +51,6 @@ Run from the repository root.
 | `just test-backend`      | Run backend unit and architecture tests          |
 | `just check-backend`     | Run all backend quality checks                   |
 | `just dev-backend`       | Start the local HTTP application                 |
-
-The `just check` command includes both harness and
-backend verification.
-
-GitHub Actions runs the harness and Go CLI checks and tests, frontend lint, tests and build,
-API contract drift check, backend quality checks, and PostgreSQL integration
-tests on pushes and pull requests. Browser and packaged deployment smoke tests
-remain separate and must be run when applicable; a green CI run does not imply
-those checks or human acceptance were completed.
 
 ## Development PostgreSQL
 
@@ -102,28 +109,28 @@ Run `python3 scripts/smoke_compose_direct.py --image tessera:local` to test a fr
 
 To exercise a particular variant of a local multi-platform candidate, pass `--platform linux/arm64` or `--platform linux/amd64`. The smoke checks the architecture inside the running application container. Record whether the platform ran natively or under emulation.
 
-The generated types cover a combined personal/shared OpenAPI contract. `just check-contracts` regenerates the types in a temporary directory and fails if they differ from the committed frontend types; it is also part of `just check`. It requires the installed backend and frontend dependencies. To regenerate the checked-in types, run `backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json` from the repository root, then `bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts` from `frontend`.
+## API contract drift
 
-## Planned checks, activate only with real implementation
+`just check-contracts` regenerates both clients in temporary directories and
+compares them with the committed files. The frontend uses the combined
+personal and shared OpenAPI contract. The Go client uses the CLI identity
+subset. Format the backend contracts first and regenerate the affected client.
 
-| Gate                                                  | Required behavior when introduced                                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| `just setup`, `just dev`                              | Repeatable dependency setup and native hot reload                        |
-| `just test`, `just test-e2e`                          | Real domain and browser checks; no empty passing placeholder             |
-| `just check-architecture`                             | Enforce actual dependency boundaries; verify violations are detected     |
-| `just build`, `just smoke`                            | Package build and installation smoke                                    |
-
-Tests should cover statistical validity, trace ingestion duplicates/late data, durable task recovery, authorization and erasure, UI review workflows and contract conformance; use deterministic providers in routine CI. Relevant release smoke/security/recovery checks must precede each public release. Do not rely on broad coverage percentage as a proxy for meaningful tests.
-
-## M00 acceptance
-
-Review the scaffold, initialize Git, select compatible tool versions and verify local commands. Record the real results in the active plan. Pin Python/Node-compatible/Bun/Go/PostgreSQL and dependencies as each implementation project begins. Do not claim application readiness from harness checks. See [quality](quality.md), [roadmap](roadmap.md).
-
-## CLI identity client
-
-Regenerate the Go client from the identity subset of the combined API. Use the pinned generator and format the authoritative Python contracts before generation.
+For frontend types, run the following from the root.
 
 ```sh
-backend/.venv/bin/python scripts/generate_personal_openapi.py --cli > /private/tmp/tessera-identity.json
-go -C cli run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1 -generate types,client -include-operation-ids signIn,signOut,listProjects,connectApplication,revokeCredential,checkConnection -package api -o internal/api/client.gen.go /private/tmp/tessera-identity.json
+backend/.venv/bin/python scripts/generate_personal_openapi.py > /private/tmp/tessera-openapi.json
+(cd frontend && bunx openapi-typescript /private/tmp/tessera-openapi.json -o src/api/schema.ts)
 ```
+
+For the Go client, run this from the root.
+
+```sh
+backend/.venv/bin/python scripts/check_cli_contract.py --write
+```
+
+Run `just check-contracts` again and review the generated diff.
+
+## Release checks
+
+Tests should cover statistical validity, trace ingestion duplicates/late data, durable task recovery, authorization and erasure, UI review workflows and contract conformance; use deterministic providers in routine CI. Relevant release smoke/security/recovery checks must precede each public release. Do not rely on broad coverage percentage as a proxy for meaningful tests.

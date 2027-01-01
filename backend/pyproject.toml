@@ -46,6 +46,8 @@ select = [
     "I",    # Import sorting
     "UP",   # Modern Python syntax
     "B",    # flake8-bugbear
+    "ERA001",  # Commented-out code
+    "FIX002",  # TODO comments
 ]
 
 [tool.ruff.format]

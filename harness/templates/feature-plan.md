@@ -1,6 +1,12 @@
 # FEATURE-ID — Title
 
-Status: planned | in-progress | paused | blocked | verified
+Use the registry for status and dependencies.
+
+## Current work
+
+- **Scope** — agreed slice and issue.
+- **Blockers** — unresolved dependencies, checks and decisions.
+- **Next action** — the first concrete step on resumption.
 
 ## Goal and references
 
@@ -24,8 +30,4 @@ Exact commands and relevant manual review steps. Distinguish required checks, op
 
 ## Evidence and review
 
-Record commands actually run, outcomes, evidence references, limitations, reviewer decision and checkpoint when available. Pending evidence is not a pass.
-
-## Next action
-
-Explicit remaining action or completion/handoff.
+Date each entry. Record commands actually run, outcomes, evidence references, limitations, reviewer decision and checkpoint when available. Pending evidence is not a pass.

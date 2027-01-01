@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "biome check src/App.tsx src/App.test.tsx src/main.tsx src/app src/components src/features src/lib src/index.css vite.config.ts playwright.config.ts tests/workbench.spec.ts e2e-shared",
+    "lint": "biome check .",
     "preview": "vite preview",
     "test": "vitest run src",
     "test:e2e": "playwright test"

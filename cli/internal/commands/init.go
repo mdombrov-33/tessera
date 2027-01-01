@@ -92,8 +92,7 @@ func initCommand(check func(context.Context, string) (string, error), start func
 			if err != nil {
 				return fmt.Errorf("setup prerequisites: %w", err)
 			}
-			path := directory
-			installationPath := installationDir
+			var path, installationPath string
 			if !resume {
 				if !yes {
 					fmt.Fprintln(cmd.OutOrStdout(), "Writing workspace and installation files…")

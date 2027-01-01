@@ -84,6 +84,22 @@ generated baseline rather than recreating it manually.
   client files.
 - Regenerate affected artifacts after contract changes.
 
+Run `just check-contracts` from the repository root after installing the
+locked backend and frontend dependencies. It compares both clients with
+freshly generated output in temporary directories. The workbench uses the
+combined personal and shared schema. The CLI uses only the six identity
+operations selected by `scripts/generate_personal_openapi.py --cli`.
+
+To regenerate the Go client, run
+
+```sh
+backend/.venv/bin/python scripts/check_cli_contract.py --write
+```
+
+The script uses `go run` with oapi-codegen v2.5.1. Go may need access to
+the module proxy and checksum database. Review the generated diff and run
+`just check-contracts` again.
+
 ### Exceptions
 
 Handwritten application code, configuration adjustments,

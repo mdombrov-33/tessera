@@ -15,7 +15,7 @@ The repository is the persistent source of truth for product and engineering kno
 | `harness/plans/active/`              | Plans for slices that need them; scope and executable verification |
 | `harness/plans/paused/`              | Paused plans, their remaining work and evidence                    |
 | `harness/plans/completed/`           | Finished plans and evidence                                        |
-| `harness/progress.md` / `handoff.md` | Stable guides to status and feature-specific continuity            |
+| `harness/handoff.md` | Stable guides to status and feature-specific continuity            |
 | Tests and CI                         | Mechanical evidence for implemented behavior                       |
 
 If target documents conflict, stop and resolve the discrepancy through an explicit specification change or ADR. The latest accepted ADR governs architecture, while product requirements govern externally visible behavior. Never rewrite old evidence to conceal changed requirements. Generated contracts and code are not substitutes for product decisions.
@@ -24,11 +24,11 @@ If target documents conflict, stop and resolve the discrepancy through an explic
 
 Inspect Git state and the affected code first. Consult only the relevant specifications, glossary terms and ADRs; the [architecture map](../../ARCHITECTURE.md) and [documentation index](../README.md) locate them. Run a relevant baseline where useful and report existing failures separately.
 
-- **Maintenance:** For a bounded fix or documentation change, use targeted verification. A feature plan, registry update, progress entry and handoff are unnecessary unless feature state or continuity actually changes.
+- **Maintenance:** For a bounded fix or documentation change, use targeted verification. A feature plan, registry update, handoff are unnecessary unless feature state or continuity actually changes.
 - **Feature:** Use `just next` and `just feature <id>` (or `python3 scripts/feature_status.py next` / `feature <id>`) to retrieve state and requirements. Consult the relevant plan and specifications. Agree scope before marking a feature in progress. By default work on one active feature; parallel work needs independent ownership and branches/worktrees. Do not start blocked or dependency-incomplete work without an explicit spike plan. Record evidence and remaining work as described below.
 - **Complex or consequential work:** For architectural trade-offs, uncertain scope, high-risk boundaries or a multi-session slice, use the [plan template](../../harness/templates/feature-plan.md) or update an existing active plan with scope, risks, references, test strategy and verification. Resolve decisions explicitly and update the owning specification or ADR when appropriate.
 
-The registry suggests ready candidates; it does not authorize starting work. Historical progress is available when needed, not a startup prerequisite.
+The registry suggests ready candidates; it does not authorize starting work. Consult historical evidence when it bears on the current slice.
 
 When work is deliberately deferred, mark the feature `paused`, move its plan to `harness/plans/paused/`, and record why, what remains and how to resume. Paused features remain unverified and do not satisfy dependencies. When resuming, agree the scope, return the plan to `active/` and mark the feature `in-progress`.
 
@@ -63,9 +63,31 @@ Keep AGENTS.md short. Add domain facts to the owning specification and update li
 
 ### Keep working context bounded
 
-- **Handoff and progress:** Keep these as short, stable guides to the registry, plans and tracker. Do not duplicate feature status, branch names, issue state or next actions in them. Git retains prior progress entries.
+- **Handoff:** Keep this as a short, stable guide to the registry, plans and tracker. Do not duplicate feature status, branch names, issue state or next actions in it. Git retains prior progress entries.
 - **Plans and registry evidence:** Keep active plans focused on current scope, actual results, unresolved risks and next action. Record concise evidence with durable references rather than transcripts or repeated logs. Preserve relevant failed or skipped checks and their resolution; never discard evidence needed to assess acceptance or review. Completed plans remain durable records, not a growing central log.
 - **Verification guide:** Maintain current commands, prerequisites and applicable gates in place. Record individual run results with the feature evidence, not by appending them to the guide. Keep obsolete commands only when they are needed to reproduce supported workflows.
 - **Indexes and release history:** The registry, ADR index, completed-plan index and changelog may grow with features, decisions and releases. Keep entries concise and retrieve individual features, plans and ADRs selectively; retain release history and accepted decisions. Reorganize an index only when navigation warrants it, without deleting its records.
 
-These line counts are review prompts, not automated limits or permission to drop required information.
+### Tools and retrospectives
+
+Repository maintainers own the checked-in agent guides. Tessl is optional personal tooling. Keep its configuration and generated instructions outside the repository.
+
+Prefer project-scoped tool selection. Keep Go, browser testing, one design workflow and one Matt Pocock skill installation. For Tessera, omit unused Vercel, Rust, document and media tools.
+
+For an optional Codex profile, create `~/.codex/tessera.config.toml` (or `tessera.config.toml` under `$CODEX_HOME`). Use the plugin IDs from `codex plugin list` to disable unused tools for this profile. For example, if you use the Vercel plugin elsewhere, add
+
+```toml
+[plugins."vercel@claude-plugins-official"]
+enabled = false
+```
+
+Start Codex from the repository root with `codex --profile tessera`. This layers the file over your usual settings for that session.
+
+Check `codex plugin list` for an installed, enabled Matt Pocock plugin. If you already have the skills, reuse that installation. Otherwise, add the marketplace if absent and install the plugin once.
+
+```sh
+codex plugin marketplace add mattpocock/skills
+codex plugin add mattpocock-skills@mattpocock
+```
+
+Start a new session and type `$retro` to find the skill in the picker. Select `mattpocock-skills:retro` explicitly. After substantial PRs, run it on the coding session or review the corrections manually. Turn recurring mistakes into a focused check, regression test or concise local instruction. Keep private session details out of the repository.
