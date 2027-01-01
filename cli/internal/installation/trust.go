@@ -18,6 +18,7 @@ func VerifyBrowserEndpoint(ctx context.Context, directory string, port int) bool
 }
 
 type BrowserTrustReview struct {
+	IsCA        bool
 	Path        string
 	Store       string
 	Fingerprint string
@@ -26,7 +27,7 @@ type BrowserTrustReview struct {
 }
 
 // ReviewBrowserTrust binds the displayed details to the certificate used after consent.
-func ReviewBrowserTrust(directory string, port int) (BrowserTrustReview, error) {
+func ReviewBrowserTrust(ctx context.Context, directory string, port int) (BrowserTrustReview, error) {
 	path := filepath.Join(directory, localCAFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -37,31 +38,21 @@ func ReviewBrowserTrust(directory string, port int) (BrowserTrustReview, error) 
 		return BrowserTrustReview{}, err
 	}
 	digest := sha256.Sum256(root.Raw)
-	review := BrowserTrustReview{Path: path, Fingerprint: fmt.Sprintf("%X", digest)}
+	review := BrowserTrustReview{IsCA: root.IsCA, Path: path, Fingerprint: fmt.Sprintf("%X", digest)}
 	var install func(context.Context, string) error
 	switch runtime.GOOS {
 	case "darwin":
 		review.Store = "default macOS user keychain"
-		if !root.IsCA {
+		if root.IsCA {
+			if _, err := macBrowserTrust(ctx, root, macSecurity); err != nil {
+				return BrowserTrustReview{}, err
+			}
+			review.Scope = "SSL for the installation CA and certificates it signs."
+		} else {
 			review.Scope = "SSL for this certificate without a hostname policy. The certificate covers only localhost."
 		}
 		install = func(ctx context.Context, path string) error {
-			if !root.IsCA {
-				return installMacTrust(ctx, root, path, port, macSecurity)
-			}
-			keychain, err := defaultKeychain(ctx, macSecurity)
-			if err != nil {
-				return err
-			}
-			args := []string{"add-trusted-cert", "-r", "trustRoot", "-p", "ssl"}
-			if err := runTrustTool(ctx, security, append(args, "-k", keychain, path)...); err != nil {
-				return err
-			}
-			url := fmt.Sprintf("https://localhost:%d", port)
-			if err := runTrustTool(ctx, security, "verify-cert", url); err != nil {
-				return fmt.Errorf("macOS could not verify the live Tessera certificate: %w", err)
-			}
-			return nil
+			return installMacTrust(ctx, root, path, port, macSecurity)
 		}
 	case "windows":
 		review.Store = "your Windows user certificate store"

@@ -52,8 +52,32 @@ func TestMacBrowserTrustPolicy(t *testing.T) {
 		{"mixed", ssl + host + "</dict><dict>" + deny, false, true},
 		{"other policy", "<key>kSecTrustSettingsPolicyName</key><string>codeSign</string>", false, true},
 		{"admin denial", ssl + deny, false, true},
+		{"CA denial", ssl + deny, false, true},
+		{"CA custom policy", ssl + host, false, true},
+		{"CA unrestricted", ssl, true, false},
+		{"CA approval", "", false, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			cert := leaf
+			if strings.HasPrefix(test.name, "CA ") {
+				keypair, err := tls.LoadX509KeyPair(filepath.Join(dir, localCAFile), filepath.Join(dir, "server.key"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				ca := &x509.Certificate{
+					SerialNumber: big.NewInt(1), Subject: leaf.Subject,
+					NotBefore: leaf.NotBefore, NotAfter: leaf.NotAfter,
+					BasicConstraintsValid: true, IsCA: true, KeyUsage: x509.KeyUsageCertSign,
+				}
+				der, err := x509.CreateCertificate(rand.Reader, ca, ca, leaf.PublicKey, keypair.PrivateKey)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cert, err = x509.ParseCertificate(der)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			writes := 0
 			settings := test.settings
 			run := func(ctx context.Context, args ...string) ([]byte, error) {
@@ -61,13 +85,13 @@ func TestMacBrowserTrustPolicy(t *testing.T) {
 				case "default-keychain":
 					return []byte(`"/fixture.keychain-db"`), nil
 				case "find-certificate":
-					return data, nil
+					return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), nil
 				case "trust-settings-export":
 					admin := args[1] == "-d"
 					if settings == "" || admin != (test.name == "admin denial") {
 						return []byte("SecTrustSettingsCreateExternalRepresentation: No Trust Settings were found."), errors.New("exit status 1")
 					}
-					plist := fmt.Sprintf(`<plist version="1.0"><dict><key>trustList</key><dict><key>%X</key><dict><key>trustSettings</key><array><dict>%s</dict></array></dict></dict></dict></plist>`, sha1.Sum(leaf.Raw), settings)
+					plist := fmt.Sprintf(`<plist version="1.0"><dict><key>trustList</key><dict><key>%X</key><dict><key>trustSettings</key><array><dict>%s</dict></array></dict></dict></dict></plist>`, sha1.Sum(cert.Raw), settings)
 					return nil, os.WriteFile(args[len(args)-1], []byte(plist), 0600)
 				case "add-trusted-cert":
 					writes++
@@ -83,11 +107,11 @@ func TestMacBrowserTrustPolicy(t *testing.T) {
 					return nil, nil
 				}
 			}
-			trusted, err := macBrowserTrust(t.Context(), leaf, run)
+			trusted, err := macBrowserTrust(t.Context(), cert, run)
 			if trusted != test.trusted || (err != nil) != test.blocked {
 				t.Fatalf("trust %v, error %v", trusted, err)
 			}
-			err = installMacTrust(t.Context(), leaf, "certificate.crt", 9443, run)
+			err = installMacTrust(t.Context(), cert, "certificate.crt", 9443, run)
 			wantWrites := 0
 			if !test.trusted && !test.blocked {
 				wantWrites = 1
@@ -107,7 +131,7 @@ func TestBrowserTrustBindsConsentToCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	review, err := ReviewBrowserTrust(dir, 9443)
+	review, err := ReviewBrowserTrust(t.Context(), dir, 9443)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +141,7 @@ func TestBrowserTrustBindsConsentToCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	block, _ := pem.Decode(data)
-	if review.Path != path || review.Store == "" || review.Fingerprint != fmt.Sprintf("%X", sha256.Sum256(block.Bytes)) {
+	if review.IsCA || review.Path != path || review.Store == "" || review.Fingerprint != fmt.Sprintf("%X", sha256.Sum256(block.Bytes)) {
 		t.Fatal("missing trust destination")
 	}
 	if runtime.GOOS == "darwin" && (!strings.Contains(review.Scope, "SSL") || !strings.Contains(review.Scope, "localhost")) {

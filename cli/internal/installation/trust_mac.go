@@ -19,8 +19,8 @@ const security = "/usr/bin/security"
 
 type securityCommand func(context.Context, ...string) ([]byte, error)
 
-func installMacTrust(ctx context.Context, leaf *x509.Certificate, path string, port int, run securityCommand) error {
-	trusted, err := macBrowserTrust(ctx, leaf, run)
+func installMacTrust(ctx context.Context, cert *x509.Certificate, path string, port int, run securityCommand) error {
+	trusted, err := macBrowserTrust(ctx, cert, run)
 	if err != nil {
 		return err
 	}
@@ -33,7 +33,7 @@ func installMacTrust(ctx context.Context, leaf *x509.Certificate, path string, p
 		if _, err := run(ctx, "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, path); err != nil {
 			return errors.New("could not update the default user keychain")
 		}
-		if trusted, err = macBrowserTrust(ctx, leaf, run); err != nil || !trusted {
+		if trusted, err = macBrowserTrust(ctx, cert, run); err != nil || !trusted {
 			return errors.New("could not confirm the macOS SSL trust policy")
 		}
 	}
@@ -61,12 +61,12 @@ func defaultKeychain(ctx context.Context, run securityCommand) (string, error) {
 
 // Apple indexes trust settings by SHA-1. Require the exact DER in the
 // default keychain before accepting or migrating an existing record.
-func macBrowserTrust(ctx context.Context, leaf *x509.Certificate, run securityCommand) (bool, error) {
+func macBrowserTrust(ctx context.Context, cert *x509.Certificate, run securityCommand) (bool, error) {
 	keychain, err := defaultKeychain(ctx, run)
 	if err != nil {
 		return false, err
 	}
-	id := fmt.Sprintf("%X", sha1.Sum(leaf.Raw))
+	id := fmt.Sprintf("%X", sha1.Sum(cert.Raw))
 	admin, err := macTrustSettings(ctx, run, id, "-d")
 	if err != nil {
 		return false, err
@@ -78,7 +78,11 @@ func macBrowserTrust(ctx context.Context, leaf *x509.Certificate, run securityCo
 	if err != nil || settings == nil {
 		return false, err
 	}
-	certs, err := run(ctx, "find-certificate", "-a", "-p", "-c", "localhost", keychain)
+	args := []string{"find-certificate", "-a", "-p"}
+	if !cert.IsCA {
+		args = append(args, "-c", "localhost")
+	}
+	certs, err := run(ctx, append(args, keychain)...)
 	if err != nil {
 		return false, errors.New("could not verify the certificate in the default keychain")
 	}
@@ -87,12 +91,16 @@ func macBrowserTrust(ctx context.Context, leaf *x509.Certificate, run securityCo
 		if block == nil {
 			return false, errors.New("the trust record does not match the default keychain certificate")
 		}
-		if block.Type == "CERTIFICATE" && bytes.Equal(block.Bytes, leaf.Raw) {
+		if block.Type == "CERTIFICATE" && bytes.Equal(block.Bytes, cert.Raw) {
 			break
 		}
 		certs = rest
 	}
-	return macSSLPolicy(settings)
+	trusted, err := macSSLPolicy(settings)
+	if cert.IsCA && !trusted && err == nil {
+		return false, errors.New("existing CA trust settings require manual review in Keychain Access")
+	}
+	return trusted, err
 }
 
 func macTrustSettings(ctx context.Context, run securityCommand, id string, domain ...string) ([]byte, error) {

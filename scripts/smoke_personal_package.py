@@ -23,50 +23,112 @@ def candidate(assets):
     return binary, f"tessera version {version}"
 
 
-def terminal_command(binary, app, env, command, answer=b"", *, expect_success=True):
+def terminal_command(
+    binary, app, env, command, answer=b"", *, expect_success=True, steps=()
+):
+    import fcntl
     import pty
+    import select
+    import struct
+    import termios
 
     master, terminal = pty.openpty()
     try:
+        fcntl.ioctl(terminal, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
         if answer:
             os.write(master, answer)
-        result = subprocess.run(
+        with subprocess.Popen(
             [binary, command],
             cwd=app,
             env={**env, "TERM": "dumb"},
             stdin=terminal,
             stdout=terminal,
-            stderr=terminal,
-            timeout=20,
-            check=False,
-        )
-        if (result.returncode == 0) != expect_success:
-            raise RuntimeError(f"Unexpected interactive {command} result")
-        os.set_blocking(master, False)
-        return os.read(master, 8192).decode().strip()
+            stderr=subprocess.PIPE,
+        ) as process:
+            deadline = time.monotonic() + 30
+            output = bytearray()
+            try:
+                for prompt, key in steps:
+                    start = len(output)
+                    while prompt not in output[start:]:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not select.select(
+                            [master], [], [], remaining
+                        )[0]:
+                            raise RuntimeError(f"Missing interactive prompt {prompt!r}")
+                        output.extend(os.read(master, 8192))
+                    os.write(master, key)
+                _, stderr = process.communicate(
+                    timeout=max(0, deadline - time.monotonic())
+                )
+            finally:
+                if process.poll() is None:
+                    process.kill()
+            if (process.returncode == 0) != expect_success:
+                raise RuntimeError(f"Unexpected interactive {command} result")
+        while select.select([master], [], [], 0)[0]:
+            output.extend(os.read(master, 8192))
+        return output.decode().strip(), stderr.decode()
     finally:
         os.close(terminal)
         os.close(master)
 
 
-def check_interactive_init(binary, app, env):
-    output = terminal_command(binary, app, env, "init")
+def check_fresh_init(binary, app, env):
+    tools = Path(env["HOME"]) / "blocked"
+    tools.mkdir()
+    launcher = tools / "xdg-open"
+    launcher.write_text('#!/bin/sh\n: > "$0.launched"\nexit 1\n')
+    launcher.chmod(0o700)
+    test_env = {**env, "PATH": str(tools) + os.pathsep + env["PATH"]}
+    initial = b"Which processes should Tessera trace?"
+    canceled, _ = terminal_command(
+        binary, app, test_env, "init", steps=[(initial, b"\x03")]
+    )
+    if "Canceled" not in canceled or set(app.iterdir()) != {app / "bun.lock"}:
+        raise RuntimeError("Canceled setup changed application files")
+    steps = [
+        (initial, b"\r"),
+        (b"TypeScript / JavaScript entry point", b"\r"),
+        (b"New project", b"\r"),
+        (b"New project name", b"\r"),
+        (b"What should Tessera store?", b"\r"),
+        (b"Review changes", b"\r"),
+    ]
+    output, status = terminal_command(binary, app, test_env, "init", steps=steps)
+    check_connection_summary(output, status)
+    if (tools / "xdg-open.launched").exists():
+        raise RuntimeError("Init attempted to launch a browser")
+    grants = Path(env["HOME"]) / ".tessera-personal/grants"
+    if any(grants.iterdir()):
+        raise RuntimeError("Init created a browser grant")
+
+
+def check_connection_summary(output, status):
     if not output.endswith("Run tessera open to open the workbench."):
         raise RuntimeError("Interactive init did not finish at the connection")
     if (
         "Connection" not in output
         or "Verified" not in output
-        or "trust" in output.lower()
+        or "trust" in (output + status).lower()
+        or "#tessera-login" in output + status
     ):
         raise RuntimeError("Expected a verified connection without a trust prompt")
-    output = terminal_command(binary, app, env, "open", b"n\n")
+
+
+def check_interactive_init(binary, app, env):
+    check_connection_summary(*terminal_command(binary, app, env, "init"))
+    output, status = terminal_command(binary, app, env, "open", b"n\n")
     if (
-        "Browser setup skipped" not in output
+        "Browser setup skipped" not in status
         or "local-ca.crt" not in output
         or "Trust store" not in output
+        or "SHA-256" not in output
+        or "self-signed localhost certificate" not in output
+        or (sys.platform == "darwin" and "without a hostname policy" not in output)
     ):
         raise RuntimeError("Expected the certificate and a retry after declining trust")
-    if "#tessera-login" in output:
+    if "#tessera-login" in output + status:
         raise RuntimeError("Browser grant appeared in terminal output")
     grants = Path(env["HOME"]) / ".tessera-personal/grants"
     if any(grants.iterdir()):
@@ -84,14 +146,14 @@ def check_launch_recovery(binary, app, env):
     launcher.write_text("#!/bin/sh\nexit 1\n")
     launcher.chmod(0o700)
     test_env = {**env, "PATH": str(tools)}
-    failure = terminal_command(binary, app, test_env, "open", b"y\n", expect_success=False)
+    _, failure = terminal_command(binary, app, test_env, "open", b"y\n", expect_success=False)
     if (
         "could not launch a browser" not in failure
         or "Retry with tessera open" not in failure
     ):
         raise RuntimeError("Missing browser launch recovery instructions")
     launcher.write_text("#!/bin/sh\nexit 0\n")
-    retry = terminal_command(binary, app, test_env, "open", b"y\n", expect_success=False)
+    _, retry = terminal_command(binary, app, test_env, "open", b"y\n", expect_success=False)
     if "Browser launched" not in retry or "Explore access unconfirmed" not in retry:
         raise RuntimeError("Browser launch alone must leave Explore unconfirmed")
     grants = Path(env["HOME"]) / ".tessera-personal/grants"
@@ -159,6 +221,8 @@ def smoke(binary, expected, *, launcher=False, check_init=False):
                 del env["HTTPS_PROXY"]
                 cli("init", "--yes", timeout=1000)
                 env["HTTPS_PROXY"] = offline
+            elif check_init and not windows:
+                check_fresh_init(binary, app, env)
             else:
                 cli("init", "--yes")
             preload = (app / "bunfig.toml").read_bytes()
@@ -243,6 +307,16 @@ trace.send("When?", "Friday")
             cli("down")
             (runtime / "unexpected.py").touch()
             cli("up", expect_success=False)
+            if check_init and not windows:
+                output, status = terminal_command(
+                    binary, app, env, "init", expect_success=False
+                )
+                if (
+                    "Verified" in output
+                    or "tessera open" in output
+                    or "trust" in (output + status).lower()
+                ):
+                    raise RuntimeError("Init reported success after failed startup")
         finally:
             if (home / ".tessera-personal/running.lock").exists():
                 cli("down")
