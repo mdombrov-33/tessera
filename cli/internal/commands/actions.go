@@ -33,21 +33,17 @@ func currentConnection() (connection, error) {
 
 func openCommand() *cobra.Command {
 	var printOnly bool
-	cmd := &cobra.Command{Use: "open", Short: "Open this application's latest trace in the workbench", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	var directory string
+	cmd := &cobra.Command{Use: "open", Short: "Open the workbench for this application", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("installation-dir") {
+			return openCompose(cmd, directory, printOnly)
+		}
 		c, err := currentConnection()
 		if err != nil {
 			return err
 		}
-		if err := c.verify(cmd.Context()); err != nil {
-			if !errors.Is(err, errWorkbench) || !installation.Standalone(c.Installation) {
-				return err
-			}
-			if _, err := installation.Up(cmd.Context(), c.Installation); err != nil {
-				return err
-			}
-			if err := c.verify(cmd.Context()); err != nil {
-				return err
-			}
+		if err := c.verifyOrStart(cmd.Context(), cmd.ErrOrStderr(), installation.Standalone(c.Installation)); err != nil {
+			return err
 		}
 		url := c.scope() + "/explore"
 		state, latest, err := c.delivery()
@@ -68,8 +64,32 @@ func openCommand() *cobra.Command {
 		}
 		return openBrowser(cmd, c, url)
 	}}
+	cmd.Flags().StringVar(&directory, "installation-dir", "", "open a Compose installation without an application connection")
 	cmd.Flags().BoolVar(&printOnly, "print", false, "print the link without starting a browser")
 	return cmd
+}
+
+func openCompose(cmd *cobra.Command, directory string, printOnly bool) error {
+	if directory == "" {
+		return errors.New("provide the Compose installation directory")
+	}
+	path, err := resolveInstallationDirectory(directory)
+	if err != nil {
+		return err
+	}
+	_, port, err := installation.Existing(path)
+	if err != nil {
+		return err
+	}
+	if installation.Standalone(path) {
+		return errors.New("run tessera open from the connected application directory")
+	}
+	url := installation.WorkbenchURL(port)
+	fmt.Fprintln(cmd.OutOrStdout(), url)
+	if printOnly {
+		return nil
+	}
+	return openBrowser(cmd, connection{Installation: path}, url)
 }
 
 func runCommand() *cobra.Command {

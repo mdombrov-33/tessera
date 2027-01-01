@@ -18,6 +18,7 @@ import (
 	"github.com/mdombrov-33/tessera/cli/internal/api"
 	"github.com/mdombrov-33/tessera/cli/internal/installation"
 	"github.com/mdombrov-33/tessera/cli/internal/setup"
+	"io"
 )
 
 type connection struct {
@@ -72,6 +73,18 @@ func login(ctx context.Context, directory, origin, password string) (*ownerSessi
 		return nil, errors.New("could not sign in to the local workbench; check the owner password and installation")
 	}
 	return &ownerSession{apiClient, response.JSON200.CsrfToken}, nil
+}
+
+func (c connection) verifyOrStart(ctx context.Context, out io.Writer, restart bool) error {
+	err := c.verify(ctx)
+	if !restart || !errors.Is(err, errWorkbench) {
+		return err
+	}
+	fmt.Fprintln(out, "Starting Tessera to verify the existing connection…")
+	if _, err := installation.Up(ctx, c.Installation); err != nil {
+		return err
+	}
+	return c.verify(ctx)
 }
 
 func (c connection) verify(ctx context.Context) error {

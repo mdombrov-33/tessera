@@ -134,31 +134,11 @@ func initCommand(check func(context.Context, string) (string, error), start func
 			field(out, "Installation", installationPath)
 			field(out, "Sign in as", owner)
 			fmt.Fprintln(out, "Check with tessera status --installation-dir "+quote(installationPath))
-			retry := retrySetup(path, installationPath)
 			if yes {
 				field(out, "Browser trust", "Unchanged")
-				return nil
+			} else {
+				fmt.Fprintln(out, "Run tessera open --installation-dir "+quote(installationPath)+" to open the workbench.")
 			}
-			certificate, store, installTrust, err := installation.BrowserTrust(installationPath, port)
-			if err != nil {
-				return fmt.Errorf("HTTPS service is running, but browser trust setup is unavailable: %w\nRetry with %s", err, retry)
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "\nTessera uses a private certificate authority for local HTTPS. Trusting it lets certificates it signs be accepted by browsers using %s. Your operating system may ask for permission.\n", store)
-			var trusted bool
-			if err := runSetupPrompt(cmd, huh.NewConfirm().Title("Trust this installation’s certificate authority?").Affirmative("Trust").Negative("Skip").Value(&trusted)); err != nil {
-				return fmt.Errorf("HTTPS service is running, but browser trust setup was canceled: %w\nRetry with %s", err, retry)
-			}
-			if !trusted {
-				field(out, "Browser trust", "Skipped. Your browser may warn about this address.")
-				fmt.Fprintln(out, "To revisit trust, run "+retry)
-				return nil
-			}
-			trustCtx, trustCancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
-			defer trustCancel()
-			if err := installTrust(trustCtx); err != nil {
-				return fmt.Errorf("HTTPS service is running, but trust setup failed for %s: %w\nRetry with %s", certificate, err, retry)
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Certificate added to %s. Open %s in a browser using that store.\n", store, installation.WorkbenchURL(port))
 			return nil
 		},
 	}
