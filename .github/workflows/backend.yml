@@ -105,4 +105,4 @@ jobs:
   personal:
     uses: ./.github/workflows/personal.yml
     with:
-      version: v0.1.0-alpha.3
+      version: v0.1.0-alpha.4
